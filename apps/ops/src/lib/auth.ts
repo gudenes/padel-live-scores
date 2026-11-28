@@ -90,6 +90,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async jwt({ token, user, account, profile }) {
       if (user?.id) {
         token.userId = user.id
+        token.mcpEmailVerified = (account?.provider === 'google' && profile?.email_verified === true) || account?.provider === 'resend'
         await bindScoutingGrant(user.id, account?.provider === 'google' && profile?.email_verified === true)
       }
       return token
@@ -100,6 +101,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const userId = typeof token.userId === 'string' ? token.userId : undefined
       if (userId && session.user) {
         session.user.id = userId
+        session.user.mcpEmailVerified = token.mcpEmailVerified === true
         session.user.isOperator = await isUserOperator(userId)
         const role = session.user.isOperator ? null : await staffRole(userId)
         session.user.isOperator = session.user.isOperator || role === 'admin'
