@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parsePadelPoints, buildScoreState, type SetRow } from '../live-score-state.js'
+import { parsePadelPoints, buildScoreState, hasUsablePointScore, type SetRow } from '../live-score-state.js'
 
 describe('parsePadelPoints', () => {
   it('maps labels to counts', () => {
@@ -30,5 +30,22 @@ describe('buildScoreState', () => {
   it('no current game → zero points', () => {
     const s = buildScoreState([{ pair1_games: 2, pair2_games: 1, is_current: true }], null)
     expect(s.currentGamePoints).toEqual([0, 0])
+  })
+})
+
+describe('point score validity', () => {
+  const current = [{ pair1_games: 2, pair2_games: 1, is_current: true }]
+  it('rejects absent games, absent current sets, malformed points and invalid games', () => {
+    expect(hasUsablePointScore(current, null)).toBe(false)
+    expect(hasUsablePointScore([], { game_score: '0-0' })).toBe(false)
+    expect(hasUsablePointScore(current, { game_score: 'garbage' })).toBe(false)
+    expect(hasUsablePointScore([{ ...current[0]!, pair1_games: -1 }], { game_score: '0-0' })).toBe(false)
+    expect(hasUsablePointScore(current, { game_score: 'AD-AD' })).toBe(false)
+    expect(hasUsablePointScore(current, { game_score: 'AD-40' })).toBe(true)
+  })
+  it('preserves high tiebreak counts rather than interpreting 15 as one point', () => {
+    const sets = [{ pair1_games: 6, pair2_games: 6, is_current: true }]
+    expect(hasUsablePointScore(sets, { game_score: '15-14' })).toBe(true)
+    expect(buildScoreState(sets, { game_score: '15-14' }).tiebreakPoints).toEqual([15, 14])
   })
 })

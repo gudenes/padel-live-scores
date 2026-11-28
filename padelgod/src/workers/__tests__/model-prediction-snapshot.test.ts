@@ -10,9 +10,10 @@ describe('isInScopeTier', () => {
     expect(isInScopeTier('p1')).toBe(true);
     expect(isInScopeTier('p2')).toBe(true);
   });
-  it('fip_platinum / fip_gold → true', () => {
+  it('fip_platinum / finals → true', () => {
     expect(isInScopeTier('fip_platinum')).toBe(true);
-    expect(isInScopeTier('fip_gold')).toBe(true);
+    expect(isInScopeTier('finals')).toBe(true);
+    expect(isInScopeTier('fip_gold')).toBe(false);
   });
   it('fip_silver / fip_bronze / fip_promises → false', () => {
     expect(isInScopeTier('fip_silver')).toBe(false);

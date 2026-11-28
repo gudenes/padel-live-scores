@@ -14,15 +14,14 @@ import {
   type TrainResult,
 } from '../lib/elo-model.js';
 import { paginatedSelect } from '../lib/db-paginate.js';
+import { isProbabilityLevel } from '../lib/probability-eligibility.js';
 
-const IN_SCOPE_LEVELS = new Set(['major', 'p1', 'p2', 'fip_platinum', 'fip_gold']);
 const HALFLIFE_DAYS = 180;
 const MC_RUNS = 20_000;
 const UPCOMING_HORIZON_DAYS = 14;
 
 export function isInScopeTier(level: string | null | undefined): boolean {
-  if (!level) return false;
-  return IN_SCOPE_LEVELS.has(level.toLowerCase());
+  return isProbabilityLevel(level);
 }
 
 export function isMainDrawRound(round: string | null | undefined): boolean {

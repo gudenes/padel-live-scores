@@ -1,5 +1,6 @@
 // apps/ops/src/app/(app)/today/_lib/scoreboard-data.ts
 import { createServiceClient } from '@/lib/supabase'
+import { PROBABILITY_LEVELS, PBP_RECENCY_MS } from '@/lib/probability-eligibility'
 import { getMatchOddsForDay } from '@/lib/odds-data'
 import type { Match, MatchStatus, AnchorSource, LiveOddsSnapshot } from './types'
 import { movement15m, coverageToConfidence, biggestSwing, type ProbPoint } from './movement'
@@ -125,6 +126,7 @@ export interface LiveExtras {
   servingPlayerId: string | null
   history: ProbPoint[]
   currentSetStartedAt: string | null
+  lastPointAt?: string | null
   prematchPair1Prob: number | null   // latest model_predictions.pair1_prob (pre-match)
 }
 
@@ -135,7 +137,10 @@ export function mapLiveRowToMatch(row: LiveOddsRow, extra: LiveExtras, nowMs: nu
   const servingPair1 = serving != null && (serving === p1a || serving === p1b)
   const servingPair2 = serving != null && (serving === m?.p2a?.id || serving === m?.p2b?.id)
   const status = statusOf(m?.status ?? 'scheduled')
+  const lastPointMs = +new Date(extra.lastPointAt === undefined ? row.computed_at : extra.lastPointAt ?? '')
+  const stale = !Number.isFinite(lastPointMs) || nowMs - lastPointMs > PBP_RECENCY_MS
   return {
+    stale,
     id: row.match_id,
     pair1: {
       name: pairName(m?.p1a?.name ?? null, m?.p1b?.name ?? null),
@@ -161,7 +166,7 @@ export function mapLiveRowToMatch(row: LiveOddsRow, extra: LiveExtras, nowMs: nu
     fairOdds1: Number(row.pair1_decimal_odds),
     fairOdds2: Number(row.pair2_decimal_odds),
     movement15m: movement15m(extra.history, nowMs),
-    confidence: coverageToConfidence(row.coverage),
+    confidence: stale ? 'low' : coverageToConfidence(row.coverage),
     anchorSource: row.anchor_source,
     lastUpdatedSeconds: Math.max(0, Math.round((nowMs - +new Date(row.computed_at)) / 1000)),
     winProbSeries: extra.history.map((h) => ({ atMs: h.atMs, pair1Prob: h.prob })),
@@ -247,12 +252,12 @@ const FETCH_CONCURRENCY = 8
 
 const LIVE_SELECT =
   'match_id,pair1_prob,pair2_prob,pair1_decimal_odds,pair2_decimal_odds,anchor_source,coverage,computed_at,' +
-  'matches!inner(status,court,round_canonical,category,tournament:tournaments(name,level),' +
+  'matches!inner(status,court,round_canonical,category,tournament:tournaments!inner(name,level),' +
   'p1a:players!matches_pair1_player1_id_fkey(id,name),p1b:players!matches_pair1_player2_id_fkey(id,name),' +
   'p2a:players!matches_pair2_player1_id_fkey(id,name),p2b:players!matches_pair2_player2_id_fkey(id,name))'
 
 const FINISHED_SELECT =
-  'id,status,winner_pair,court,round_canonical,category,scheduled_at,finished_at,tournament:tournaments(name,level),' +
+  'id,status,winner_pair,court,round_canonical,category,scheduled_at,finished_at,tournament:tournaments!inner(name,level),' +
   'p1a:players!matches_pair1_player1_id_fkey(id,name),p1b:players!matches_pair1_player2_id_fkey(id,name),' +
   'p2a:players!matches_pair2_player1_id_fkey(id,name),p2b:players!matches_pair2_player2_id_fkey(id,name)'
 
@@ -265,6 +270,8 @@ export async function getScoreboardSnapshot(dateIso: string): Promise<LiveOddsSn
     .from('match_live_odds')
     .select(LIVE_SELECT)
     .in('matches.status', ['live', 'on_court', 'break'])
+    .in('matches.tournament.level', PROBABILITY_LEVELS)
+    .eq('coverage', 'live-pbp')
     .returns<LiveOddsRow[]>()
   const live = liveRows ?? []
   const liveIds = live.map((r) => r.match_id)
@@ -273,6 +280,7 @@ export async function getScoreboardSnapshot(dateIso: string): Promise<LiveOddsSn
   // so the pre-match prediction lookup can cover both live + finished in one query.
   const dayStart = `${dateIso}T00:00:00`, dayEnd = `${dateIso}T23:59:59`
   const { data: finRows } = await supabase.from('matches').select(FINISHED_SELECT)
+    .in('tournament.level', PROBABILITY_LEVELS)
     .gte('scheduled_at', dayStart).lte('scheduled_at', dayEnd)
     .in('status', ['finished', 'retired', 'walkover'])
     .returns<FinishedRow[]>()
@@ -308,17 +316,19 @@ export async function getScoreboardSnapshot(dateIso: string): Promise<LiveOddsSn
     ])
     // serving + snapshot history are per-match fetches (bounded concurrency) so a
     // busy/early subset can't consume a shared `.limit()` budget and starve others.
+    const lastPointById = new Map<string, string | null>()
     const servingById = new Map<string, string | null>()
     const histById = new Map<string, ProbPoint[]>()
     await mapLimit(liveIds, FETCH_CONCURRENCY, async (id) => {
       // Full snapshot history — `.limit(200)` at ~20s cadence was only ~67 minutes
       // and, ordered ascending, the *first* hour of a 2h+ match.
       const [{ data: pts }, snaps, points, gameRows] = await Promise.all([
-        supabase.from('match_points').select('server_player_id').eq('match_id', id).order('created_at', { ascending: false }).limit(1),
+        supabase.from('match_points').select('server_player_id,created_at').eq('match_id', id).neq('source', 'inferred').order('created_at', { ascending: false }).limit(1),
         loadAllSnapshots(supabase, id),
         loadMatchPoints(supabase, id),
         loadMatchGames(supabase, id),
       ])
+      lastPointById.set(id, pts?.[0]?.created_at ?? null)
       servingById.set(id, pts?.[0]?.server_player_id ?? null)
       histById.set(id, snaps.map((s) => ({ prob: s.pair1Prob, atMs: s.atMs })))
       livePointsById.set(id, points)
@@ -331,6 +341,7 @@ export async function getScoreboardSnapshot(dateIso: string): Promise<LiveOddsSn
         sets: mSets.map((s) => ({ pair1_games: s.pair1_games, pair2_games: s.pair2_games, is_current: s.is_current })),
         gameScore: curGame?.game_score ?? null,
         servingPlayerId: servingById.get(id) ?? null,
+        lastPointAt: lastPointById.get(id) ?? null,
         history: histById.get(id) ?? [],
         currentSetStartedAt: null,
         prematchPair1Prob: preMap.get(id) ?? null,
@@ -347,7 +358,7 @@ export async function getScoreboardSnapshot(dateIso: string): Promise<LiveOddsSn
 
   // 3) SCHEDULED rows (today, not already live) from model_predictions
   const liveSet = new Set(liveIds)
-  const dayRows = await getMatchOddsForDay(dateIso)
+  const dayRows = (await getMatchOddsForDay(dateIso)).filter(r => r.prediction != null)
   const scheduled: Match[] = []
   const ids = new Set<string>()
   for (const r of dayRows) {
@@ -362,20 +373,21 @@ export async function getScoreboardSnapshot(dateIso: string): Promise<LiveOddsSn
     for (const p of pl ?? []) nameById.set(p.id, p.name)
   }
   for (const r of dayRows) {
-    const mm = r.match as unknown as Record<string, string | null> & { id: string; status: string; category: string; court: string | null; round_canonical: string | null; round: string | null; scheduled_at: string; tournament?: { name: string | null } | { name: string | null }[] | null }
+    const mm = r.match as unknown as Record<string, string | null> & { id: string; status: string; category: string; court: string | null; round_canonical: string | null; round: string | null; scheduled_at: string; tournament?: { name: string | null; level: string | null } | { name: string | null; level: string | null }[] | null }
     if (liveSet.has(mm.id)) continue
     const nm = (id: string | null) => (id ? displayName(nameById.get(id) ?? null) : 'TBD')
     if (!isUpcomingStatus(mm.status)) continue
     const tourney = Array.isArray(mm.tournament) ? mm.tournament[0] : mm.tournament
     const pr = r.prediction as { pair1_prob: number; pair2_prob: number; pair1_decimal_odds: number; pair2_decimal_odds: number } | null
+    if (!pr) continue
     scheduled.push({
       id: mm.id,
       pair1: { name: [nm(mm.pair1_player1_id), nm(mm.pair1_player2_id)].join(' / '), player1Name: nameById.get(mm.pair1_player1_id ?? '') ?? 'TBD', player2Name: nameById.get(mm.pair1_player2_id ?? '') ?? 'TBD', gender: mm.category === 'women' ? 'women' : 'men', serving: false },
       pair2: { name: [nm(mm.pair2_player1_id), nm(mm.pair2_player2_id)].join(' / '), player1Name: nameById.get(mm.pair2_player1_id ?? '') ?? 'TBD', player2Name: nameById.get(mm.pair2_player2_id ?? '') ?? 'TBD', gender: mm.category === 'women' ? 'women' : 'men', serving: false },
-      tournament: tourney?.name ?? 'Unknown', court: mm.court, round: mm.round_canonical ?? mm.round, tier: null,
+      tournament: tourney?.name ?? 'Unknown', court: mm.court, round: mm.round_canonical ?? mm.round, tier: tourney?.level ?? null,
       status: 'scheduled', scheduledAt: mm.scheduled_at,
       setScores: [], gamePoints: null,
-      winProb1: pr ? Number(pr.pair1_prob) : 0.5,
+      winProb1: Number(pr.pair1_prob),
       fairOdds1: pr ? Number(pr.pair1_decimal_odds) : 0, fairOdds2: pr ? Number(pr.pair2_decimal_odds) : 0,
       movement15m: 0, confidence: 'med', anchorSource: null, lastUpdatedSeconds: 0,
       winProbSeries: [], currentSetStartedAt: null, winnerPair: null,
@@ -392,7 +404,7 @@ export async function getScoreboardSnapshot(dateIso: string): Promise<LiveOddsSn
     // sets + closing odds are bounded per match — batch with `.in()`.
     const [{ data: finSets }, { data: finOdds }] = await Promise.all([
       supabase.from('sets').select('match_id,pair1_games,pair2_games,set_number').in('match_id', finIds).order('set_number'),
-      supabase.from('match_live_odds').select('match_id,pair1_prob,pair1_decimal_odds,pair2_decimal_odds,coverage').in('match_id', finIds),
+      supabase.from('match_live_odds').select('match_id,pair1_prob,pair1_decimal_odds,pair2_decimal_odds,coverage').eq('coverage', 'live-pbp').in('match_id', finIds),
     ])
     // Snapshot history is per-match (bounded concurrency) so later finished matches
     // can't be truncated out of a shared `.limit()` budget on a busy day.
@@ -421,7 +433,9 @@ export async function getScoreboardSnapshot(dateIso: string): Promise<LiveOddsSn
       })
     }
   }
-  const finishedMatches: Match[] = finished.map((r) =>
+  const finishedMatches: Match[] = finished.filter(r =>
+    r.winner_pair === 1 || r.winner_pair === 2 || finExtrasById.get(r.id)?.closing != null,
+  ).map((r) =>
     withPointScores(
       mapFinishedRowToMatch(r, finExtrasById.get(r.id) ?? { sets: [], closing: null, history: [], prematchPair1Prob: preMap.get(r.id) ?? null }),
       finPointsById.get(r.id) ?? [],
@@ -433,7 +447,7 @@ export async function getScoreboardSnapshot(dateIso: string): Promise<LiveOddsSn
   const kpis = {
     liveMatches: liveMatches.length,
     preMatchModeled: scheduled.length,
-    biggestSwing: biggestSwing(liveMatches.map((m) => ({ movement15m: m.movement15m, label: `${m.pair1.name} vs ${m.pair2.name}` }))),
+    biggestSwing: biggestSwing(liveMatches.filter(m => !m.stale).map((m) => ({ movement15m: m.movement15m, label: `${m.pair1.name} vs ${m.pair2.name}` }))),
     lowCoverage: liveMatches.filter((m) => m.confidence === 'low').length,
   }
   return { matches, kpis, fetchedAt: new Date(nowMs).toISOString() }
@@ -527,6 +541,7 @@ export async function getMatchScoreboard(matchId: string): Promise<Match | null>
   const { data: row } = await supabase
     .from('matches')
     .select(FINISHED_SELECT)
+    .in('tournament.level', PROBABILITY_LEVELS)
     .eq('id', matchId)
     .maybeSingle<FinishedRow>()
   if (!row) return null
@@ -555,6 +570,7 @@ export async function getMatchScoreboard(matchId: string): Promise<Match | null>
     const { data: live } = await supabase
       .from('match_live_odds')
       .select(LIVE_SELECT)
+      .eq('coverage', 'live-pbp')
       .eq('match_id', matchId)
       .maybeSingle<LiveOddsRow>()
     const { data: games } = await supabase
@@ -565,7 +581,8 @@ export async function getMatchScoreboard(matchId: string): Promise<Match | null>
       .limit(1)
     const { data: pts } = await supabase
       .from('match_points')
-      .select('server_player_id')
+      .select('server_player_id,created_at')
+      .neq('source', 'inferred')
       .eq('match_id', matchId)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -577,19 +594,23 @@ export async function getMatchScoreboard(matchId: string): Promise<Match | null>
       })),
       gameScore: games?.[0]?.game_score ?? null,
       servingPlayerId: pts?.[0]?.server_player_id ?? null,
+      lastPointAt: pts?.[0]?.created_at ?? null,
       history: history.map((h) => ({ prob: h.pair1Prob, atMs: h.atMs })),
       currentSetStartedAt: null,
       prematchPair1Prob,
     }
     if (live) return withPointScores(mapLiveRowToMatch(live, extras, nowMs), points, pairIdsFromRow(row), gameRows)
+    return null
   }
 
   if (kind === 'finished' || history.length > 0) {
     const { data: odds } = await supabase
       .from('match_live_odds')
       .select('pair1_prob,pair1_decimal_odds,pair2_decimal_odds,coverage')
+      .eq('coverage', 'live-pbp')
       .eq('match_id', matchId)
       .maybeSingle()
+    if (!odds && row.winner_pair !== 1 && row.winner_pair !== 2) return null
     return withPointScores(mapFinishedRowToMatch(row, {
       sets: (sets ?? []).map((s) => ({ pair1_games: s.pair1_games, pair2_games: s.pair2_games })),
       closing: odds
@@ -605,6 +626,7 @@ export async function getMatchScoreboard(matchId: string): Promise<Match | null>
     }), points, pairIdsFromRow(row), gameRows)
   }
 
+  if (prematchPair1Prob == null) return null
   const pn = (a: { name: string | null } | null, b: { name: string | null } | null) =>
     [displayName(a?.name ?? null), displayName(b?.name ?? null)].filter((x) => x !== '—').join(' / ') || 'TBD'
   const t = Array.isArray(row.tournament) ? row.tournament[0] : row.tournament
@@ -632,7 +654,7 @@ export async function getMatchScoreboard(matchId: string): Promise<Match | null>
     scheduledAt: row.scheduled_at,
     setScores: [],
     gamePoints: null,
-    winProb1: prematchPair1Prob ?? 0.5,
+    winProb1: prematchPair1Prob,
     fairOdds1: 0,
     fairOdds2: 0,
     movement15m: 0,

@@ -33,6 +33,8 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3002),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
   ENABLE_SCHEDULER: boolEnv(true),
+  ENABLE_TOURNAMENT_SOURCE_VALIDATION: boolEnv(true),
+  TOURNAMENT_SOURCE_VALIDATION_DRY_RUN: boolEnv(false),
   ENABLE_TOURNAMENT_DISCOVERY: boolEnv(true),
   // fip-event-page-enricher — enriches FIP tournament rows with data scraped
   // from the padelfip.com event page (prize, draws, OOP). Runs at :12 each

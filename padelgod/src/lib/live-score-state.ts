@@ -36,7 +36,9 @@ export function buildScoreState(sets: SetRow[], currentGame: GameRow | null): Sc
     )
   const gamesInSet: [number, number] = current ? [current.pair1_games, current.pair2_games] : [0, 0]
   const inTiebreak = gamesInSet[0] === 6 && gamesInSet[1] === 6 && currentGame != null
-  const rawPts = parsePair(currentGame?.game_score ?? null)
+  const rawPts: [number, number] = inTiebreak
+    ? (currentGame!.game_score ?? '0-0').split('-').map(Number) as [number, number]
+    : parsePair(currentGame?.game_score ?? null)
   return {
     setsWon,
     gamesInSet,
@@ -45,4 +47,19 @@ export function buildScoreState(sets: SetRow[], currentGame: GameRow | null): Sc
     tiebreakPoints: inTiebreak ? rawPts : [0, 0],
     goldenPoint: GOLDEN_POINT_DEFAULT,
   }
+}
+
+// Fail closed instead of interpreting missing/invalid scores as love-all.
+export function hasUsablePointScore(sets: SetRow[], game: GameRow | null): boolean {
+  const current = sets.filter(s => s.is_current)
+  if (current.length !== 1 || !game?.game_score) return false
+  if (sets.some(s => !Number.isInteger(s.pair1_games) || !Number.isInteger(s.pair2_games)
+    || s.pair1_games < 0 || s.pair2_games < 0 || s.pair1_games > 7 || s.pair2_games > 7)) return false
+  const parts = game.game_score.trim().toUpperCase().split(/\s*-\s*/)
+  if (parts.length !== 2) return false
+  if (current[0]!.pair1_games === 6 && current[0]!.pair2_games === 6) {
+    return parts.every(p => /^\d+$/.test(p))
+  }
+  return parts.every(p => ['0', '15', '30', '40', 'AD', 'A'].includes(p))
+    && (!parts.some(p => p === 'AD' || p === 'A') || parts.includes('40'))
 }

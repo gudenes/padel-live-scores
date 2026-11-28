@@ -34,6 +34,7 @@ export interface Match {
   movement15m: number            // signed delta in pair1 prob over ~15m (0 if unknown)
   confidence: Confidence
   anchorSource: AnchorSource | null
+  stale?: boolean               // point feed has stopped; retain last estimate
   lastUpdatedSeconds: number     // now - computed_at (0 for scheduled)
   winProbSeries: Array<{
     atMs: number
