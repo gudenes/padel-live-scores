@@ -1,7 +1,7 @@
 import {beforeEach,it,expect,vi} from 'vitest'
 const mocks=vi.hoisted(()=>({query:vi.fn(),release:vi.fn(),connect:vi.fn()}))
 vi.mock('pg',()=>({Pool:class{connect=mocks.connect}}))
-import {querySports} from '../data'
+import {querySports,sportsConnectionOptions} from '../data'
 beforeEach(()=>{
  vi.resetAllMocks();vi.stubEnv('MCP_DATABASE_URL','postgresql://sports_mcp_login:fake@localhost/test')
  mocks.connect.mockResolvedValue({query:mocks.query,release:mocks.release})
@@ -32,4 +32,12 @@ it('rolls back rejected SQL and does not execute it',async()=>{
 })
 it('fails closed when the dedicated database URL is absent',async()=>{
  vi.stubEnv('MCP_DATABASE_URL','');await expect(querySports('select name from players')).rejects.toThrow('not configured');expect(mocks.connect).not.toHaveBeenCalled()
+})
+
+it('enforces TLS verification even when URL parameters try to disable it',()=>{
+ vi.stubEnv('MCP_DATABASE_URL','postgresql://sports_mcp_login:fake@localhost/test?sslmode=disable&ssl=false')
+ vi.stubEnv('MCP_DATABASE_CA_CERT','test-ca')
+ const options=sportsConnectionOptions()
+ expect(options.ssl).toEqual({rejectUnauthorized:true,ca:'test-ca'})
+ expect(options.connectionString).not.toContain('ssl')
 })

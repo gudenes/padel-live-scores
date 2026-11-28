@@ -95,7 +95,9 @@ not SQL text or result data. Consider periodic audit retention as usage grows.
 2. Set a strong random password for `sports_mcp_login` through the database's
    credential-management process; do not put it in migration files or logs.
 3. Configure the admin service's `MCP_DATABASE_URL` for this login with verified
-   TLS. Use a direct or compatible session/transaction pool connection; the
+   TLS. For Supabase, also configure `MCP_DATABASE_CA_CERT` with the PEM root
+   certificate supplied by Supabase. MCP always verifies the certificate and
+   hostname; URL SSL options cannot disable that verification. Use a direct or compatible session/transaction pool connection; the
    transaction-local role and settings must stay on one backend for the transaction.
    Supabase pool usernames may include a project suffix; PostgreSQL current_user
    must still resolve to `sports_mcp_login`.

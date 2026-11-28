@@ -1,9 +1,17 @@
 import {Pool, type PoolClient} from 'pg'
 import {validateSportsSql} from './sql'
 let pool:Pool|undefined
-function sportsPool(){
+export function sportsConnectionOptions(){
  if(!process.env.MCP_DATABASE_URL)throw Error('MCP database is not configured.')
- return pool??=new Pool({connectionString:process.env.MCP_DATABASE_URL,max:3,connectionTimeoutMillis:5000,idleTimeoutMillis:30000})
+ const url=new URL(process.env.MCP_DATABASE_URL)
+ // pg URL SSL options override the ssl object. Always enforce verified TLS.
+ for(const key of ['ssl','sslmode','sslrootcert','sslcert','sslkey','uselibpqcompat'])url.searchParams.delete(key)
+ const ca=process.env.MCP_DATABASE_CA_CERT?.replace(/\\n/g,'\n')
+ return {connectionString:url.toString(),ssl:{rejectUnauthorized:true,...(ca?{ca}:{})}}
+}
+function sportsPool(){
+ const connection=sportsConnectionOptions()
+ return pool??=new Pool({...connection,max:3,connectionTimeoutMillis:5000,idleTimeoutMillis:30000})
 }
 async function read<T>(fn:(client:PoolClient)=>Promise<T>):Promise<T>{
  const client=await sportsPool().connect()
