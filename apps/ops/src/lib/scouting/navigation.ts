@@ -10,6 +10,7 @@ export function scoutingPath(value: string | null | undefined): string | null {
 export function scoutingEntity(path: string): string {
   const url = new URL(path, 'https://local.invalid')
   if(url.pathname==='/scouting')return url.pathname+':'+(url.searchParams.get('tournament')||url.searchParams.get('tournamentLabel')||'matches')
+  if(url.pathname==='/scouting/projects')return url.pathname+':'+(url.searchParams.get('project')||'projects')
   return url.pathname === '/scouting/players' ? `${url.pathname}:${url.searchParams.get('player') || url.searchParams.get('view') || 'players'}` : url.pathname
 }
 export function playerProfileHref(ids: (string | null | undefined)[]): string | null {

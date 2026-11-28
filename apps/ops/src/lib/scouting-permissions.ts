@@ -13,10 +13,10 @@ export function scouterRouteAllowed(path: string, method: string, viewer = false
   if ((method === 'GET' || method === 'HEAD') && /^\/api\/internal\/match-video\/[0-9a-f-]{36}$/i.test(path)) return true
   if ((method==='GET'||method==='HEAD') && /^\/api\/internal\/lab-vision\/(results\/[0-9a-f-]{36}|assets\/[0-9a-f-]{36}\/(manifest|\d{3,4})\.json)$/i.test(path)) return true
   if ((method==='GET'||method==='HEAD') && /^\/lab-vision\/rally35\/(index\.html|app\.js|arena-v2\.glb|player-(navy|white)\.glb|camera-fit\.json|vendor\/(three\.module|OrbitControls|GLTFLoader|BufferGeometryUtils)\.js)$/.test(path)) return true
-  if (['GET','HEAD','POST'].includes(method) && path === '/api/internal/player-views') return true // Account-owned preferences only.
+  if (['GET','HEAD','POST'].includes(method) && ['/api/internal/player-views','/api/internal/scouting-projects'].includes(path)) return true // Account-owned preferences only.
   const read = method === 'GET' || method === 'HEAD'
   if (['GET','HEAD','POST','DELETE'].includes(method) && /^\/api\/internal\/scouting-review-notes\/[0-9a-f-]{36}$/i.test(path)) return true
-  if(read&&['/scouting/players','/api/internal/scouting-intelligence','/api/internal/scouting-player-search'].includes(path))return true
+  if(read&&['/scouting/projects','/scouting/players','/api/internal/scouting-intelligence','/api/internal/scouting-player-search'].includes(path))return true
   if(read && ['/scouting/academy','/training-media/milano.mp4'].includes(path)) return true
   if (read && /^\/flags\/[a-z]{2}\.png$/.test(path)) return true
   if (read && /^\/downloads\/padel-nachos-scout-\d+\.\d+\.\d+\.zip$/.test(path)) return true
