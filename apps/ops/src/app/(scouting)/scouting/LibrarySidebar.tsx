@@ -14,6 +14,7 @@ export default function LibrarySidebar({userId,filters,profiles={},closeControl}
  <Link className="ui-btn" data-variant={all?'primary':'ghost'} aria-current={all?'page':undefined} href={filters?catalogUrl(filters,{mine:'',watchlist:'',watched:'',player:'',page:1}):'/scouting?view=all'}>All matches</Link>
  <Link className="ui-btn" data-variant={filters?.mine?'primary':'ghost'} aria-current={filters?.mine?'page':undefined} href={filters?catalogUrl(filters,{mine:'1',watchlist:'',watched:'',player:'',page:1}):'/scouting?mine=1'}>My scouts</Link>
  {filters?<WatchlistFilter userId={userId} filters={filters}/>:<Link className="ui-btn" data-variant="ghost" href="/scouting?watchlist=1">My Watchlist</Link>}
+ <Link className="ui-btn" data-variant="ghost" href="/scouting/projects">Projects</Link>
  </nav>
  <RecentMatches userId={userId}/>
  <FavouritePlayers userId={userId} selected={filters?.player??''} profiles={profiles}/>

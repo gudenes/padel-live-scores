@@ -166,6 +166,8 @@ async function main() {
       enableShadowDiffLive: env.ENABLE_SHADOW_DIFF_LIVE,
       enableShadowDiffOcr: env.ENABLE_SHADOW_DIFF_OCR,
       enableCloseStaleLiveSweeper: env.ENABLE_CLOSE_STALE_LIVE_SWEEPER,
+      enableTournamentSourceValidation: env.ENABLE_TOURNAMENT_SOURCE_VALIDATION,
+      tournamentSourceValidationDryRun: env.TOURNAMENT_SOURCE_VALIDATION_DRY_RUN,
       enableFipCmsOrphanPrune: env.ENABLE_FIP_CMS_ORPHAN_PRUNE,
       fipCmsOrphanPruneDryRun: env.FIP_CMS_ORPHAN_PRUNE_DRY_RUN,
       enableRawPayloadsPrune: env.ENABLE_RAW_PAYLOADS_PRUNE,

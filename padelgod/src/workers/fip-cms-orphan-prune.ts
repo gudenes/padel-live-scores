@@ -69,7 +69,7 @@ export interface FipCmsOrphanPruneResult {
   dryRun: boolean;
 }
 
-const WP_API_BASE = 'https://www.padelfip.com/?rest_route=/wp/v2/events';
+const WP_API_BASE = 'https://www.padelfip.com/wp-json/wp/v2/events';
 const DEFAULT_MISSING_THRESHOLD_MS = 7 * 24 * 3600 * 1000;
 
 interface CandidateRow {
@@ -161,6 +161,7 @@ export async function runFipCmsOrphanPrune(
   //    threshold, so a row stamped THIS run never gets deleted same-run.
   const stampedCandidates = await loadFipCandidates(supabase);
   const eligible = stampedCandidates.filter((r) => {
+    if (cmsSlugs.has(r.slug)) return false;
     if (r.padelapi_id != null) {
       result.rowsSkippedHasPadelapiId += 1;
       return false;
@@ -241,25 +242,25 @@ export async function fetchAllFipEventSlugs(
   httpClient: AxiosInstance,
 ): Promise<Set<string>> {
   const out = new Set<string>();
-  // Hard ceiling so a CMS pagination bug can't run away. FIP currently
-  // publishes ~200 events; per_page=100 means ≤5 pages is generous.
-  for (let page = 1; page <= 10; page++) {
-    let data: unknown;
-    try {
-      const res = await httpClient.get(`${WP_API_BASE}&per_page=100&page=${page}&_fields=slug`);
-      data = res.data;
-    } catch {
-      // Best-effort — return whatever we have. The caller short-circuits
-      // when the slug set ends up empty.
-      break;
+  // Never interpret a failed/truncated page as evidence of removal.
+  for (let page = 1; page <= 200; page++) {
+    const res = await httpClient.get(`${WP_API_BASE}?per_page=100&page=${page}&orderby=id&order=asc&_fields=slug`);
+    const data: unknown = res.data;
+    if (!Array.isArray(data) || data.some(e => typeof e?.slug !== 'string' || !e.slug)) {
+      throw new Error('Invalid FIP event snapshot');
     }
-    if (!Array.isArray(data) || data.length === 0) break;
-    for (const e of data as Array<{ slug?: string }>) {
-      if (typeof e.slug === 'string' && e.slug.length > 0) out.add(e.slug);
+    for (const e of data) {
+      if (out.has(e.slug)) throw new Error('FIP pagination repeated an event');
+      out.add(e.slug);
     }
-    if ((data as unknown[]).length < 100) break;
+    const pages = Number(res.headers?.['x-wp-totalpages']);
+    const total = Number(res.headers?.['x-wp-total']);
+    if (Number.isFinite(pages) && pages > 0 ? page === pages : data.length < 100) {
+      if (Number.isFinite(total) && total !== out.size) throw new Error('Incomplete FIP event snapshot');
+      return out;
+    }
   }
-  return out;
+  throw new Error('FIP event snapshot exceeded pagination limit');
 }
 
 async function loadFipCandidates(

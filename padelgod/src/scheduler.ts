@@ -1,3 +1,4 @@
+import { runTournamentSourceValidation } from './workers/tournament-source-validation.js';
 import { runScheduledWorldCupReconciler } from './workers/world-cup-reconciler.js';
 import { runSmartScheduleWriter } from './workers/smart-schedule-writer.js';
 import cron, { type ScheduledTask } from 'node-cron';
@@ -107,6 +108,8 @@ export interface SchedulerFlags {
   enableShadowDiffLive: boolean;
   enableShadowDiffOcr: boolean;
   enableCloseStaleLiveSweeper: boolean;
+  enableTournamentSourceValidation?: boolean;
+  tournamentSourceValidationDryRun?: boolean;
   enableFipCmsOrphanPrune: boolean;
   /** Same dry-run semantics as the other FIP workers. Defaults to true
    *  for safety; flip in Railway once the first run's dry-run output
@@ -237,6 +240,7 @@ export type WorkerName =
   | 'shadow-diff-finalizer'
   | 'shadow-diff-live'
   | 'shadow-diff-ocr'
+  | 'tournament-source-validation'
   | 'close-stale-live-sweeper'
   | 'fip-cms-orphan-prune'
   | 'raw-payloads-prune'
@@ -261,6 +265,7 @@ export type WorkerName =
 export type WorkerRunner = (deps: SchedulerDeps) => Promise<unknown>;
 
 export const ALL_WORKERS: WorkerName[] = [
+  'tournament-source-validation',
   'tournament-discovery',
   'fip-event-page-enricher',
   'widget-code-lookup',
@@ -310,6 +315,7 @@ export const ALL_WORKERS: WorkerName[] = [
 
 export function getWorkerRunner(name: string): WorkerRunner | null {
   switch (name) {
+    case 'tournament-source-validation': return (deps) => runTournamentSourceValidation({ ...deps, dryRun: true });
     case 'tournament-discovery':     return (deps) => runTournamentDiscovery(deps);
     case 'fip-event-page-enricher':  return (deps) => runFipEventPageEnricher(deps);
     case 'widget-code-lookup':       return (deps) => runWidgetCodeLookup(deps);
@@ -884,6 +890,9 @@ export function buildSchedule(flags: SchedulerFlags): ScheduleEntry[] {
       cron: '*/5 * * * *',
       run: getWorkerRunner('close-stale-live-sweeper')!,
     });
+  }
+  if (flags.enableTournamentSourceValidation) {
+    entries.push({name: 'tournament-source-validation', cron: '45 4 * * *', run: (deps) => runTournamentSourceValidation({...deps, dryRun: flags.tournamentSourceValidationDryRun ?? false})});
   }
   if (flags.enableFipCmsOrphanPrune) {
     entries.push({

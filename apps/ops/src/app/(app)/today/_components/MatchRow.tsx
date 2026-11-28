@@ -171,7 +171,9 @@ export function MatchRow({ match, selected, onSelect }: { match: Match; selected
         <MovementChip movement15m={match.movement15m} />
       </td>
       <td>
-        <ConfidenceMeter confidence={match.confidence} />
+        <span title={match.stale ? "Point-by-point feed is stale; showing the last estimate" : undefined}>
+          {match.stale ? <span className="sb-conf sb-conf--low">Stale</span> : <ConfidenceMeter confidence={match.confidence} />}
+        </span>
       </td>
       <td><Link className="ui-btn" data-size="sm" href={`/scouting/${match.id}`} onClick={e=>e.stopPropagation()} aria-label={`Scout ${match.pair1.name} versus ${match.pair2.name}`}>Scout</Link></td>
       <td className="sb-r sb-upd">

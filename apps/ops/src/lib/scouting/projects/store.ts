@@ -1,0 +1,54 @@
+import {pgPool} from '@/lib/db'
+import {ProjectError,parseProject,type ScoutingProject,type ProjectMutation} from './rules'
+import {mkdir,readFile,writeFile,rename} from 'node:fs/promises'
+import path from 'node:path'
+import {randomUUID} from 'node:crypto'
+export const localProjectStorage=()=>process.env.NODE_ENV==='development'&&process.env.PADEL_LOCAL_PREVIEW==='1'
+type RecordRow=ScoutingProject & {deleted?:boolean}
+export function applyMutation(rows:RecordRow[],mutation:ProjectMutation):RecordRow[]{
+ const id=mutation.action==='save'?mutation.project.id:mutation.id,old=rows.find(p=>p.id===id)
+ const revision=mutation.action==='save'?mutation.project.revision:mutation.revision
+ if(old?.deleted||old&&old.revision!==revision||!old&&revision!==0)throw new ProjectError('This project changed. Reload projects before editing again.',409)
+ if(mutation.action==='delete'){
+  if(!old)throw new ProjectError('Project not found.',404)
+  return rows.map(p=>p.id===id?{...p,revision:p.revision+1,deleted:true}:p)
+ }
+ const next=mutation.project
+ if(rows.some(p=>!p.deleted&&p.id!==id&&p.name.toLowerCase()===next.name.toLowerCase()))throw new ProjectError('A project with this name already exists.',409)
+ if(!old&&rows.filter(p=>!p.deleted).length>=100)throw new ProjectError('You can save up to 100 projects.')
+ return [...rows.filter(p=>p.id!==id),{...next,revision:revision+1}]
+}
+const localPath=(userId:string)=>path.join(process.cwd(),'.local','scouting-projects',encodeURIComponent(userId)+'.json')
+async function localRows(userId:string):Promise<RecordRow[]>{
+ try{const data:unknown=JSON.parse(await readFile(localPath(userId),'utf8'));if(!Array.isArray(data))throw Error('Invalid local projects');return data.map(r=>({...parseProject(r),deleted:r.deleted===true}))}
+ catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return [];throw e}
+}
+const state=globalThis as typeof globalThis & {projectWriteQueue?:Promise<unknown>}
+const listSql='select id,name,definition,revision,deleted_at from public.scouting_projects where user_id=$1 order by created_at,id'
+type DbRow={id:string;name:string;definition:ScoutingProject;revision:number;deleted_at:string|null}
+const fromDb=(r:DbRow):RecordRow=>({...parseProject({...r.definition,id:r.id,name:r.name,revision:r.revision}),deleted:!!r.deleted_at})
+export async function listProjects(userId:string):Promise<ScoutingProject[]>{
+ const rows=localProjectStorage()?await localRows(userId):(await pgPool().query<DbRow>(listSql,[userId])).rows.map(fromDb)
+ return rows.filter(r=>!r.deleted).map(({deleted:_,...p})=>p)
+}
+export async function mutateProjects(userId:string,mutation:ProjectMutation){
+ if(localProjectStorage()){
+  const task=(state.projectWriteQueue??Promise.resolve()).catch(()=>{}).then(async()=>{
+   const next=applyMutation(await localRows(userId),mutation),file=localPath(userId)
+   await mkdir(path.dirname(file),{recursive:true});const temp=file+'.'+randomUUID()+'.tmp'
+   await writeFile(temp,JSON.stringify(next),{mode:0o600});await rename(temp,file)
+  });state.projectWriteQueue=task;await task;return listProjects(userId)
+ }
+ const db=await pgPool().connect()
+ try{
+  await db.query('BEGIN')
+  await db.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['projects:'+userId])
+  const rows=(await db.query<DbRow>(listSql,[userId])).rows.map(fromDb)
+  const next=applyMutation(rows,mutation),id=mutation.action==='save'?mutation.project.id:mutation.id,p=next.find(p=>p.id===id)!
+  if(mutation.action==='delete')await db.query('update public.scouting_projects set deleted_at=now(),updated_at=now(),revision=$3 where user_id=$1 and id=$2',[userId,id,p.revision])
+  else await db.query(`insert into public.scouting_projects(user_id,id,name,definition,revision) values($1,$2,$3,$4,$5)
+   on conflict(user_id,id) do update set name=excluded.name,definition=excluded.definition,revision=excluded.revision,updated_at=now()`,[userId,id,p.name,JSON.stringify({match:p.match,rules:p.rules}),p.revision])
+  await db.query('COMMIT')
+ }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
+ return listProjects(userId)
+}

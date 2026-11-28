@@ -44,6 +44,7 @@ export function DetailPanel({ match }: { match: Match | null }) {
       </div>
 
       <div className="sb-dbody">
+        {match.stale ? <p role="status">Point-by-point feed is stale. Showing the last estimate.</p> : null}
         <div className={`sb-prow${match.pair1.serving ? ' sb-prow--serving' : ''}`}>
           <div className="sb-pname">
             <span className="sb-sv" />

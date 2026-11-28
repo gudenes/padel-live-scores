@@ -31,7 +31,7 @@ it('does not offer recording to viewers or offer to overwrite extension data',()
  view.rerender(createElement(MatchCard,{row:{...row,has_scouting:true,document:{}},user:{isOperator:true}}))
  expect(screen.queryByRole('button',{name:/scouting/})).toBeNull()
  view.rerender(createElement(MatchCard,{row:{...row,has_scouting:true,document:{captureMode:'standalone'}},user:{isOperator:true}}))
- fireEvent.click(screen.getByRole('button',{name:'Continue scouting'}))
+ fireEvent.click(screen.getByRole('button',{name:'Scouting options'}))
  expect(screen.getByRole('menuitem',{name:'Same window'}).getAttribute('href')).toBe('/scouting/example/live')
 })
 

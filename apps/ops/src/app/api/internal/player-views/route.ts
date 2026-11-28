@@ -5,7 +5,7 @@ import {listPlayerViews,mutatePlayerViews} from '@/lib/scouting/intelligence/pla
 import {parseViewMutation,ViewError} from '@/lib/scouting/intelligence/account-player-views'
 export const dynamic='force-dynamic'
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}})
-export async function GET(request?:Request){
+export async function GET(request:Request){
  const user=(await auth())?.user
  if(!user?.id||!canViewReports(user))return json({error:'Sign in with scouting access.'},401)
  if(request?.headers.has('x-view-account')&&request.headers.get('x-view-account')!==user.id)return json({error:'Your account changed. Refresh this page.'},409)

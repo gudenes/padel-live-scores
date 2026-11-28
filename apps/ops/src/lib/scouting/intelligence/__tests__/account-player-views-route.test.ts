@@ -8,12 +8,12 @@ const request=(body:unknown,origin='https://admin.test')=>new Request('https://a
 beforeEach(()=>{vi.clearAllMocks();mocks.auth.mockResolvedValue({user:{id:'account-a',isViewer:true}});mocks.list.mockResolvedValue([]);mocks.mutate.mockResolvedValue([])})
 it('requires scouting access',async()=>{
  mocks.auth.mockResolvedValue({user:{id:'a'}})
- expect((await GET()).status).toBe(401)
+ expect((await GET(new Request('http://localhost/api/internal/player-views'))).status).toBe(401)
  expect((await POST(request({action:'import',views:[]}))).status).toBe(401)
  expect(mocks.list).not.toHaveBeenCalled();expect(mocks.mutate).not.toHaveBeenCalled()
 })
 it('uses only the signed-in owner and never caches private views',async()=>{
- const response=await GET()
+ const response=await GET(new Request('http://localhost/api/internal/player-views'))
  expect(response.headers.get('cache-control')).toContain('no-store')
  expect(mocks.list).toHaveBeenCalledWith('account-a')
  await POST(request({action:'import',views:[],userId:'victim'}))

@@ -9,6 +9,7 @@ import { PairOddsRow } from '@/components/Odds/PairOddsRow'
 import { PageHeader } from '@/components/ui'
 import type { TournamentPredictionRow } from '@/lib/odds-data'
 import { createServiceClient } from '@/lib/supabase'
+import { PROBABILITY_LEVELS } from '@/lib/probability-eligibility'
 
 export const metadata = { title: 'Tournament Odds · PadelNachos Admin' }
 export const dynamic = 'force-dynamic'
@@ -24,6 +25,7 @@ export default async function TournamentOddsPage({ params }: PageProps) {
   const { data: tournament } = await supabase
     .from('tournaments')
     .select('id, name, level, status, starts_at, ends_at')
+    .in('level', PROBABILITY_LEVELS)
     .eq('id', id)
     .maybeSingle()
   if (!tournament) notFound()
@@ -60,8 +62,7 @@ export default async function TournamentOddsPage({ params }: PageProps) {
       <div className="ui-page">
         <PageHeader title={tournament.name} />
         <p style={{ color: 'var(--text-3)', marginTop: 16 }}>
-          No predictions yet for this tournament. Either it&apos;s below v1 scope (Premier + FIP Platinum + FIP Gold only)
-          or the snapshot worker hasn&apos;t covered it yet.
+          No predictions yet for this tournament. The snapshot worker hasn&apos;t covered it yet.
         </p>
       </div>
     )

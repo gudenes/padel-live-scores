@@ -10,8 +10,4 @@ export function librarySummary(session:SavedSession,source:'video'|'admin',offic
   return {completed:report.model.score.phase==='finished',quality,ratings:methodologyAnalysis(report.model.tracking.timeline,DEFAULT_METHODOLOGY).players.map(p=>p.score),points:report.model.points,sets:report.model.score.sets,partial:report.partial,failed:false}
  }catch{return {completed:false,quality:null,ratings:[null,null,null,null],points:null,sets:[],partial:false,failed:true}}
 }
-export function libraryDuration(value:unknown){
- if(typeof value!=='string'||!/^\d{1,2}:[0-5]\d$/.test(value))return null
- const [hours,minutes]=value.split(':').map(Number)
- return hours*60+minutes>0&&hours*60+minutes<=240?`${hours?`${hours}h `:''}${minutes}m`:null
-}
+export {libraryDuration} from './match-duration'

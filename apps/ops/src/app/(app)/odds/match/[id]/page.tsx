@@ -8,6 +8,7 @@ import { notFound } from 'next/navigation'
 import { OddsMovementChart } from '@/components/Odds/OddsMovementChart'
 import { PageHeader, Section, Panel } from '@/components/ui'
 import { createServiceClient } from '@/lib/supabase'
+import { PROBABILITY_LEVELS } from '@/lib/probability-eligibility'
 
 export const metadata = { title: 'Match Odds · PadelNachos Admin' }
 export const dynamic = 'force-dynamic'
@@ -63,8 +64,9 @@ export default async function MatchOddsPage({ params }: PageProps) {
   const { data: match } = await supabase
     .from('matches')
     .select(
-      'id, tournament_id, category, round, round_canonical, status, scheduled_at, court, winner_pair, pair1_player1_id, pair1_player2_id, pair2_player1_id, pair2_player2_id, pair1_seed, pair2_seed, tournaments(name)',
+      'id, tournament_id, category, round, round_canonical, status, scheduled_at, court, winner_pair, pair1_player1_id, pair1_player2_id, pair2_player1_id, pair2_player2_id, pair1_seed, pair2_seed, tournaments!inner(name)',
     )
+    .in('tournaments.level', PROBABILITY_LEVELS)
     .eq('id', id)
     .maybeSingle<MatchRow>()
   if (!match) notFound()
