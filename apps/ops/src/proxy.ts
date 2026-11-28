@@ -20,4 +20,4 @@ export const proxy = auth((request) => {
   }
   return NextResponse.next()
 })
-export const config = { matcher: ['/((?!api/auth|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|woff2?)$).*)'] }
+export const config = { matcher: ['/((?!api/mcp(?:/|$)|api/auth|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|woff2?)$).*)'] }
