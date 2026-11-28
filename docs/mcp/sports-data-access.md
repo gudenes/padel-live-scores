@@ -6,22 +6,42 @@ invitation, merge or deployment is performed by this change.
 ## Admin workflow
 
 Open **MCP Data Access** in the admin navigation (`/mcp-access`). Enter the
-invitee's email and grant access. Copy the one-time token and send it privately.
-The email labels the grant; this first version uses possession of the token,
-not email verification or browser OAuth. It does not create an admin account,
-and does not send email. Each person gets a separate token.
+invitee's email and grant access. Share the server URL:
+`https://admin.padelnachos.com/api/mcp`.
 
-The server URL is `https://admin.padelnachos.com/api/mcp` once deployed. Connect
-using Streamable HTTP and the header `Authorization: Bearer YOUR_TOKEN` in a
-client supporting custom authentication headers. OAuth-only clients are not
-supported by this version. Never place the token in the URL or a committed file.
+### Claude and ChatGPT
 
-Tokens expire after 90 days. Rotate replaces the old token immediately and
-restarts expiry. Revoke rejects subsequent requests. In-flight queries may
-finish in Postgres, but access is checked again before their results are returned.
-Revocation cannot remove data someone has already retrieved. Grant again creates
-a fresh token; the old token never reactivates. Access is independent of team
-viewer/scouter/admin permissions.
+Use a custom remote MCP connection with OAuth and **dynamic/automatic client
+registration**. Leave client ID and secret empty. This server supports DCR,
+not Client ID Metadata Documents (CIMD); in Claude choose **Register automatically**
+rather than the published-identity option. In ChatGPT select OAuth/DCR when adding
+the server; availability of custom connections depends on the account/workspace.
+
+The invitee follows the sign-in screen, verifies the invited email using Google
+or an email link, and approves read-only access. This does not grant admin access.
+No invitation email is sent when an admin creates a grant. The sign-in link is
+sent only when the invitee requests it.
+
+OAuth uses S256 PKCE, exact registered Claude/ChatGPT callback URIs, issuer
+identification, five-minute single-use authorization codes, one-hour access
+tokens and rotating 30-day refresh tokens. The access grant itself expires after
+90 days. Both requests and token refresh check the current grant and its token
+version; administrator revocation/rotation invalidates existing OAuth connections.
+The resource and scope are fixed to this sports server and `sports:read`.
+
+### Other clients / optional manual tokens
+
+The admin can also copy a one-time token and share it privately with the invited
+person. Use Streamable HTTP and `Authorization: Bearer YOUR_TOKEN` in a client
+supporting custom headers. Manual tokens are bearer credentials: anyone holding
+one can use it. They expire after 90 days. Never put tokens in URLs or committed
+files. No plaintext tokens are persisted.
+
+Rotate replaces the manual token and invalidates OAuth connections. Revoke blocks
+further requests and refreshes. In-flight database queries may finish, but access
+is rechecked before results are returned. Revocation cannot remove data someone
+has already retrieved. Grant again issues a fresh token; old tokens stay invalid.
+Access is independent of team viewer/scouter/admin permissions.
 
 ## Available tools
 
@@ -91,7 +111,8 @@ not SQL text or result data. Consider periodic audit retention as usage grows.
 ## Deployment checklist (later, separately authorized)
 
 1. Reconcile the deployed versions, review this branch, merge through the normal
-   workflow, and apply the migration as the schema owner on the shared database.
+   workflow, and apply both `20261128230000_sports_mcp.sql` and
+   `20261128231000_sports_mcp_oauth.sql` as the schema owner on the shared database.
 2. Set a strong random password for `sports_mcp_login` through the database's
    credential-management process; do not put it in migration files or logs.
 3. Configure the admin service's `MCP_DATABASE_URL` for this login with verified
@@ -116,7 +137,7 @@ Supabase connection. Deployment still requires the smoke checks above.
 
 ## Local verification
 
-- 51 focused tests passed across MCP, admin navigation and role permissions.
+- 57 focused tests passed across MCP, OAuth, admin navigation, role permissions and auth cookies.
 - ESLint passed for the new MCP service, routes and admin controls.
 - Desktop and 390 px mobile previews exercised the actual client component with
   mocked access responses; granting and showing the one-time token worked with

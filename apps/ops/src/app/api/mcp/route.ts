@@ -27,8 +27,11 @@ export async function POST(request:Request){
   }finally{await server.close()}
  }catch(error){
   const status=error instanceof McpAccessError?error.status:503
-  return Response.json({error:error instanceof McpAccessError?error.message:'MCP is temporarily unavailable.'},{status,headers:{'Cache-Control':'no-store',...(status===401?{'WWW-Authenticate':'Bearer realm="PadelNachos sports"'}:{}),...(status===429?{'Retry-After':'60'}:{})}})
+  return Response.json({error:error instanceof McpAccessError?error.message:'MCP is temporarily unavailable.'},{status,headers:{'Cache-Control':'no-store',...(status===401?{'WWW-Authenticate':'Bearer resource_metadata="https://admin.padelnachos.com/.well-known/oauth-protected-resource/api/mcp", scope="sports:read"'}:{}),...(status===429?{'Retry-After':'60'}:{})}})
  }
 }
-export async function GET(){return new Response(null,{status:405,headers:{Allow:'POST','Cache-Control':'no-store'}})}
-export const DELETE=GET
+export async function GET(request:Request){
+ if(!request.headers.has('authorization'))return Response.json({error:'Authentication required.'},{status:401,headers:{'WWW-Authenticate':'Bearer resource_metadata="https://admin.padelnachos.com/.well-known/oauth-protected-resource/api/mcp", scope="sports:read"','Cache-Control':'no-store'}})
+ return new Response(null,{status:405,headers:{Allow:'POST','Cache-Control':'no-store'}})
+}
+export async function DELETE(){return new Response(null,{status:405,headers:{Allow:'POST'}})}

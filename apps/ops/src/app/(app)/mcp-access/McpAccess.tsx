@@ -22,13 +22,13 @@ export default function McpAccess(){
   return ()=>{mounted=false}
  },[])
  async function change(address:string,action:'grant'|'rotate'|'revoke'){
-  if(action==='rotate'&&!window.confirm(`Replace the token for ${address}? Their current token will stop working.`))return
+  if(action==='rotate'&&!window.confirm(`Replace the token for ${address}? Their current token and OAuth connections will stop working.`))return
   setBusy(true);setMessage('');setCredential(null)
   try{
    const response=await fetch('/api/internal/mcp-access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:address,action})})
    const data=await response.json();if(!response.ok)throw Error(data.error)
    if(data.token){setEndpoint(`${window.location.origin}/api/mcp`);setCredential({email:address,token:data.token})}
-   setEmail('');setMessage(action==='revoke'?'Access revoked. Their token no longer works.':'Access granted for 90 days. Copy the token now; it will not be shown again.')
+   setEmail('');setMessage(action==='revoke'?'Access revoked. Tokens and OAuth connections no longer work.':'Access granted for 90 days. Claude and ChatGPT users can connect using OAuth. The optional manual token is shown once.')
    await load()
   }catch(e){setMessage(e instanceof Error?e.message:'Could not update access.')}
   finally{setBusy(false)}
@@ -37,17 +37,18 @@ export default function McpAccess(){
   <h1>MCP data access</h1>
   <p className="intro">Give selected people read-only access to sports data from their AI tools. This does not give them access to the admin.</p>
   {!configured&&<p role="status">The MCP database connection is not configured yet. Tokens will work after setup is complete.</p>}
+  <div className="ui-panel access-form"><h2>Connect Claude or ChatGPT</h2><p>Server URL: <code>https://admin.padelnachos.com/api/mcp</code></p><p>Choose OAuth authentication and automatic client registration. Sign in with the invited email, then approve read-only access. No client ID, client secret, or copied token is needed.</p></div>
   <form className="ui-panel access-form" onSubmit={e=>{e.preventDefault();void change(email.trim().toLowerCase(),'grant')}}>
    <div className="access-fields"><label>Invitee email<input className="ui-input" type="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>
     <button className="ui-btn" data-variant="primary" disabled={busy}>Grant read-only access</button></div>
-   <p className="role-description">Share the token privately with this person. Anyone holding it can read the sports data until it expires or you revoke it. No invitation email is sent.</p>
+   <p className="role-description">For Claude and ChatGPT, share the server URL below. They sign in with this invited email and approve read-only access. No invitation email is sent. Tokens are available for other MCP clients.</p>
   </form>
   <p className="access-message" role="status">{message}</p>
   {credential&&<section className="ui-panel access-form" aria-label="New access token">
-   <h2>Connection for {credential.email}</h2>
+   <h2>Optional token for {credential.email}</h2>
    <label>Server URL<input className="ui-input" style={{width:'100%'}} readOnly value={endpoint}/></label>
    <label>Access token — shown once<input className="ui-input" style={{width:'100%'}} readOnly value={credential.token} onFocus={e=>e.target.select()}/></label>
-   <p>Use Streamable HTTP with an Authorization header: <code>Bearer YOUR_TOKEN</code>. Requires a client that supports custom bearer tokens; browser OAuth sign-in is not included.</p>
+   <p>Use Streamable HTTP with an Authorization header: <code>Bearer YOUR_TOKEN</code>. For Claude and ChatGPT, use OAuth instead; this token is only for clients configured with custom headers.</p>
    <button type="button" className="ui-btn" onClick={async()=>{try{await navigator.clipboard.writeText(credential.token);setMessage('Token copied. Share it privately.')}catch{setMessage('Select the token above and copy it manually.')}}}>Copy token</button>{' '}
    <button type="button" className="ui-btn" data-variant="ghost" onClick={()=>setCredential(null)}>Hide token</button>
   </section>}

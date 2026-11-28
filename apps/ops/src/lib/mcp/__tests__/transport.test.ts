@@ -17,7 +17,7 @@ it('lists read-only tools and executes schema discovery',async()=>{
 })
 it('rejects foreign origins and oversized actual bodies',async()=>{
  expect((await POST(request({}, {origin:'https://evil.test'}))).status).toBe(403);expect(mocks.authenticate).not.toHaveBeenCalled()
- expect((await POST(request({payload:'x'.repeat(17000)}))).status).toBe(413);expect((await GET()).status).toBe(405)
+ expect((await POST(request({payload:'x'.repeat(17000)}))).status).toBe(413);expect((await GET(new Request('https://admin.padelnachos.com/api/mcp'))).status).toBe(401)
 })
 it('does not return query results after revocation during execution',async()=>{
  mocks.query.mockResolvedValue({rows:[{name:'sensitive sports record'}]});mocks.active.mockResolvedValueOnce(undefined).mockRejectedValueOnce(Error('Revoked'))

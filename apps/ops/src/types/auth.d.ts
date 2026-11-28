@@ -13,6 +13,7 @@ declare module 'next-auth' {
       isOperator?: boolean
       isScouter?: boolean
       isViewer?: boolean
+      mcpEmailVerified?: boolean
     }
   }
 }
