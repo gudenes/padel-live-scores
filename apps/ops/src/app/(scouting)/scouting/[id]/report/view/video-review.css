@@ -727,3 +727,5 @@
 .vr-review-panel .vr-timeline-heading{row-gap:8px}
 .video-review .vr-review-panel:fullscreen{width:100%;height:100%;overflow:auto;border-radius:0}
 .video-review .vr-review-panel:fullscreen .vr-player{height:calc(100dvh - 330px)!important;min-height:200px}
+
+.va-run .va-ball-option{display:flex;align-items:flex-start;gap:10px;cursor:pointer}.va-ball-option input{margin-top:3px;flex-shrink:0}.va-ball-option small{display:block;margin-top:5px;color:var(--muted);font-weight:400;line-height:1.5}

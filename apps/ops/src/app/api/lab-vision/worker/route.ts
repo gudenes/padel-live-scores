@@ -15,11 +15,12 @@ export async function POST(req:Request){
  let b;try{b=await jobBody(req,100000)}catch{return json({error:'Invalid request.'},400)}
  await db.query('update public.lab_vision_workers set last_seen_at=now() where id=$1',[worker.id])
  if(b.action==='claim'){
+  const optionalBallTracking=Array.isArray(b.capabilities)&&b.capabilities.includes('optional-ball-tracking-v1');
   const c=await db.connect();let job;
   try{await c.query('begin');await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[worker.id]);
    const current=await c.query("select * from public.lab_vision_jobs where worker_id=$1 and status='running' and lease_until>now() limit 1 for update",[worker.id]);
-   if(current.rows[0])job=current.rows[0];else{
-    const row=(await c.query("select * from public.lab_vision_jobs where owner_user_id=$1 and (status='queued' or (status='running' and lease_until<now())) order by created_at for update skip locked limit 1",[worker.owner_user_id])).rows[0];
+   if(current.rows[0]){if(current.rows[0].setup?.includeBallTracking!==false||optionalBallTracking)job=current.rows[0]}else{
+    const row=(await c.query("select * from public.lab_vision_jobs where owner_user_id=$1 and ($2::boolean or setup->'includeBallTracking' is distinct from 'false'::jsonb) and (status='queued' or (status='running' and lease_until<now())) order by created_at for update skip locked limit 1",[worker.owner_user_id,optionalBallTracking])).rows[0];
     if(row)job=(await c.query("update public.lab_vision_jobs set worker_id=$2,attempt_id=$3,status='running',stage='preparing',lease_until=now()+interval '2 minutes',updated_at=now() where id=$1 returning *",[row.id,worker.id,randomUUID()])).rows[0]
    }await c.query('commit')
   }catch(e){await c.query('rollback');throw e}finally{c.release()}
