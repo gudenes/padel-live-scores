@@ -16,6 +16,10 @@ describe('Live Race dashboard health',()=>{
   expect(liveRaceHealth(make({computedAt:'2026-11-27T09:00:00Z'}),now).genders[1].status).toBe('error')
   expect(liveRaceHealth(make({pendingPlayers:0,status:'live'},{status:'error'}),now).genders[1].status).toBe('error')
  })
+ it('keeps an idle calculation healthy while the worker checks results',()=>{
+  expect(liveRaceHealth(make({pendingPlayers:0,status:'live',computedAt:'2026-11-26T10:00:00Z',checkedAt:new Date(now).toISOString()}),now).genders[1].status).toBe('healthy')
+  expect(liveRaceHealth(make({pendingPlayers:0,status:'live',checkedAt:'2026-11-27T09:00:00Z'}),now).genders[1].status).toBe('error')
+ })
  it('never treats missing telemetry as zero failures or healthy',()=>{
   const r=liveRaceHealth(null,now)
   expect(r.available).toBe(false)

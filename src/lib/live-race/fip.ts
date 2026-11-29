@@ -111,10 +111,13 @@ export async function fetchFromRoutes(url:string,routes:Route[],request=get,onAt
   }
   throw lastError??new FipFetchError('FIP_UNAVAILABLE')
 }
-export async function fetchBreakdown(url:string,onAttempt?:(a:FetchAttempt)=>Promise<void>):Promise<Breakdown> {
-  if(!validProfileUrl(url))throw new FipFetchError('FIP_PROFILE_URL_INVALID')
+export function profileFetchBudgetAvailable(): boolean {
   const day=new Date().toISOString().slice(0,10)
   if(day!==bandwidthDay){bandwidthDay=day;bytes=0;requests=0}
-  if(bytes>50_000_000)throw new FipFetchError('FIP_DAILY_BANDWIDTH_LIMIT')
+  return bytes <= 50_000_000
+}
+export async function fetchBreakdown(url:string,onAttempt?:(a:FetchAttempt)=>Promise<void>):Promise<Breakdown> {
+  if(!validProfileUrl(url))throw new FipFetchError('FIP_PROFILE_URL_INVALID')
+  if(!profileFetchBudgetAvailable())throw new FipFetchError('FIP_DAILY_BANDWIDTH_LIMIT')
   return fetchFromRoutes(url,await proxyRoutes(),get,onAttempt)
 }

@@ -1,6 +1,6 @@
 import pg from 'pg'
 import { randomUUID } from 'node:crypto'
-import type { Breakdown, Gender, RaceSnapshot } from './types.ts'
+import type { Breakdown, Gender, RaceSnapshot, PremierCompletion } from './types.ts'
 import type { FetchAttempt } from './fip.ts'
 
 let pool: pg.Pool | undefined
@@ -52,6 +52,10 @@ export async function acquireSharedRace(gender: Gender) {
       await client.query(`INSERT INTO public.live_race_snapshots(gender,snapshot,producer_region) VALUES($1,$2,$3)
         ON CONFLICT(gender) DO UPDATE SET snapshot=EXCLUDED.snapshot,producer_region=EXCLUDED.producer_region,updated_at=now()`, [gender,JSON.stringify(snapshot),region()])
     },
+    async checked(at: string) {
+      if (disconnected) throw new Error('Live Race lock connection lost')
+      await client.query("UPDATE public.live_race_snapshots SET snapshot=jsonb_set(snapshot,'{checkedAt}',to_jsonb($2::text)),updated_at=now() WHERE gender=$1", [gender,at])
+    },
     async release() {
       try { if (!disconnected) await client.query('SELECT pg_advisory_unlock(731027,$1)',[gender==='men'?1:2]) }
       finally { client.removeListener('error',onError);client.release(true) }
@@ -81,4 +85,21 @@ export async function finishProfileJob(id: string, startedAt: number, errorCode?
 export async function recordFetchAttempt(runId: string, jobId: string, a: FetchAttempt) {
   await database().query(`INSERT INTO public.live_race_fetch_attempts(run_id,job_id,route,status,http_status,error_code,response_bytes,duration_ms)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[runId,jobId,a.route,a.errorCode?'failed':'success',a.httpStatus??null,a.errorCode??null,a.bytes,a.durationMs])
+}
+
+/** Cheap internal check only: scores/clock ticks and FIP Tour results do not trigger recalculation.
+ * Include all result-bearing fields so corrections and removals invalidate the prior calculation.
+ */
+export async function loadPremierCompletions(gender: Gender, baselineDate: string): Promise<Record<string, PremierCompletion>> {
+  const result = await database().query(`SELECT m.id,
+    md5(jsonb_build_array(m.tournament_id,t.level,t.name,t.starts_at,t.ends_at,m.status,m.winner_pair,
+      m.round,m.round_canonical,m.pair1_player1_id,m.pair1_player2_id,m.pair2_player1_id,m.pair2_player2_id,
+      m.pair1_seed,m.pair2_seed)::text) AS signature,
+    array_remove(ARRAY[m.pair1_player1_id,m.pair1_player2_id,m.pair2_player1_id,m.pair2_player2_id],NULL) AS player_ids
+    FROM public.matches m JOIN public.tournaments t ON t.id=m.tournament_id
+    WHERE m.category=$1 AND t.level IN ('major','p1','p2') AND t.source_suppressed=false
+      AND t.ends_at >= $2::date AND t.starts_at <= now()
+      AND m.status IN ('finished','retired','walkover') AND m.winner_pair IN (1,2)
+    ORDER BY m.id`, [gender, baselineDate])
+  return Object.fromEntries(result.rows.map(row => [row.id, {signature:row.signature,playerIds:row.player_ids}]))
 }

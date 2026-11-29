@@ -1,6 +1,7 @@
 /** Race worker. Derived state and telemetry are shared; the FIP importer owns the Monday
  * publication; this worker adopts new snapshots and revalidates each breakdown.
- * Polling every minute also catches delayed Monday publications and corrections.
+ * Poll lightweight Premier result signatures every minute; calculate only on changes
+ * or the daily 08:00 UTC reconciliation. Shared checkpoints survive restarts.
  */
 import env from '@next/env'
 import { mkdir, rm } from 'node:fs/promises'
@@ -15,12 +16,12 @@ await mkdir(path.dirname(lock),{recursive:true})
 if(!await acquireRaceLock(lock)) throw new Error('Race watcher already running')
 let stopped=false
 for(const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>{stopped=true})
-console.log('Race watcher: full FIP snapshots + real results; shared derived snapshots and monitored fetches. Checks every minute, including Mondays.')
+console.log('Race watcher: full FIP snapshots + real results; shared derived snapshots and monitored fetches. Premier result events + daily 08:00 UTC reconciliation; idle checks do not fetch profiles.')
 try {
   do {
     for(const gender of ['men','women'] as const) {
       if(stopped)break
-      try {const s=await refreshRace(gender,process.env.NODE_ENV==='production'?24:512);console.log(JSON.stringify({gender,baseline:s?.baselineDate,total:s?.totalPlayers,applied:s?.appliedPlayers,pending:s?.pendingPlayers,status:s?.status,...fipUsage()}))}
+      try {const s=await refreshRace(gender,24,{scheduled:true});console.log(JSON.stringify({gender,baseline:s?.baselineDate,total:s?.totalPlayers,applied:s?.appliedPlayers,pending:s?.pendingPlayers,status:s?.status,...fipUsage()}))}
       catch(e) {console.error('Race refresh:',e instanceof Error?e.message:'failed')}
     }
     if(process.argv.includes('--once'))break

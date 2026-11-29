@@ -1,19 +1,21 @@
 import {beforeEach,describe,it,expect,vi} from 'vitest'
-const state=vi.hoisted(()=>({from:vi.fn(),lease:{publish:vi.fn(),release:vi.fn()}}))
+const state=vi.hoisted(()=>({from:vi.fn(),lease:{publish:vi.fn(),release:vi.fn(),checked:vi.fn()}}))
 vi.mock('@supabase/supabase-js',()=>({createClient:()=>({from:state.from})}))
 vi.mock('./store.ts',()=>({
  acquireSharedRace:vi.fn(),readSharedRace:vi.fn(),loadSharedProfiles:vi.fn(),writeSharedProfile:vi.fn(),
- startRaceRun:vi.fn(),finishRaceRun:vi.fn(),startProfileJob:vi.fn(),finishProfileJob:vi.fn(),recordFetchAttempt:vi.fn(),
+ loadPremierCompletions:vi.fn(),startRaceRun:vi.fn(),finishRaceRun:vi.fn(),startProfileJob:vi.fn(),finishProfileJob:vi.fn(),recordFetchAttempt:vi.fn(),
 }))
-vi.mock('./fip.ts',async importOriginal=>({...await importOriginal<typeof import('./fip.ts')>(),fetchBreakdown:vi.fn()}))
+vi.mock('./fip.ts',async importOriginal=>({...await importOriginal<typeof import('./fip.ts')>(),fetchBreakdown:vi.fn(),profileFetchBudgetAvailable:vi.fn(()=>true)}))
 import * as store from './store'
-import {fetchBreakdown,FipFetchError} from './fip'
+import {fetchBreakdown,FipFetchError,profileFetchBudgetAvailable} from './fip'
 import {refreshRace,profileMatchesBaseline} from './service'
 const date='2026-11-23',id='p'
 const data={date,results:[{key:'old',name:'Old',date:'2026-10-01',points:10}]}
 const p={id,name:'Woman',category:'women',profile_url:'https://www.padelfip.com/player/woman/',officialPoints:10,race_points:10,race_ranking:1,officialRank:1,liveGain:0,pending:false,country:null,avatar_url:null}
 beforeEach(()=>{
  vi.clearAllMocks()
+ vi.mocked(profileFetchBudgetAvailable).mockReturnValue(true)
+ vi.mocked(store.loadPremierCompletions).mockResolvedValue({})
  process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.com';process.env.SUPABASE_SERVICE_KEY='test';process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY='test'
  vi.mocked(store.acquireSharedRace).mockResolvedValue(state.lease)
  vi.mocked(store.readSharedRace).mockResolvedValue(null)
@@ -74,5 +76,55 @@ describe('shared Live Race refresh',()=>{
   expect(profileMatchesBaseline(data,date,10)).toBe(true)
   expect(profileMatchesBaseline(data,'2026-11-30',10)).toBe(false)
   expect(profileMatchesBaseline(data,date,11)).toBe(false)
+ })
+})
+
+describe('event-driven Race scheduling',()=>{
+ const previous=()=>({version:1,gender:'women',status:'live',players:[p],baselineDate:date,totalPlayers:1,
+  checkedAt:new Date().toISOString(),computedAt:new Date(Date.now()-3600000).toISOString(),
+  refreshState:{premier:{},reconciledOn:new Date(Date.now()-8*3600000).toISOString().slice(0,10)}} as any)
+ it('does not recalculate or fetch profiles on an idle poll, including after restart',async()=>{
+  const snapshot=previous()
+  vi.mocked(store.readSharedRace).mockResolvedValue(snapshot)
+  const result=await refreshRace('women',24,{scheduled:true})
+  expect(result?.computedAt).toBe(snapshot.computedAt)
+  expect(store.startRaceRun).not.toHaveBeenCalled()
+  expect(fetchBreakdown).not.toHaveBeenCalled()
+  expect(state.lease.checked).toHaveBeenCalledOnce()
+ })
+ it('reacts to a completed Premier match even inside the old 45-second debounce',async()=>{
+  vi.mocked(store.readSharedRace).mockResolvedValue(previous())
+  vi.mocked(store.loadPremierCompletions).mockResolvedValue({m:{signature:'winner-1',playerIds:[id]}})
+  const result=await refreshRace('women',24,{scheduled:true})
+  expect(result?.players[0].liveGain).toBe(360)
+  expect(fetchBreakdown).toHaveBeenCalledOnce()
+  expect(result?.refreshState?.premier.m.signature).toBe('winner-1')
+ })
+ it('does not refetch missing unrelated profiles on a Premier event',async()=>{
+  vi.mocked(store.readSharedRace).mockResolvedValue(previous())
+  vi.mocked(store.loadPremierCompletions).mockResolvedValue({m:{signature:'winner-1',playerIds:['different-player']}})
+  await refreshRace('women',24,{scheduled:true})
+  expect(fetchBreakdown).not.toHaveBeenCalled()
+ })
+ it('reconciles FIP Tour and official baselines once the daily cycle is due',async()=>{
+  const snapshot=previous();snapshot.refreshState.reconciledOn='2000-01-01'
+  vi.mocked(store.readSharedRace).mockResolvedValue(snapshot)
+  const result=await refreshRace('women',24,{scheduled:true})
+  expect(store.startRaceRun).toHaveBeenCalledOnce()
+  expect(fetchBreakdown).toHaveBeenCalledOnce()
+  expect(result?.refreshState?.reconciledOn).toBe(previous().refreshState.reconciledOn)
+ })
+ it('does not create failed profile jobs after the bandwidth budget is exhausted',async()=>{
+  vi.mocked(profileFetchBudgetAvailable).mockReturnValue(false)
+  await refreshRace('women',24,{scheduled:true})
+  expect(store.startProfileJob).not.toHaveBeenCalled()
+  expect(fetchBreakdown).not.toHaveBeenCalled()
+ })
+ it('does not acknowledge an event that arrived during calculation',async()=>{
+  vi.mocked(store.loadPremierCompletions).mockResolvedValueOnce({m:{signature:'old',playerIds:[id]}})
+    .mockResolvedValue({m:{signature:'new',playerIds:[id]}})
+  const result=await refreshRace('women',24,{scheduled:true})
+  expect(result?.refreshState?.premier.m.signature).toBe('old')
+  expect(store.loadPremierCompletions).toHaveBeenCalledOnce()
  })
 })
