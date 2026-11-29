@@ -34,7 +34,7 @@ export function IngestionHistory() {
     {error&&<p role="alert">{error}</p>}
     {!current&&<p role="status">{error?'No history available for this period.':'Loading ingestion history…'}</p>}
     {current&&<div className={styles.feeds}><FeedHistory feed="fip" current={current}/><FeedHistory feed="crionet" current={current}/></div>}
-    <p className={styles.caption}>Source: persisted scrape-job logs, grouped by attempt start time. Categories are inferred from logged errors. Successful jobs do not guarantee complete match or point-by-point data. Historical proxy route and bandwidth measurements are not recorded yet.</p>
+    <p className={styles.caption}>Source: hourly summaries of scrape-job logs, grouped by attempt start time and refreshed in the background. Categories are inferred from logged errors. Successful jobs do not guarantee complete match or point-by-point data. Historical proxy route and bandwidth measurements are not recorded yet.</p>
   </section>
 }
 function FeedHistory({ feed, current }: { feed: HistoryFeed; current: IntegrationHistory }) {

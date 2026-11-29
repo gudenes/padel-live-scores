@@ -1,3 +1,4 @@
+import { runIngestionSummaryWriter } from './workers/ingestion-summary-writer.js';
 import { runTournamentSourceValidation } from './workers/tournament-source-validation.js';
 import { runScheduledWorldCupReconciler } from './workers/world-cup-reconciler.js';
 import { runSmartScheduleWriter } from './workers/smart-schedule-writer.js';
@@ -926,6 +927,7 @@ export function buildSchedule(flags: SchedulerFlags): ScheduleEntry[] {
       },
     });
   }
+  entries.push({ name: 'ingestion-summary-writer', cron: '* * * * *', run: (deps) => runIngestionSummaryWriter(deps) });
   if (flags.enableSmartScheduleWriter) {
     entries.push({
       name: 'smart-schedule-writer',
