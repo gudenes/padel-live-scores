@@ -42,3 +42,18 @@ Operator-authenticated settlement endpoints use the configured database. Do not 
 - `npx vitest run padelgod/src/lib/__tests__/market-settlement.test.ts padelgod/src/workers/__tests__/market-resolver.test.ts --maxWorkers=1`
 
 The SQL tests cover immediate payout, retry idempotency, corrections after spending, void refunds, notifications, unknown winner, missing wallet rollback and retry, stale trade rejection, trade rollback after ledger failure, revoked results, privilege restrictions and legacy payout guards. PGlite serializes statements; this does not replace a multi-connection staging concurrency/load test before deployment.
+
+### Mexico Major rain extension — November 23–29, 2026
+
+The weekly leaderboard has a one-off exception for tournament
+`c858f931-48a5-4ab5-89a8-931c8be0b4f1`. Its plays are discovered through
+`tournament_id`, `match_id`, and `bound_match_id`, including newly generated finals.
+Settlements and participation after the Sunday Madrid cutoff remain attributed
+to November 23–29. Earlier results retain their original week. Actual settlement
+timestamps, payouts, season totals, and market locking rules are unchanged.
+
+The weekly view remains on this week with a provisional notice until both finals
+are finished or cancelled and every associated play is settled or void. This
+also prevents closure in the gap before the finals markets are generated. Once
+complete, normal week selection resumes; the exception remains for historical
+scoring so delayed final payouts never move to the next week or count twice.

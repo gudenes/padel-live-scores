@@ -63,3 +63,26 @@ it('keeps scores and participation beyond a 10,000-row simulation page',async()=
  const leaders=await localSimulationLeaders(new Request('https://padelnachos.com'),{from} as unknown as SupabaseClient,'week','s')
  expect(leaders.map(x=>[x.userId,x.netWinnings])).toEqual([['sim:winner',10001],['sim:late',0]])
 })
+
+it('moves delayed Mexico simulation results and participation to the extended week',async()=>{
+ vi.stubEnv('NODE_ENV','production');vi.stubEnv('PLAY_SIMULATION_ENABLED','true')
+ vi.useFakeTimers();vi.setSystemTime(new Date('2026-11-30T16:00:00Z'))
+ try {
+  const {loadSimulationLeaderboard}=await import('../local-simulation-leaders')
+  const rows:Record<string,unknown[]>={
+   play_sim_bots:[{id:'winner',name:'Winner'},{id:'new',name:'New'}],
+   play_sim_positions:[{bot_id:'winner',market_id:'sim-final',side:'yes',shares:250,cost:100}],
+   play_sim_markets:[{id:'sim-final',source_market_id:'final'}],
+   play_sim_trades:[{bot_id:'new',market_id:'sim-final',created_at:Date.parse('2026-11-30T12:00:00Z')}],
+   markets:[{id:'final',status:'settled',outcome:true,settled_at:'2026-11-30T15:00:00Z',season_id:'s'}],
+  }
+  const from=(table:string)=>{
+   const q:Record<string,unknown>={then:(resolve:(x:unknown)=>unknown)=>Promise.resolve({data:rows[table],error:null}).then(resolve)}
+   for(const method of ['select','eq','order','range','not','gte','lt','in'])q[method]=()=>q
+   return q
+  }
+  const snapshot=await loadSimulationLeaderboard(new Request('https://padelnachos.com'),{from} as unknown as SupabaseClient,true,new Set(['final']))
+  expect(snapshot.leaders('week','s',1).map(x=>[x.userId,x.netWinnings])).toEqual([['sim:winner',150],['sim:new',0]])
+  expect(snapshot.leaders('week','s',0)).toEqual([])
+ } finally {vi.useRealTimers()}
+})

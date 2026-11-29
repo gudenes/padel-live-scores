@@ -1,3 +1,4 @@
+import {mexicoWeekDate} from './mexico-major-week'
 import {leaderboardWeek} from './leaderboard-week'
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync } from 'node:fs'
@@ -19,9 +20,9 @@ export async function localSimulationLeaders(req: Request, supabase: SupabaseCli
 }
 
 /** Load once so week discovery and scores share the same source results. */
-export async function loadSimulationLeaderboard(req: Request, supabase: SupabaseClient, includeHistory = false) {
+export async function loadSimulationLeaderboard(req: Request, supabase: SupabaseClient, includeHistory = false, mexicoIds: ReadonlySet<string> = new Set()) {
   let bots: Bot[], holdings: Holding[]
-  let participants: { bot_id: string; created_at: number }[] = []
+  let participants: { bot_id: string; created_at: number; market_id?:string; source_market_id?:string|null }[] = []
   const historyStart = Date.parse(leaderboardWeek(520).start)
   if (process.env.NODE_ENV === 'production' && process.env.PLAY_SIMULATION_ENABLED === 'true') {
     // The project supports 10k rows per page. Use that capacity for the
@@ -30,12 +31,13 @@ export async function loadSimulationLeaderboard(req: Request, supabase: Supabase
       paginatedSelect<Bot>((a,b)=>supabase.from('play_sim_bots').select('id,name').eq('prize_eligible',0).order('id').range(a,b),{what:'simulation players'}),
       paginatedSelect<{bot_id:string;market_id:string;side:string;shares:number;cost:number}>((a,b)=>supabase.from('play_sim_positions').select('bot_id,market_id,side,shares,cost').order('bot_id').order('market_id').order('side').range(a,b),{what:'simulation positions',pageSize:10_000}),
       paginatedSelect<{id:string;source_market_id:string|null}>((a,b)=>supabase.from('play_sim_markets').select('id,source_market_id').order('id').range(a,b),{what:'simulation markets'}),
-      includeHistory ? paginatedSelect<{bot_id:string;created_at:number}>(
-      (a,b)=>supabase.from('play_sim_trades').select('bot_id,created_at,play_sim_markets!inner(source_market_id)')
+      includeHistory ? paginatedSelect<{bot_id:string;created_at:number;market_id:string}>(
+      (a,b)=>supabase.from('play_sim_trades').select('bot_id,created_at,market_id,play_sim_markets!inner(source_market_id)')
         .not('play_sim_markets.source_market_id','is',null).gte('created_at',historyStart).lt('created_at',Date.parse(leaderboardWeek().end))
         .order('id').range(a,b),{what:'simulation participation history',pageSize:10_000}) : Promise.resolve([]),
     ])
-    participants = participationRows
+    const marketSources=new Map(marketRows.map(m=>[m.id,m.source_market_id]))
+    participants = participationRows.map(p=>({...p,source_market_id:marketSources.get(p.market_id)}))
     bots=botRows
     const sources=new Map(marketRows.map(m=>[m.id,m.source_market_id]))
     holdings=positionRows.map(p=>({...p,source_market_id:sources.get(p.market_id)??null}))
@@ -44,7 +46,7 @@ export async function loadSimulationLeaderboard(req: Request, supabase: Supabase
     if (!file || !existsSync(file)) return { activityDates: [] as string[], leaders: (): SimulationLeader[] => [] }
     const db=new DatabaseSync(file,{readOnly:true})
     try {
-      if (includeHistory) participants = db.prepare(`SELECT t.bot_id,t.created_at FROM trades t JOIN markets m ON m.id=t.market_id WHERE m.source_market_id IS NOT NULL AND t.created_at>=?`).all(historyStart) as unknown as {bot_id:string;created_at:number}[]
+      if (includeHistory) participants = db.prepare(`SELECT t.bot_id,t.created_at,m.source_market_id FROM trades t JOIN markets m ON m.id=t.market_id WHERE m.source_market_id IS NOT NULL AND t.created_at>=?`).all(historyStart) as unknown as {bot_id:string;created_at:number}[]
       bots=db.prepare('SELECT id,name FROM bots WHERE prize_eligible=0').all() as unknown as Bot[]
       holdings=db.prepare(`SELECT p.bot_id,p.side,p.shares,p.cost,m.source_market_id
         FROM positions p JOIN markets m ON m.id=p.market_id`).all() as unknown as Holding[]
@@ -57,6 +59,8 @@ export async function loadSimulationLeaderboard(req: Request, supabase: Supabase
     if(error) throw new Error('Could not load simulation results')
     results.push(...(data??[]) as Result[])
   }
+  for(const result of results) if(result.settled_at) result.settled_at=mexicoWeekDate(result.id,result.settled_at,mexicoIds)
+  participants=participants.map(p=>({...p,created_at:Date.parse(mexicoWeekDate(p.source_market_id??'',new Date(Number(p.created_at)).toISOString(),mexicoIds))}))
   const botIds = new Set(bots.map(bot => bot.id))
   const playedIds = new Set(holdings.filter(p => botIds.has(p.bot_id)).map(p => p.source_market_id))
   return {

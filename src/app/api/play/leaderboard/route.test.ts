@@ -1,12 +1,13 @@
 import {beforeEach,expect,it,vi} from 'vitest'
-const m=vi.hoisted(()=>({access:vi.fn(),from:vi.fn(),season:vi.fn(),sim:vi.fn(),rows:{} as Record<string,unknown[]>,calls:[] as Array<[string,string,unknown[]]>}))
+const m=vi.hoisted(()=>({access:vi.fn(),from:vi.fn(),season:vi.fn(),sim:vi.fn(),mexico:vi.fn(),rows:{} as Record<string,unknown[]>,calls:[] as Array<[string,string,unknown[]]>}))
 vi.mock('@/lib/play-access',()=>({requirePlayAccess:m.access}))
 vi.mock('../_shared',()=>({getActiveSeason:m.season,playNotFound:()=>Response.json({}, {status:404})}))
 vi.mock('@/lib/local-simulation-leaders',()=>({loadSimulationLeaderboard:async()=>({activityDates:[],leaders:m.sim})}))
+vi.mock('@/lib/mexico-major-week',async(importOriginal)=>({...await importOriginal<typeof import('@/lib/mexico-major-week')>(),loadMexicoWeek:m.mexico}))
 import {leaderboardWeek} from '@/lib/leaderboard-week'
 import {GET} from './route'
 beforeEach(()=>{
- vi.clearAllMocks();m.calls=[]
+ vi.useRealTimers();vi.clearAllMocks();m.calls=[];m.mexico.mockResolvedValue({markets:[],pending:false})
  m.rows={markets:[],market_trades:[{user_id:'pending',created_at:new Date().toISOString()},{user_id:'pending',created_at:new Date().toISOString()}],profiles:[]}
  m.from.mockImplementation((table:string)=>{
   const q:Record<string,unknown>={then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({data:m.rows[table]??[],error:null}).then(resolve)}
@@ -75,4 +76,30 @@ it('returns friends when the global ladder is empty and batches their saved appe
  expect(data.me).toBeNull()
  expect(data.friendRows.find((r:{userId:string})=>r.userId==='inactive')).toMatchObject({netWinnings:0,appearance:{avatar:'face-06',equipped:{}}})
  expect(m.calls).toContainEqual(['play_wardrobes','in',['user_id',['inactive']]])
+})
+
+it('keeps Mexico selected on Monday and includes the delayed final payout',async()=>{
+ vi.useFakeTimers();vi.setSystemTime(new Date('2026-11-30T16:00:00Z'))
+ m.mexico.mockResolvedValue({pending:true,markets:[{id:'final',status:'settled',settled_at:'2026-11-30T15:00:00Z'},{id:'other-final',status:'locked',settled_at:null}]})
+ m.rows.markets=[]
+ m.rows.market_trades=[{user_id:'pending',created_at:'2026-11-25T12:00:00Z'}]
+ m.rows.market_positions=[{user_id:'pending',market_id:'final',cost_basis:100}]
+ m.rows.market_payouts=[{user_id:'pending',market_id:'final',yes_paid:250,no_paid:0}]
+ const data=await(await GET(new Request('https://test/api/play/leaderboard?period=week'))).json()
+ expect(data).toMatchObject({weekOffset:1,weekProvisional:true})
+ expect(data.me.netWinnings).toBe(150)
+ vi.useRealTimers()
+})
+it('returns to the current week when Mexico finishes without counting its final twice',async()=>{
+ vi.useFakeTimers();vi.setSystemTime(new Date('2026-11-30T16:00:00Z'))
+ m.mexico.mockResolvedValue({pending:false,markets:[{id:'final',status:'settled',settled_at:'2026-11-30T15:00:00Z'}]})
+ m.rows.markets=[{id:'final',settled_at:'2026-11-30T15:00:00Z'}]
+ m.rows.market_trades=[{user_id:'pending',market_id:'unrelated',created_at:'2026-11-30T12:00:00Z'}]
+ const data=await(await GET(new Request('https://test/api/play/leaderboard?period=week'))).json()
+ expect(data).toMatchObject({weekOffset:0,weekProvisional:false})
+ expect(m.calls.filter(([table,method])=>table==='market_payouts'&&method==='in')).toEqual([])
+ const old=await(await GET(new Request('https://test/api/play/leaderboard?period=week&week=1'))).json()
+ expect(old).toMatchObject({weekOffset:1,weekProvisional:false})
+ expect(m.calls).toContainEqual(['market_payouts','in',['market_id',['final']]])
+ vi.useRealTimers()
 })

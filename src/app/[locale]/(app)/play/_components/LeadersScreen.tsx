@@ -139,6 +139,7 @@ export default function LeadersScreen({
         </div>
 
       </div>
+      {period==='week' && board?.weekProvisional && <p role="status">{t('leaders.mexicoWeekOpen')}</p>}
       {period==='week'&&<div className={styles.weekHistory}>
         <span>{dateLabel(week.labelStart)} – {dateLabel(week.labelEnd)}</span>
         {history&&<div><Press size="size-sm" intent="intent-ghost" disabled={status !== 'ready' || previousWeek === null} onClick={()=>{setExpanded(false);if (previousWeek !== null) onWeek?.(previousWeek)}} ariaLabel={t('leaders.previousWeek')}>‹</Press>
