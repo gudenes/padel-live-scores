@@ -17,7 +17,10 @@ export interface MatchResult {
 export interface TournamentResult { key: string; name: string; date: string; points: number }
 export interface Breakdown { date: string; results: TournamentResult[] }
 export interface Award { playerId: string; tournament: Tournament; points: number; uncertain: boolean }
+export interface PremierCompletion { signature: string; playerIds: string[] }
+export interface RaceRefreshState { premier: Record<string, PremierCompletion>; reconciledOn: string }
 export interface RaceSnapshot {
+  refreshState?: RaceRefreshState
   pendingReasons?: Partial<Record<PendingReason, number>>
   version: 1; gender: Gender; baselineDate: string; checkedAt: string; computedAt: string
   players: RacePlayer[]; totalPlayers: number; appliedPlayers: number; pendingPlayers: number

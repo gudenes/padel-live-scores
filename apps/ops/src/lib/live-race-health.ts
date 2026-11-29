@@ -23,12 +23,12 @@ export function liveRaceHealth(raw:unknown,now=Date.now()):LiveRaceHealth {
     genders:(['men','women'] as const).map(gender=>{
       const row=obj(list(data.snapshots).find(r=>r.gender===gender)),s=obj(row.snapshot)
       const run=obj(list(data.runs).find(r=>r.gender===gender))
-      const computedAt=date(s.computedAt),baselineDate=date(s.baselineDate)
+      const computedAt=date(s.computedAt),checkedAt=date(s.checkedAt)??computedAt,baselineDate=date(s.baselineDate)
       const reasons=Object.fromEntries(reasonKeys.filter(k=>count(obj(s.pendingReasons)[k])>0).map(k=>[k,count(obj(s.pendingReasons)[k])]))
       let status:Signal='unknown',message='Live Race monitoring unavailable'
       if(available) {
         if(!computedAt) {status=run.status==='error'?'error':'unknown';message=run.status==='error'?'Live calculation failed before publishing':'Awaiting first shared calculation'}
-        else if(now-Date.parse(computedAt)>5*60_000||s.status==='stale') {status='error';message='Live calculation is stale; official import health does not cover this'}
+        else if(now-Date.parse(checkedAt!)>5*60_000||s.status==='stale') {status='error';message='Live calculation is stale; official import health does not cover this'}
         else if(run.status==='error') {status='error';message='Latest live calculation failed'}
         else if(run.status==='running'&&date(run.started_at)&&now-Date.parse(run.started_at)>10*60_000) {status='error';message='Live calculation has stopped reporting completion'}
         else if(count(s.pendingPlayers)>0||s.status==='partial') {status='warning';message='Live points are incomplete; see pending reasons'}

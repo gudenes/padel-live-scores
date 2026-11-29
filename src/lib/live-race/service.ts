@@ -1,10 +1,11 @@
-import { acquireSharedRace, readSharedRace, loadSharedProfiles, writeSharedProfile, startRaceRun, finishRaceRun, startProfileJob, finishProfileJob, recordFetchAttempt, type ProfileCache } from './store.ts'
+import { acquireSharedRace, readSharedRace, loadSharedProfiles, writeSharedProfile, startRaceRun, finishRaceRun, startProfileJob, finishProfileJob, recordFetchAttempt, loadPremierCompletions, type ProfileCache } from './store.ts'
 import { createClient } from '@supabase/supabase-js'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { applyAwards, bestResults, identity, rankPlayers, supportedLevels, tournamentAwards } from './engine.ts'
-import { fetchBreakdown, FipFetchError } from './fip.ts'
+import { planRaceRefresh } from './refresh-policy.ts'
+import { fetchBreakdown, FipFetchError, profileFetchBudgetAvailable } from './fip.ts'
 import type { Award, Breakdown, Gender, MatchResult, RacePlayer, RaceSnapshot, Tournament } from './types.ts'
 
 export const readRace=readSharedRace
@@ -72,14 +73,21 @@ async function profile(player:RacePlayer,date:string,profiles:Map<string,Profile
   return data
 }
 /** Shared derived state and telemetry; official publications remain read-only. */
-export async function refreshRace(gender:Gender,profileBudget=24):Promise<RaceSnapshot|null> {
+export async function refreshRace(gender:Gender,profileBudget=24,options:{scheduled?:boolean}={}):Promise<RaceSnapshot|null> {
   if(process.env.NODE_ENV==='production' && process.env.LIVE_RACE_ENABLED!=='true') throw new Error('Live Race refresh disabled')
   const lease=await acquireSharedRace(gender)
   if(!lease)return readRace(gender)
   let previous:RaceSnapshot|null=null,runId:string|null=null
   try {
     previous=await readRace(gender)
-    if(previous&&Date.now()-Date.parse(previous.checkedAt)<45_000&&previous.status!=='stale')return previous
+    const signal = options.scheduled ? await loadPremierCompletions(gender, previous?.baselineDate ?? new Date().toISOString().slice(0,4)+'-01-01') : null
+    const plan = signal ? planRaceRefresh(previous, signal, new Date()) : null
+    if (plan?.reason === 'idle' && previous && previous.status !== 'stale') {
+      const checkedAt = new Date().toISOString()
+      await lease.checked(checkedAt)
+      return {...previous, checkedAt}
+    }
+    if(!options.scheduled&&previous&&Date.now()-Date.parse(previous.checkedAt)<45_000&&previous.status!=='stale')return previous
     runId=await startRaceRun(gender)
     const {date,players}=await loadBaseline(gender)
     if(previous && (date<previous.baselineDate || players.length<previous.totalPlayers*0.9)) throw new Error('Incomplete or older FIP publication rejected')
@@ -100,7 +108,7 @@ export async function refreshRace(gender:Gender,profileBudget=24):Promise<RaceSn
     const byPlayer=new Map<string,Award[]>()
     for(const award of awards)byPlayer.set(award.playerId,[...(byPlayer.get(award.playerId)??[]),award])
     const updated:RacePlayer[]=new Array(players.length)
-    let budget=profileBudget, cursor=0
+    let budget=plan?.reason === 'daily' ? 512 : profileBudget, cursor=0
     // Bound external requests while allowing independent player lookups to progress.
     async function consume() {
       while(cursor<players.length) {
@@ -108,7 +116,7 @@ export async function refreshRace(gender:Gender,profileBudget=24):Promise<RaceSn
         const own=byPlayer.get(p.id)??[]
         if(!own.length){updated[index]=p;continue}
         let data=await profile(p,date,profiles,false,runId!)
-        if(!profileMatchesBaseline(data,date,p.officialPoints) && !own.some(a=>a.uncertain) && p.profile_url && (!profiles.has(p.id)||Date.now()-Date.parse(profiles.get(p.id)!.attemptedAt)>=15*60_000) && budget>0) {
+        if(!profileMatchesBaseline(data,date,p.officialPoints) && !own.some(a=>a.uncertain) && p.profile_url && (!profiles.has(p.id)||Date.now()-Date.parse(profiles.get(p.id)!.attemptedAt)>=15*60_000) && budget>0 && profileFetchBudgetAvailable() && (plan?.reason !== 'premier' || plan.affected.has(p.id))) {
           budget--;data=await profile(p,date,profiles,true,runId!)
         }
         updated[index]=applyAwards(p,data,own,date)
@@ -131,6 +139,13 @@ export async function refreshRace(gender:Gender,profileBudget=24):Promise<RaceSn
     const snapshot:RaceSnapshot={version:1,gender,baselineDate:date,checkedAt:now,computedAt:new Date().toISOString(),
       pendingReasons,players:appliedPlayers?rankPlayers(updated):updated,totalPlayers:players.length,appliedPlayers,pendingPlayers,resultCount,
       status:pendingPlayers?'partial':appliedPlayers?'live':'official',reconciliation}
+    if (plan && signal) {
+      snapshot.refreshState = {
+        // A result arriving during calculation must remain visible to the next check.
+        premier: signal,
+        reconciledOn: plan.reason === 'daily' ? plan.day : previous!.refreshState!.reconciledOn,
+      }
+    }
     await lease.publish(snapshot)
     await finishRaceRun(runId!,snapshot)
     return snapshot
