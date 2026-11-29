@@ -26,14 +26,15 @@ import { notifyEvent, notifyEventAwait, type NotifyDeps } from '../lib/notify.js
  *   (keeps the populator's canonical "R32" format from being clobbered
  *   with OOP's "Round of 32" during the parallel migration period)
  *
- * Pass B — scheduled_at / schedule_label (gap-fill)
+ * Pass B — scheduled_at / schedule_label (gap-fill, estimates, postponements)
  * -------------------------------------------------
  * - For matches with `scheduled_at IS NULL`, parses the OOP snapshot's
  *   `scheduled_label` ("Starting at 5:00 PM" / "Not before 7:00 PM" /
  *   "Followed by") combined with `day_date` and the tournament's
  *   timezone into a UTC timestamp.
  * - Source priority `tournament.scheduled_at` is `['padelapi', 'fip']`
- *   so we only fill when current is NULL — never clobber padelapi.
+ *   so existing firm times are preserved, except same-time postponements
+ *   to a later local day for unstarted matches.
  * - For FIP-only tournaments (no padelapi twin) this is the ONLY
  *   automatic path that populates scheduled_at; before this pass the
  *   only writer was the manual "Apply N Changes" button on the OOP
@@ -46,7 +47,7 @@ import { notifyEvent, notifyEventAwait, type NotifyDeps } from '../lib/notify.js
  * What this writer does NOT touch
  * -------------------------------
  * - `status`, `winner_pair`, `sets` — results-writer owns these
- * - `scheduled_at` when it's already set — gap-fill semantics
+ * - Firm `scheduled_at` values except same-time postponements to a later local day
  * - `widget_id_composite` — populator sets this on INSERT, immutable
  * - Any row where `widget_id_composite IS NULL` — legacy reconciler rows
  *   are invisible to this writer
@@ -140,6 +141,7 @@ interface ExistingMatch {
    *  it on the first time/estimate notification. Used to gate the one-shot fire. */
   scheduled_notified_at: string | null;
   status: string | null;
+  last_updated_by?: string | null;
 }
 
 /**
@@ -207,7 +209,8 @@ export function isPlaceholderScheduledAt(value: string | null): boolean {
  *     shifts the correct estimate downstream, so we must always recompute
  *     rather than freeze the first guess.
  *
- * Firm rows ("Starting at X PM", "Not before X PM") are NOT eligible —
+ * Firm rows ("Starting at X PM", "Not before X PM") are NOT eligible here —
+ * isFirmSchedulePostponement separately handles revised OOP dates. Otherwise
  * those carry an absolute time and are preserved across runs so we don't
  * clobber manual overrides or padelapi-sourced firm times. The CAS guard
  * on the UPDATE still protects against a concurrent writer landing a
@@ -221,6 +224,33 @@ export function isScheduledAtWriteEligible(
   if (isPlaceholderScheduledAt(scheduledAt)) return true;
   if (scheduleLabel && /followed by/i.test(scheduleLabel)) return true;
   return false;
+}
+
+/** Allow revised OOP dates for unstarted firm matches at the same local time.
+ * Preserve same-day edits, changed labels/times, manual rows and played matches.
+ */
+export function isFirmSchedulePostponement(
+  existing: Pick<ExistingMatch, 'scheduled_at' | 'schedule_label' | 'status' | 'last_updated_by'>,
+  proposed: { scheduledAt: string; scheduleLabel: string; approximate: boolean },
+  timezone: string,
+): boolean {
+  if (existing.status !== 'scheduled' || existing.last_updated_by === 'manual' ||
+      !existing.scheduled_at || !existing.schedule_label || proposed.approximate) return false;
+  const normalize = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase();
+  const label = normalize(existing.schedule_label);
+  if (!/^(starting at|not before)\b/.test(label) || label !== normalize(proposed.scheduleLabel)) return false;
+  const oldTime = new Date(existing.scheduled_at);
+  const newTime = new Date(proposed.scheduledAt);
+  if (!Number.isFinite(oldTime.getTime()) || !Number.isFinite(newTime.getTime()) || newTime <= oldTime) return false;
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  const parts = (date: Date) => Object.fromEntries(formatter.formatToParts(date).map(p => [p.type, p.value]));
+  const old = parts(oldTime);
+  const next = parts(newTime);
+  return `${next.year}-${next.month}-${next.day}` > `${old.year}-${old.month}-${old.day}` &&
+    old.hour === next.hour && old.minute === next.minute && old.second === next.second;
 }
 
 // ── Main entry ─────────────────────────────────────────────────────────
@@ -352,10 +382,8 @@ export async function runFipOopWriter(
 
       // Pass B feed — every OOP row with the basics goes in so the
       // parser's per-court chain is complete. The write step below
-      // gates on `writeEligible` (matches whose current scheduled_at
-      // is NULL or a midnight-UTC padelapi placeholder) so we still
-      // preserve gap-fill semantics: real-time-bearing rows act as
-      // chain anchors but we never overwrite them.
+      // gates on `writeEligible` for gaps/estimates; after parsing we also
+      // admit firm matches postponed to a later day at the same local time.
       if (r.day_date && r.scheduled_label) {
         allOopForParser.push({ matchId: existing.id, row: r });
         if (
@@ -370,7 +398,7 @@ export async function runFipOopWriter(
     }
 
     // 5. Pass B — scheduled_at gap-fill from OOP day_date + label.
-    if (writeEligible.size > 0) {
+    if (allOopForParser.length > 0) {
       const { tz: tournamentTimezone, country, name } =
         await getTournamentTimezone(supabase, t.tournament_id);
       if (!tournamentTimezone) {
@@ -423,7 +451,10 @@ export async function runFipOopWriter(
         for (const p of parsed) {
           const matchId = matchIdByWidget.get(p.matchWidgetId);
           if (!matchId) continue;
-          if (!writeEligible.has(matchId)) continue; // gap-fill: skip filled rows
+          const existing = matchById.get(matchId);
+          const postponement = existing && isFirmSchedulePostponement(existing, p, tournamentTimezone);
+          if (postponement) writeEligible.set(matchId, existing.scheduled_at);
+          if (!writeEligible.has(matchId)) continue;
           parsedWriteEligible += 1;
           if (dryRun) {
             logger?.info(
@@ -439,8 +470,8 @@ export async function runFipOopWriter(
             // CAS-style guard against a concurrent writer (manual ops
             // Schedule Review tab, future padelapi recursion) setting
             // a real value between our read above and this write. We
-            // only overwrite the EXACT value we observed at read time —
-            // either NULL or the midnight-UTC placeholder. The .is(null)
+            // only overwrite the EXACT value we observed at read time.
+            // The .is(null)
             // and .eq(value) PostgREST filters cannot be combined into
             // one .or() chain reliably, so branch here.
             const originalValue = writeEligible.get(matchId)!;
@@ -455,6 +486,13 @@ export async function runFipOopWriter(
               query = query.is('scheduled_at', null);
             } else {
               query = query.eq('scheduled_at', originalValue);
+            }
+            if (postponement) {
+              // Protect against a match starting or a manual edit during parsing.
+              query = query.eq('status', 'scheduled').eq('schedule_label', existing.schedule_label!);
+              query = existing.last_updated_by == null
+                ? query.is('last_updated_by', null)
+                : query.eq('last_updated_by', existing.last_updated_by);
             }
             const { error: schedErr } = await query;
             if (schedErr) {
@@ -709,7 +747,7 @@ async function loadExistingMatchesByPrefix(
 ): Promise<Map<string, ExistingMatch>> {
   const { data, error } = await supabase
     .from('matches')
-    .select('id, widget_id_composite, round, court, court_order, scheduled_at, schedule_label, scheduled_notified_at, status')
+    .select('id, widget_id_composite, round, court, court_order, scheduled_at, schedule_label, scheduled_notified_at, status, last_updated_by')
     .like('widget_id_composite', `${compositePrefix}%`);
   if (error) {
     throw new Error(
