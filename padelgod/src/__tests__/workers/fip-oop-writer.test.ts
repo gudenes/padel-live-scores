@@ -4,6 +4,7 @@ import {
   buildOopPatch,
   isPlaceholderScheduledAt,
   isScheduledAtWriteEligible,
+  isFirmSchedulePostponement,
   shouldFireMatchScheduledNotify,
 } from '../../workers/fip-oop-writer.js';
 
@@ -83,6 +84,35 @@ describe('isScheduledAtWriteEligible', () => {
   });
 });
 
+describe('firm OOP postponements — Mexico Major', () => {
+  const existing = { scheduled_at: '2026-11-28T22:00:00Z', schedule_label: 'Starting at 4:00 PM', status: 'scheduled', last_updated_by: 'padelgod' };
+  const proposed = { scheduledAt: '2026-11-29T22:00:00Z', scheduleLabel: 'Starting at 4:00 PM', approximate: false };
+  const eligible = (old = existing, next = proposed) => isFirmSchedulePostponement(old, next, 'America/Mexico_City');
+  it('moves the first women’s semifinal to the revised day', () => expect(eligible()).toBe(true));
+  it('moves the second women’s semifinal across UTC midnight', () => {
+    expect(eligible({ ...existing, scheduled_at: '2026-11-29T01:00:00Z', schedule_label: 'Not before 7:00 PM' },
+      { ...proposed, scheduledAt: '2026-11-30T01:00:00Z', scheduleLabel: 'Not before 7:00 PM' })).toBe(true);
+  });
+  it.each(['live', 'finished', 'retired', 'walkover', 'cancelled'])('preserves %s matches', status => {
+    expect(eligible({ ...existing, status })).toBe(false);
+  });
+  it('preserves explicit manual writes and differing firm times', () => {
+    expect(eligible({ ...existing, last_updated_by: 'manual' })).toBe(false);
+    expect(eligible({ ...existing, scheduled_at: '2026-11-28T23:00:00Z' })).toBe(false);
+  });
+  it('rejects stale dates, same-day changes, changed labels and estimates', () => {
+    expect(eligible(existing, { ...proposed, scheduledAt: '2026-11-27T22:00:00Z' })).toBe(false);
+    expect(eligible(existing, { ...proposed, scheduledAt: '2026-11-28T23:00:00Z' })).toBe(false);
+    expect(eligible(existing, { ...proposed, scheduleLabel: 'Not before 4:00 PM' })).toBe(false);
+    expect(eligible(existing, { ...proposed, approximate: true })).toBe(false);
+    expect(eligible({ ...existing, scheduled_at: 'invalid' })).toBe(false);
+  });
+  it('compares local times across daylight-saving changes', () => {
+    expect(isFirmSchedulePostponement({ ...existing, scheduled_at: '2026-10-24T14:00:00Z' },
+      { ...proposed, scheduledAt: '2026-10-25T15:00:00Z' }, 'Europe/Madrid')).toBe(true);
+  });
+});
+
 describe('shouldFireMatchScheduledNotify', () => {
   const now = new Date('2026-09-07T04:47:00Z');
   const future = '2026-09-07T10:00:00.000Z'; // later today
@@ -144,6 +174,7 @@ const TOURNAMENT_SLUG = 'fip-bronze-aquahobby-isla-de-la-palma-2026';
 const TOURNAMENT_WIDGET = 'FIP-2026-1706';
 
 interface OopSeed {
+  day_date?: string;
   tournament_id: string;
   match_widget_id: string | null;
   category: 'men' | 'women';
@@ -155,6 +186,10 @@ interface OopSeed {
 }
 
 interface ExistingMatchSeed {
+  scheduled_at?: string;
+  schedule_label?: string;
+  status?: string;
+  last_updated_by?: string;
   id: string;
   widget_id_composite: string;
   round: string | null;
@@ -191,13 +226,19 @@ function fakeSupabase(opts: Options) {
         return Promise.resolve({ data, error: null });
       },
     }),
-    update: (patch: Record<string, unknown>) => ({
-      eq: (col: string, val: string) => {
-        if (col !== 'id') throw new Error(`unexpected UPDATE filter: ${col}`);
-        updated.push({ id: val, patch });
-        return Promise.resolve({ data: null, error: null });
-      },
-    }),
+    update: (patch: Record<string, unknown>) => {
+      const filters: Array<[string, unknown]> = [];
+      const query = {
+        eq: (col: string, value: unknown) => { filters.push([col, value]); return query; },
+        is: (col: string, value: unknown) => { filters.push([col, value]); return query; },
+        then: (resolve: (value: unknown) => unknown) => {
+          const row = existing.find(m => filters.every(([col, value]) => (m as any)[col] === value || ((m as any)[col] == null && value == null)));
+          if (row) updated.push({ id: row.id, patch });
+          return Promise.resolve({ data: null, error: null }).then(resolve);
+        },
+      };
+      return query;
+    },
   });
 
   // Mocks `.from('oop_snapshots').select(...).eq(...).order(...).range(start, end)` —
@@ -264,6 +305,7 @@ function fakeSupabase(opts: Options) {
     }),
     from: (t: string) => {
       if (t === 'matches') return matchesTable();
+      if (t === 'tournaments') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { timezone: 'America/Mexico_City' }, error: null }) }) }) };
       throw new Error(`unexpected public table: ${t}`);
     },
     rpc: vi.fn(async (name: string) => {
@@ -422,6 +464,19 @@ const md017Existing: ExistingMatchSeed = {
 };
 
 describe('runFipOopWriter', () => {
+  it('updates an all-firm postponed OOP without needing a Followed-by candidate', async () => {
+    const supabase = fakeSupabase({
+      tournaments: [isla], widgetCodeByTournament: { [TOURNAMENT_ID]: TOURNAMENT_WIDGET },
+      oopRows: [{ ...md017Snapshot, day_date: '2026-11-29' }],
+      existingMatches: [{ ...md017Existing, status: 'scheduled', last_updated_by: 'padelgod',
+        scheduled_at: '2026-11-28T22:00:00Z', schedule_label: 'Starting at 4:00 PM' }],
+    });
+    await runFipOopWriter({ supabase: supabase as any, dryRun: false });
+    expect(supabase.updated.filter(u => u.patch.scheduled_at)).toEqual([{
+      id: md017Existing.id, patch: { scheduled_at: '2026-11-29T22:00:00.000Z', schedule_label: 'Starting at 4:00 PM' },
+    }]);
+  });
+
   it('UPDATEs court + court_order when match exists + snapshot has fresh data', async () => {
     const supabase = fakeSupabase({
       tournaments: [isla],
