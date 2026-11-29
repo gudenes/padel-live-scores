@@ -1,3 +1,4 @@
+import {loadMexicoWeek, mexicoWeekDate, mexicoWeekOffset, MEXICO_WEEK_START, MEXICO_WEEK_RESULT} from '@/lib/mexico-major-week'
 import {shortLivedLoader} from '@/lib/short-lived-loader'
 import {parseMemberAppearance,type MemberAppearance} from '@/lib/member-appearance'
 // Leaderboard: realised net winnings from settled plays. Wallet spending is irrelevant.
@@ -16,8 +17,8 @@ export const dynamic = 'force-dynamic'
 
 
 
-const simulationSnapshot=shortLivedLoader<Awaited<ReturnType<typeof loadSimulationLeaderboard>>>(30_000)
 const historySnapshot=shortLivedLoader<string[]>(30_000)
+const simulationSnapshot=shortLivedLoader<Awaited<ReturnType<typeof loadSimulationLeaderboard>>>(30_000)
 
 type Period = 'week' | 'season' | 'all'
 
@@ -53,19 +54,23 @@ export async function GET(req: Request) {
 
   const rawWeek=Number(new URL(req.url).searchParams.get('week')??0)
   const requestedWeek=Number.isInteger(rawWeek)?Math.max(0,Math.min(520,rawWeek)):0
+  const mexico=period==='week'?await loadMexicoWeek(supabase):{markets:[],pending:false}
+  const mexicoIds=new Set(mexico.markets.map(m=>m.id))
+  const extensionOffset=mexicoWeekOffset()
+  const effectiveRequestedWeek=requestedWeek===0 && mexico.pending && extensionOffset>=0?extensionOffset:requestedWeek
   const weekKey=leaderboardWeek().start
   const history=async()=>{
     if(period!=='week')return [] as string[]
     const [played,trades]=await Promise.all([
-      paginatedSelect<{settled_at:string}>((start,end)=>supabase.from('markets')
-        .select('settled_at,market_positions!inner(),market_payouts!inner()')
+      paginatedSelect<{id:string;settled_at:string}>((start,end)=>supabase.from('markets')
+        .select('id,settled_at,market_positions!inner(),market_payouts!inner()')
         .eq('status','settled').not('settled_at','is',null)
         .gte('settled_at',leaderboardWeek(520).start).order('id').range(start,end),{what:'active leaderboard weeks'}),
-      paginatedSelect<{created_at:string}>((start,end)=>supabase.from('market_trades')
-        .select('created_at').eq('direction','buy').gte('created_at',leaderboardWeek(520).start)
+      paginatedSelect<{market_id:string;created_at:string}>((start,end)=>supabase.from('market_trades')
+        .select('market_id,created_at').eq('direction','buy').gte('created_at',leaderboardWeek(520).start)
         .order('id').range(start,end),{what:'leaderboard participation history'}),
     ])
-    return [...played.map(row=>row.settled_at),...trades.map(row=>row.created_at)]
+    return [...played.map(row=>mexicoWeekDate(row.id,row.settled_at,mexicoIds)),...trades.map(row=>mexicoWeekDate(row.market_id,row.created_at,mexicoIds))]
   }
   // Start independent reads together. Only shared history/simulation data is
   // reused, for at most 30s; authentication, follows and personal rows stay fresh.
@@ -73,9 +78,9 @@ export async function GET(req: Request) {
     getActiveSeason(supabase),
     paginatedSelect<{following_id:string}>((start,end)=>supabase.from('play_member_follows').select('following_id').eq('follower_id',userId).order('following_id').range(start,end),{what:'leaderboard friends'}),
     (process.env.NODE_ENV==='production'
-      ?simulationSnapshot(`${weekKey}:${period==='week'}`,()=>loadSimulationLeaderboard(req,supabase,period==='week'))
-      :loadSimulationLeaderboard(req,supabase,period==='week')).then(data=>({data}),()=>({data:null})),
-    period==='week'&&process.env.NODE_ENV==='production'?historySnapshot(weekKey,history):history(),
+      ?simulationSnapshot(`${weekKey}:${period==='week'}`,()=>loadSimulationLeaderboard(req,supabase,period==='week',mexicoIds))
+      :loadSimulationLeaderboard(req,supabase,period==='week',mexicoIds)).then(data=>({data}),()=>({data:null})),
+    period==='week' && process.env.NODE_ENV==='production'?historySnapshot(`${weekKey}:${[...mexicoIds].sort().join(',')}`,history):history(),
   ])
   mark('history_and_simulation')
   if(!season&&period!=='all')return Response.json({error:'no_active_season'},{status:503})
@@ -83,14 +88,14 @@ export async function GET(req: Request) {
   if(!simulationResult.data)return Response.json({error:'simulation_unavailable'},{status:503})
   const simulationData=simulationResult.data
   const weekNavigation=period==='week'
-    ?selectLeaderboardWeek(activeLeaderboardWeeks([...activityDates,...simulationData.activityDates]),requestedWeek)
+    ?selectLeaderboardWeek(activeLeaderboardWeeks([...activityDates,...simulationData.activityDates,...(mexico.pending && extensionOffset>=0?[MEXICO_WEEK_RESULT]:[])]),effectiveRequestedWeek)
     :{weekOffset:requestedWeek,previousWeek:null as number|null,nextWeek:null as number|null}
   const { weekOffset } = weekNavigation
   const week=leaderboardWeek(weekOffset)
 
   // Scope by result time, not purchase time. Current payouts are authoritative,
   // so corrected results replace the previous score rather than being added twice.
-  const markets = await paginatedSelect<{id:string}>(
+  const settledMarkets = await paginatedSelect<{id:string}>(
     (start,end) => {
       let q = supabase.from('markets').select('id').eq('status','settled')
         .not('settled_at','is',null).order('id').range(start,end)
@@ -98,6 +103,14 @@ export async function GET(req: Request) {
       if (period === 'week') q = q.gte('settled_at',week.start).lt('settled_at',week.end)
       return q
     }, {what:'settled markets (leaderboard)'})
+  const isMexicoWeek=week.start===MEXICO_WEEK_START
+  const markets=period==='week'
+    ? [...settledMarkets.filter(m=>!mexicoIds.has(m.id)),...mexico.markets.filter(m=>{
+      if(m.status!=='settled' || !m.settled_at) return false
+      const date=Date.parse(mexicoWeekDate(m.id,m.settled_at,mexicoIds))
+      return date>=Date.parse(week.start) && date<Date.parse(week.end)
+    })]
+    : settledMarkets
   const winnings = new Map<string,number>()
   for (let offset=0;offset<markets.length;offset+=200) {
     const ids = markets.slice(offset,offset+200).map(m=>m.id)
@@ -114,10 +127,19 @@ export async function GET(req: Request) {
   // Weekly participation starts with the first buy, even before settlement.
   // Keep result-time scoring so older predictions settling this week still count.
   if (period === 'week') {
-    const participants = await paginatedSelect<{user_id:string}>(
-      (start,end) => supabase.from('market_trades').select('user_id')
+    const weeklyParticipants = await paginatedSelect<{user_id:string;market_id:string;created_at:string}>(
+      (start,end) => supabase.from('market_trades').select('user_id,market_id,created_at')
         .eq('direction','buy').gte('created_at',week.start).lt('created_at',week.end)
         .order('id').range(start,end), {what:'weekly leaderboard participants'})
+    const participants: {user_id:string}[]=weeklyParticipants.filter(p=>{
+      if(!mexicoIds.has(p.market_id)) return true
+      const date=Date.parse(mexicoWeekDate(p.market_id,p.created_at,mexicoIds))
+      return date>=Date.parse(week.start) && date<Date.parse(week.end)
+    })
+    if(isMexicoWeek) for(let i=0;i<mexico.markets.length;i+=200) {
+      participants.push(...await paginatedSelect<{user_id:string}>((a,b)=>supabase.from('market_trades').select('user_id').eq('direction','buy')
+        .in('market_id',mexico.markets.slice(i,i+200).map(m=>m.id)).gte('created_at',week.end).order('id').range(a,b),{what:'postponed Mexico participants'}))
+    }
     for (const {user_id} of participants) {
       if (!winnings.has(user_id)) winnings.set(user_id,0)
     }
@@ -179,6 +201,7 @@ export async function GET(req: Request) {
   return Response.json({
     period,
     ...weekNavigation,
+    weekProvisional: period==='week' && isMexicoWeek && mexico.pending,
     hasSimulation: simulations.length > 0,
     rows: ranked.map(toRow),
     // Social standings include inactive friends, without awarding global ranks.
