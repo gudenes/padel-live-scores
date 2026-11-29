@@ -43,7 +43,7 @@ export default function VideoReview({data,scope,readOnly=false,initialPointId,re
  const [sourceChoice,setSourceChoice]=useState<'auto'|'broadcast'|'uploaded'|'local'>('auto');
  const broadcast=useMemo(()=>videoSource(url),[url]);
  const activeSource=selectReviewSource(sourceChoice,{broadcast:!!broadcast,uploaded:!!hostedVideo,local:!!localFile});
- const source=useMemo(()=>activeSource==='local'&&localFile?{kind:'file' as const,id:localFile.url,url:localFile.url}:activeSource==='uploaded'&&hostedVideo?{kind:'file' as const,id:hostedVideo.id,url:hostedVideo.url}:broadcast,[activeSource,broadcast,localFile,hostedVideo]);
+ const source=useMemo(()=>activeSource==='local'&&localFile?{kind:'file' as const,id:localFile.url,url:localFile.url}:activeSource==='uploaded'&&hostedVideo?{kind:'file' as const,id:hostedVideo.id,url:hostedVideo.directUrl??hostedVideo.url,fallbackUrl:hostedVideo.directUrl?hostedVideo.url:undefined}:broadcast,[activeSource,broadcast,localFile,hostedVideo]);
  const analysisPlayback=activeSource==='uploaded'||activeSource==='local'&&!!hostedVideo&&localFile?.name===hostedVideo.name&&localFile?.size===hostedVideo.size;
  const trackingResult=useMemo(()=>published.result?{...published.result,manifest:{...published.result.manifest,players:published.result.manifest.players.map(p=>({...p,shortName:data.players.find(player=>player.id===p.id)?.shortName??p.name,avatar:data.players.find(player=>player.id===p.id)?.avatar}))}}:undefined,[published.result,data.players]);
  const rawPoints=useMemo(()=>replayPoints(data.scopes.all.points,data.scopes.all.taps),[data]);
