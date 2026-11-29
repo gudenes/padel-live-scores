@@ -25,7 +25,7 @@ export async function POST(req:Request){
    }await c.query('commit')
   }catch(e){await c.query('rollback');throw e}finally{c.release()}
   if(!job)return json({job:null});const video=(await db.query("select * from public.match_video_uploads where id=$1 and status='ready'",[job.video_id])).rows[0];if(!video)return json({error:'Video is no longer available.'},409)
-  return json({job:{id:job.id,attemptId:job.attempt_id,setup:job.setup,video:await playbackVideo(video)}})
+  return json({job:{id:job.id,attemptId:job.attempt_id,setup:job.setup,video:await playbackVideo(video,{direct:true})}})
  }
  if(!videoUuid.test(b.id??'')||!videoUuid.test(b.attemptId??''))return json({error:'Invalid job.'},400)
  const job=(await db.query("select * from public.lab_vision_jobs where id=$1 and owner_user_id=$2 and worker_id=$3 and attempt_id=$4 and status='running' and lease_until>now()",[b.id,worker.owner_user_id,worker.id,b.attemptId])).rows[0];if(!job)return json({error:'Job stopped or lease expired.'},409)

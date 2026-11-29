@@ -1,0 +1,20 @@
+import {beforeEach,it,expect,vi} from 'vitest'
+const m=vi.hoisted(()=>({auth:vi.fn(),query:vi.fn(),send:vi.fn()}))
+vi.mock('@/lib/auth',()=>({auth:m.auth}))
+vi.mock('@/lib/db',()=>({pgPool:()=>({query:m.query})}))
+vi.mock('@/lib/match-video-storage',()=>({videoStorage:()=>({Bucket:'private',client:{send:m.send}})}))
+import {GET,HEAD} from '../route'
+import {scouterRouteAllowed} from '@/lib/scouting-permissions'
+const id='11111111-1111-4111-8111-111111111111',video='22222222-2222-4222-8222-222222222222'
+const ctx={params:Promise.resolve({id})}
+const req=(range?:string)=>new Request(`https://admin.example/api/internal/match-video/${id}/playback?video=${video}`,{headers:range?{range}:{}})
+beforeEach(()=>{vi.clearAllMocks();m.auth.mockResolvedValue({user:{id:'viewer',isViewer:true}});m.query.mockResolvedValue({rows:[{object_key:'private/video.mp4',file_name:'match.mp4',byte_size:100}]});m.send.mockImplementation(async(command)=>{const r=command.input.Range;const [start,end]=r?r.slice(6).split('-').map(Number):[0,99];const bytes=Uint8Array.from({length:end-start+1},(_,i)=>start+i);return {ContentLength:bytes.length,Body:{transformToWebStream:()=>new ReadableStream({start(c){c.enqueue(bytes);c.close()}})}}})})
+it('requires a report viewer session before querying storage',async()=>{for(const user of [null,{id:'ordinary'}]){m.auth.mockResolvedValue({user});expect((await GET(req(),ctx)).status).toBe(401)}expect(m.query).not.toHaveBeenCalled();expect(m.send).not.toHaveBeenCalled()})
+it('allows only read playback routes for scoped accounts',()=>{for(const viewer of [true,false]){expect(scouterRouteAllowed(`/api/internal/match-video/${id}/playback`,'GET',viewer)).toBe(true);expect(scouterRouteAllowed(`/api/internal/match-video/${id}/playback`,'HEAD',viewer)).toBe(true);expect(scouterRouteAllowed(`/api/internal/match-video/${id}/playback`,'POST',viewer)).toBe(false)}})
+it('streams a full response without exposing a storage URL',async()=>{const r=await GET(req(),ctx);expect(r.status).toBe(200);expect(r.headers.get('content-length')).toBe('100');expect(r.headers.get('cache-control')).toBe('private, no-store');expect((await r.arrayBuffer()).byteLength).toBe(100);expect(m.query.mock.calls[0][1]).toEqual([video,id,'canonical']);expect(m.query.mock.calls[0][0]).toContain("status='ready'")})
+it.each([['bytes=10-19',10,19],['bytes=95-',95,99],['bytes=-4',96,99],['bytes=97-200',97,99]])('supports browser range %s',async(header,start,end)=>{const r=await GET(req(header),ctx);expect(r.status).toBe(206);expect(r.headers.get('content-range')).toBe(`bytes ${start}-${end}/100`);expect([...new Uint8Array(await r.arrayBuffer())]).toEqual(Array.from({length:end-start+1},(_,i)=>start+i))})
+it('bounds open ranges on large videos',async()=>{m.query.mockResolvedValue({rows:[{object_key:'key',file_name:'v.mp4',byte_size:9000000000}]});const r=await GET(req('bytes=0-'),ctx);expect(r.headers.get('content-length')).toBe(String(8*1024*1024));expect(m.send.mock.calls[0][0].input.Range).toBe('bytes=0-8388607');await r.body?.cancel()})
+it.each(['bytes=100-','bytes=20-10','bytes=-0','bytes=0-1,5-6','garbage'])('rejects invalid or unsatisfiable range %s',async(header)=>{const r=await GET(req(header),ctx);expect(r.status).toBe(416);expect(r.headers.get('content-range')).toBe('bytes */100');expect(m.send).not.toHaveBeenCalled()})
+it('returns HEAD metadata without fetching video bytes',async()=>{const r=await HEAD(req(),ctx);expect(r.status).toBe(200);expect(r.headers.get('content-length')).toBe('100');expect(await r.text()).toBe('');expect(m.send).not.toHaveBeenCalled()})
+it('rejects missing uploads and malformed IDs',async()=>{m.query.mockResolvedValue({rows:[]});expect((await GET(req(),ctx)).status).toBe(404);expect((await GET(new Request('https://admin.example/?video=bad'),ctx)).status).toBe(400);expect(m.send).not.toHaveBeenCalled()})
+it('handles storage failure without leaking internals',async()=>{m.send.mockRejectedValue(Error('secret storage URL'));const r=await GET(req(),ctx);expect(r.status).toBe(503);expect(await r.text()).not.toContain('secret')})
