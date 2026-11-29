@@ -18,3 +18,32 @@ archive, every viewer file, manifest and report linkage. The relay does not mark
 jobs complete or run inference. Existing workers remain compatible. Rollback can
 disable the new route; new workers still try direct R2 first and retain local files
 if neither path works.
+
+## Hub movement reads (prepared; deployment required)
+
+`POST /api/provider/movement` is a separate read-only relay for Hub. It uses
+`HUB_MOVEMENT_RELAY_SECRET` (at least 32 characters), not worker credentials or
+admin browser cookies. A signed 20-second scope binds actor, organization, team,
+player and match. The Hub gateway checks current identity, membership, license
+and roster access before issuing that scope and again before delivering results.
+The relay verifies the signature, grant, season, canonical player participation,
+ready video, completed analysis and chunk range. It derives object paths from the
+stored analysis; callers cannot supply URLs or storage keys. Responses are bounded
+to 24 MiB, private/no-store, and requests time out after 20 seconds.
+
+The local Hub provider uses `HUB_MOVEMENT_RELAY_ORIGIN=https://admin.padelnachos.com`
+and the same relay secret. It does not follow redirects or extend signed grants.
+Completed chunk downloads survive an interrupted preparation. The complete
+versioned result is atomically persisted in `.local/hub-movement`, keyed by
+analysis ID, revision and viewer metadata. Published movement samples are reused;
+raw tracking is derived only when published samples do not exist. Cache hits still
+require the gateway's current team authorization. This local persistence is not
+a production database migration or production materialization service.
+
+Rollout: review/merge this isolated relay change and deploy admin using the normal
+release script; configure the relay secret on admin and the local provider, then
+enable the local relay origin and restart the local provider. Verify the Mexico
+Round-of-16 analysis and a second cache read before claiming the match works.
+Rollback: unset the local relay origin (direct R2 remains subject to the network
+outage); disable the admin relay by removing its dedicated secret. No stored
+movement or canonical data needs deleting.
