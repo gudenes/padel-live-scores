@@ -1,3 +1,4 @@
+import type { IntegrationHistory } from './integration-history'
 import type { LiveRaceHealth } from './live-race-health'
 export type Signal = 'healthy' | 'warning' | 'error' | 'unknown'
 export interface FeedHealth {
@@ -29,6 +30,17 @@ export function feedHealth(id: string, name: string, runs: number | null, failur
   const stale = !lastRun || !Number.isFinite(Date.parse(lastRun)) || now - Date.parse(lastRun) > 2 * 60 * 60 * 1000
   const status: Signal = runs === 0 || stale ? 'unknown' : lastFailed || failures === runs ? 'error' : failures > 0 ? 'warning' : 'healthy'
   return { id, name, runs, failures, lastRun, status, message: stale || runs === 0 ? 'No recent activity — check the schedule' : lastFailed ? 'Latest ingestion failed' : failures > 0 ? 'Failures recorded in the last 24 hours' : 'Recent ingestion is succeeding' }
+}
+/** Cards and chart share the same 24 hourly buckets (current hour partial). */
+export function feedsFromHistory(history: IntegrationHistory, now = Date.now()): FeedHealth[] {
+  return (['fip', 'crionet'] as const).map(id => {
+    const completed = history.rows.filter(row => row.feed === id && (row.status === 'success' || row.status === 'failed'))
+    const runs = completed.reduce((n,row) => n+row.runs, 0)
+    const failures = completed.filter(row => row.status === 'failed').reduce((n,row) => n+row.runs, 0)
+    const latest = [...completed].sort((a,b) => Date.parse(b.latest)-Date.parse(a.latest))[0]
+    return feedHealth(id, id === 'fip' ? 'FIP ingestion' : 'Crionet ingestion', runs, failures,
+      latest?.latest ?? null, latest?.status === 'failed', now)
+  })
 }
 /** Explicit allowlist: never send upstream URLs, headers, errors or credentials to the browser. */
 export function monitorSnapshot(payload: unknown, feeds: FeedHealth[], now = Date.now()): IntegrationMonitor {

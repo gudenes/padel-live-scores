@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { authMock, clientMock } = vi.hoisted(() => ({ authMock: vi.fn(), clientMock: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ auth: authMock }))
 vi.mock('@/lib/supabase', () => ({ serviceClient: clientMock }))
+vi.mock('@/lib/integration-history-source', () => ({ loadIntegrationHistory: vi.fn().mockRejectedValue(new Error('private summary error')) }))
 import { GET } from '../route'
 beforeEach(() => { vi.clearAllMocks() })
 describe('monitor API authorization and partial failures', () => {
