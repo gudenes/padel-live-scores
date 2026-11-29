@@ -1,5 +1,12 @@
 # Lab Vision on the Mac
 
+## Player-only analysis (optional-ball release)
+
+New analysis defaults to player tracking and movement. Enable **Include ball tracking** before starting a sample or full run to also process ball and racket detections. This selection belongs to the new job; active jobs and historical results are unchanged. Player-only runs omit the ball stage from progress and remaining-time estimates. Activity windows still use player poses and movement.
+
+This requires the standalone `gudenes/lab-vision` v0.3.1 worker and the matching admin release. Older workers leave player-only jobs queued, so they cannot silently ignore the selection. The standalone versioned installer is the current installation path; the older embedded worker and restart-based installer documented below are historical. Release and activate v0.3.1 after any active analysis completes. No database migration is needed.
+
+
 The admin app queues analysis against a private uploaded video. An authenticated Mac worker polls outbound HTTPS, downloads only that owner's queued video, runs the existing pose/player, movement and WASB stages, and uploads a result archive to private R2. There is no inbound laptop port, browser-to-localhost dependency, or cloud inference charge for these stages.
 
 ## Operator flow

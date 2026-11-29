@@ -1,6 +1,6 @@
 import benchmark from './data/analysis-benchmark.json'
 export type AnalysisEstimate={lowSeconds:number;highSeconds:number;basis:string;live:boolean;stageSeconds:number|null;matches:number;blocks:number}
-type Job={id:string;worker_id?:string;status:string;stage:string;updated_at?:string;setup?:{analysisSeconds?:number};progress?:{processed?:number;total?:number}}
+type Job={id:string;worker_id?:string;status:string;stage:string;updated_at?:string;setup?:{analysisSeconds?:number;includeBallTracking?:boolean};progress?:{processed?:number;total?:number}}
 type Observation={key:string;at:number;done:number;seen:number;rate?:number}
 const observations=new Map<string,Observation>()
 // Only actual worker updates contribute to throughput, never browser clock ticks.
@@ -16,7 +16,7 @@ export function estimateAnalysis(job:Job,now=Date.now()):AnalysisEstimate|null{
  else{previous.seen=now;const elapsed=(updated-previous.at)/1000;if(elapsed>=30&&done>previous.done){rate=elapsed/(done-previous.done);previous.rate=rate}else rate=previous.rate}
  const fraction=total>0?Math.max(0,Math.min(1,done/total)):0
  const playerRemaining=['preparing','downloading','normalizing'].includes(stage)?duration:stage==='players'?duration*(1-fraction):0
- const ballRemaining=['preparing','downloading','normalizing','players','movement'].includes(stage)?duration:stage==='ball'?duration*(1-fraction):stage==='refinement'?Math.max(0,duration-done-Math.min(600,duration-done)):0
+ const ballRemaining=job.setup?.includeBallTracking===false?0:['preparing','downloading','normalizing','players','movement'].includes(stage)?duration:stage==='ball'?duration*(1-fraction):stage==='refinement'?Math.max(0,duration-done-Math.min(600,duration-done)):0
  let pl=benchmark.players.low,ph=benchmark.players.high,bl=benchmark.ball.low,bh=benchmark.ball.high
  if(rate&&stage==='players'){pl=rate*.85;ph=rate*1.2}
  if(rate&&stage==='ball'){bl=rate*.85;bh=rate*1.2}

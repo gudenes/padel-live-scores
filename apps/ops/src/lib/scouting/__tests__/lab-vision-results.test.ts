@@ -34,3 +34,9 @@ it('accepts complete movement packages and rejects missing chunks or wrong metad
  expect(validateViewerManifest({...manifest(),movement},setup).movement).toEqual(movement);
  for(const change of [{version:2},{chunks:1},{timebase:'scouting-seconds'}])expect(()=>validateViewerManifest({...manifest(),movement:{...movement,...change}},setup)).toThrow();
 });
+
+it('accepts player-only publication and rejects detector results for an opt-out',()=>{
+ const playerSetup={...setup,includeBallTracking:false};
+ expect(validateViewerManifest({...manifest(),includeBallTracking:false,ballEngine:null,racketEngine:null},playerSetup)).toBeTruthy();
+ for(const change of [{},{includeBallTracking:true},{includeBallTracking:false,ballEngine:'YOLO11m'},{includeBallTracking:false,racketEngine:'YOLO11m'}])expect(()=>validateViewerManifest({...manifest(),...change},playerSetup)).toThrow('not requested');
+});

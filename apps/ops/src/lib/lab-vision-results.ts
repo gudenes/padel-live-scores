@@ -11,6 +11,7 @@ export function viewerAssets(input:any,end:number){
  return input.assets as {file:string;size:number}[]
 }
 export function validateViewerManifest(m:any,setup:any){
+ if(setup.includeBallTracking===false&&(m?.includeBallTracking!==false||m.ballEngine!=null||m.racketEngine!=null))throw Error('Ball tracking was not requested for this analysis.')
  const end=Math.min(setup.duration,setup.matchStart+setup.analysisSeconds)
  if(m?.version!==1||m.start!==setup.matchStart||m.end!==end||m.duration!==setup.duration||m.broadcastOffset!==setup.offset||m.chunks!==Math.ceil(end/60)||m.chunkSeconds!==60)throw Error('Viewer timing does not match this analysis.')
  if(m.partial!==(end<setup.duration-.1)||!Array.isArray(m.sourceDimensions)||m.sourceDimensions.length!==2||m.sourceDimensions.some((n:any)=>!Number.isFinite(n)||n<=0||n>16000))throw Error('Invalid source metadata.')

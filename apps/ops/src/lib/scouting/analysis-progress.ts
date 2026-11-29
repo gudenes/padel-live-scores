@@ -1,5 +1,5 @@
 // Worker percentages are per stage, never an invented overall completion percentage.
-export type AnalysisProgressJob = {status:string;stage:string;progress?:{processed?:number;total?:number}|null};
+export type AnalysisProgressJob = {status:string;stage:string;setup?:{includeBallTracking?:boolean};progress?:{processed?:number;total?:number}|null};
 export const analysisStages = ['Preparing video','Player tracking','Movement metrics','Ball tracking','Publishing results'];
 export function analysisProgress(job?:AnalysisProgressJob|null){
  const stage=job?.stage??'';
