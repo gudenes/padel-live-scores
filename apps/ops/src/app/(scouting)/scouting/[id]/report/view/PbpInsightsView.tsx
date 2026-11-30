@@ -266,12 +266,13 @@ export default function PbpInsightsView({
         </section>
         <div className="tabs">
           {[
-            ...(matchId ? ["Pre-game"] : []),
+            ...(matchId && context.status !== "finished" ? ["Pre-game"] : []),
             "Overview",
             "Match flow",
             "Players",
             "Points & shots",
             "Data coverage",
+            ...(matchId && context.status === "finished" ? ["Pre-game"] : []),
           ].map((t) => (
             <button
               key={t}

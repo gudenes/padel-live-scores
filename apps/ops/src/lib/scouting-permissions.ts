@@ -11,6 +11,7 @@ export function scouterRouteAllowed(path: string, method: string, viewer = false
   if ((method==='GET'||method==='HEAD') && /^\/api\/internal\/match-replay-alignment\/[0-9a-f-]{36}$/i.test(path)) return true
   if (path === '/api/internal/scouting-assistant' && method === 'POST') return true // Read-only search, including viewers.
   if ((method === 'GET' || method === 'HEAD') && /^\/api\/internal\/match-video\/[0-9a-f-]{36}(?:\/playback)?$/i.test(path)) return true
+  if ((method==='GET'||method==='HEAD') && /^\/api\/internal\/lab-vision\/shot-map\/[0-9a-f-]{36}$/i.test(path)) return true
   if ((method==='GET'||method==='HEAD') && /^\/api\/internal\/lab-vision\/(results\/[0-9a-f-]{36}|assets\/[0-9a-f-]{36}\/(manifest|\d{3,4})\.json)$/i.test(path)) return true
   if ((method==='GET'||method==='HEAD') && /^\/lab-vision\/rally35\/(index\.html|app\.js|arena-v2\.glb|player-(navy|white)\.glb|camera-fit\.json|vendor\/(three\.module|OrbitControls|GLTFLoader|BufferGeometryUtils)\.js)$/.test(path)) return true
   if (['GET','HEAD','POST'].includes(method) && ['/api/internal/player-views','/api/internal/scouting-projects'].includes(path)) return true // Account-owned preferences only.
