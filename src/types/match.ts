@@ -63,6 +63,8 @@ export interface Match {
   round: string | null
   court: string | null
   scheduled_at: string | null
+  /** Official order-of-play label; distinguishes confirmed times from date-only placeholders. */
+  schedule_label?: string | null
   started_at: string | null
   finished_at: string | null
   winner_pair: number | null
