@@ -1,3 +1,4 @@
+import { DRAW_TIERS } from '@/lib/draw-tiers'
 import { cache } from 'react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
@@ -18,7 +19,6 @@ import { TournamentProjectionHeader } from '@/components/tournament/TournamentPr
 import { ProjectionSeoBlock } from '../ProjectionSeoBlock'
 import ProjectionRouteClient from '../ProjectionRouteClient'
 
-const DRAW_TIERS = new Set(['major', 'p1', 'p2', 'finals', 'fip_bronze', 'fip_silver', 'fip_gold', 'fip_platinum'])
 
 type Props = {
   params: Promise<{ locale: string; id: string; pair: string }>
