@@ -27,6 +27,7 @@ export interface OfficialPoint {
 export interface OfficialGame {id:string;set_number:number;game_number:number;winner_pair:number|null;server_player_id:string|null;is_tiebreak:boolean;points?:unknown;game_score?:string|null}
 export interface ReportContext {
   meta: {
+    tournamentCountry?: string | null;
     duration: string | null;
     court?: string | null;
     round: string | null;
@@ -36,7 +37,7 @@ export interface ReportContext {
   };
   avatars: Record<string, string | null>;
   pbp: OfficialPoint[];
-  players?:{ranking?:number|null;profileId?:string|null;existingPlayerId?:string;id:string;name:string;display_name?:string|null;avatar_url?:string|null}[];
+  players?:{country?:string|null;ranking?:number|null;profileId?:string|null;existingPlayerId?:string;id:string;name:string;display_name?:string|null;avatar_url?:string|null}[];
   sets?:{a:number;b:number;set_number?:number}[];
   games?:OfficialGame[];
   status?:string|null;
