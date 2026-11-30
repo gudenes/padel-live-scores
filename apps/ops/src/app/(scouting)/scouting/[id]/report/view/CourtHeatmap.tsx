@@ -6,13 +6,13 @@ function heatColor(value:number){
  const colors=[[66,177,105],[249,214,72],[231,79,65]],scaled=Math.max(0,Math.min(1,value))*2,index=Math.min(1,Math.floor(scaled)),fraction=scaled-index;
  return `rgb(${colors[index].map((v,i)=>Math.round(v+(colors[index+1][i]-v)*fraction)).join(',')})`;
 }
-export default function CourtHeatmap({samples,loading}:{samples:SpeedSample[];loading:boolean}){
+export default function CourtHeatmap({samples,loading,compact=false}:{samples:SpeedSample[];loading:boolean;compact?:boolean}){
  const id=useId().replace(/:/g,'');const [hover,setHover]=useState<string|null>(null);const [selected,setSelected]=useState<string|null>(null);const active=hover??selected;
  const raw:Record<string,number>={};for(const sample of samples)for(const [key,value] of Object.entries(sample.heat??{}))raw[key]=(raw[key]??0)+value;const cells=playerSideHeat(raw);
  const max=Math.max(0,...Object.values(cells)),total=Object.values(cells).reduce((a,b)=>a+b,0);
  const tiles=Array.from({length:100},(_,i)=>({x:i%10,y:10+Math.floor(i/10),key:`${i%10},${10+Math.floor(i/10)}`}));
  const seconds=active?cells[active]??0:0;
- return <section className="mv-heatmap"><h4>Position heatmap</h4><p>Player’s half · both ends combined · facing the net</p><svg className="mv-half-court" viewBox="0 190 240 260" role="img" aria-label="Player half heatmap: green for less observed time, yellow for medium, red for most"><defs><clipPath id={id+'clip'}><rect x="20" y="220" width="200" height="200"/></clipPath><filter id={id+'soft'} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation="5"/></filter></defs>
+ return <section className={compact?"mv-heatmap mv-heatmap-compact":"mv-heatmap"}><h4>Position heatmap</h4><p>Player’s half · both ends combined · facing the net</p><svg className="mv-half-court" viewBox={compact?"12 212 216 216":"0 190 240 260"} role="img" aria-label="Player half heatmap: green for less observed time, yellow for medium, red for most"><defs><clipPath id={id+'clip'}><rect x="20" y="220" width="200" height="200"/></clipPath><filter id={id+'soft'} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation="5"/></filter></defs>
  <rect x="20" y="220" width="200" height="200" fill="#edf2e9"/>
  <g clipPath={`url(#${id}clip)`}><g filter={`url(#${id}soft)`}>{tiles.map(({x,y,key})=><rect key={key} x={20+x*20} y={20+y*20} width="20.5" height="20.5" fill={cells[key]?heatColor(cells[key]/max):'#edf2e9'}/>)}</g></g>
  <path d="M20 360H220 M120 220V360" fill="none" stroke="white" strokeWidth="2"/><rect x="20" y="220" width="200" height="200" fill="none" stroke="#718367"/><path d="M15 220H225" stroke="#23392f" strokeWidth="3"/><text x="120" y="208" textAnchor="middle" fontSize="11" fill="#23392f">NET</text><text x="120" y="438" textAnchor="middle" fontSize="11" fill="#526048">BACK GLASS</text>

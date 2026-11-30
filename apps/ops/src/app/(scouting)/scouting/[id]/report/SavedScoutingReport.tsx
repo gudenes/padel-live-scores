@@ -270,6 +270,7 @@ export default function SavedScoutingReport({
         <MatchInsightsView
           data={data}
           pregameMatchId={manual ? undefined : matchId}
+          matchFinished={context.status === "finished" || data.finished}
           reviewContext={{matchId,manual,userId}}
           onScopeChange={setScope}
           reports={

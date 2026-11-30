@@ -1,0 +1,172 @@
+/* One review surface: context / video / overlays, transport, timeline / court. */
+.video-review.vr-structured .vr-workspace{grid-template-columns:minmax(0,1fr)}
+.video-review.vr-structured .vr-review-panel{--text-1:#edf4ef;--text-2:#ccd8d1;--text-3:#a9b9af;--bg-card:#14201e;--bg-hover:#25332e;--border:#34443c;--vr-panel:#14201e;--vr-line:#34443c;display:grid;grid-template-columns:minmax(220px, .75fr) minmax(0,2.4fr) minmax(230px,.75fr);gap:12px;padding:12px;background:#0b1413;border:1px solid #2b3832;overflow:visible;align-items:stretch}
+.vr-structured .vr-watch-video{display:contents}
+.vr-structured .vr-watch-video>.vr-media-shell,.vr-structured .vr-watch-video>.vr-empty{grid-column:2;grid-row:1;min-width:0;align-self:start;border-radius:12px;overflow:hidden;border:1px solid var(--vr-line)}
+.video-review.vr-structured .vr-watch-video .vr-player{aspect-ratio:16/9;height:auto!important;min-height:0}
+.vr-structured .vr-context-column{grid-column:3;grid-row:1;display:flex;flex-direction:column;gap:12px;min-width:0;color:var(--text-1)}
+.vr-structured .vr-match-card,.vr-structured #review-filters{background:var(--vr-panel);border:1px solid var(--vr-line);border-radius:12px;padding:14px;min-width:0}
+.vr-match-card h3{margin:0 0 12px;font-size:13px;font-weight:600}
+.vr-match-card>strong{display:block;font-size:14px;line-height:1.4}
+.vr-match-card>small{display:block;font-size:11px;color:var(--text-3);margin:4px 0 12px}
+.vr-match-team{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--vr-line);font-size:11px}
+.vr-match-team>span{min-width:0;line-height:1.4}.vr-match-team>div{display:flex;gap:4px}.vr-match-team b{display:grid;place-items:center;min-width:22px;height:24px;border-radius:5px;background:var(--bg-hover);font-size:12px;font-variant-numeric:tabular-nums}.vr-match-team b[data-won=true]{color:var(--lime,#c6f52d)}
+.vr-structured #review-filters{position:static;max-height:none;overflow:visible;box-shadow:none;margin:0;gap:12px;color:var(--text-1)}
+.vr-structured #review-filters .vr-section-head{margin:0 0 12px}.vr-structured #review-filters h3{margin:0;color:var(--text-1)}.vr-structured #review-filters h3 small{color:var(--text-3)}
+.vr-structured .vr-quick-avatars{grid-template-columns:34px repeat(4,minmax(0,1fr));gap:4px}.vr-structured .vr-quick-avatars .ui-btn{min-height:50px}.vr-structured .vr-quick-avatar img{width:26px;height:26px}.vr-structured .vr-quick-avatar span{font-size:9px}.vr-structured .vr-quick-outcomes{gap:4px}
+.vr-structured .vr-more-filters{color:var(--text-2)}.vr-structured .vr-more-filters select{color:#18221c}.vr-structured .vr-quick-points{gap:10px}
+.vr-structured .vr-overlay-column{grid-column:1;grid-row:1;min-width:0;background:var(--vr-panel);border:1px solid var(--vr-line);border-radius:12px;color:var(--text-1);padding:14px;align-self:stretch}
+.vr-structured .vr-overlay-column .tracking-rail{position:relative;inset:auto;width:auto;max-height:none;background:transparent;color:inherit;padding:0;border:0;box-shadow:none;backdrop-filter:none}
+.vr-structured .vr-overlay-column .tracking-panel-heading{margin-bottom:10px}.vr-structured .vr-overlay-column .tracking-panel-heading h3{font-size:13px;color:var(--text-1)}
+.vr-structured .vr-overlay-column .tracking-rail-body{overflow:visible;gap:10px}
+.vr-structured .vr-overlay-column .tracking-controls .ui-btn,.vr-structured .vr-overlay-column .tracking-video-metrics .ui-btn{min-height:34px}
+.vr-structured .vr-overlay-column .tracking-roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border-top:1px solid var(--vr-line);padding-top:10px}
+.vr-structured .vr-overlay-column .tracking-roster>.ui-btn{grid-column:1/-1}
+.vr-structured .vr-overlay-column .tracking-team{background:var(--bg-hover);border:1px solid var(--vr-line);padding:5px;border-radius:8px}
+.vr-structured .vr-overlay-column .tracking-team-choice{color:var(--text-2);font-size:10px}.vr-structured .vr-overlay-column .tracking-avatar-name{color:inherit;font-size:9px;max-width:62px}
+.vr-structured .vr-overlay-column .tracking-court-controls{border-top:1px solid var(--vr-line);padding-top:10px;color:var(--text-2)}
+.vr-structured .vr-overlay-column .tracking-detail-popover{z-index:40;color:#18221c;max-height:360px;bottom:auto;top:0;right:auto;left:calc(100% + 20px)}
+.vr-overlay-empty{font-size:12px;line-height:1.6;color:var(--text-3)}
+.video-review.vr-structured .vr-media-point{grid-column:1/-1;grid-row:2;margin:0;padding:10px 12px;border:1px solid var(--vr-line);border-radius:12px;gap:10px;background:var(--vr-panel)}
+.video-review.vr-structured .vr-media-point-nav select{max-width:280px}.vr-structured .vr-media-point-nav{margin-right:auto}
+.vr-structured .vr-timeline-and-map{grid-column:1/-1;grid-row:3;gap:12px;align-items:stretch}
+.vr-structured .vr-timeline-and-map[data-map-open=true]{grid-template-columns:minmax(0,1fr) minmax(330px,30%)}
+.video-review.vr-structured .vr-review-panel .vr-match-timeline{border:1px solid var(--vr-line);border-radius:12px;background:var(--vr-panel);padding:14px}
+.vr-structured .vr-timeline-shot-map{border:1px solid var(--vr-line);border-radius:12px;background:var(--vr-panel);max-height:none;padding:14px;color:var(--text-1)}
+.vr-structured .vr-timeline-shot-map .shot-location-map{color:var(--text-1)}
+.vr-structured .vr-timeline-shot-map .em-court{max-width:290px;margin:12px auto}.vr-structured .em-shot-navigation{border-color:var(--vr-line)}
+.vr-structured .cm-zones b{color:var(--text-1)}.vr-structured .cm-zones span,.vr-structured .cm-coverage,.vr-structured .cm-sprint-summary{color:var(--text-3)}
+.vr-structured .shot-location-map{--em-ue:#ff917a;--em-fe:#80c8ff;--em-winner:#b7ec58;--em-rally:#c7d7de}
+.vr-structured .vr-review-panel .ui-btn:not([data-variant=primary]){color:var(--text-1)}
+.vr-structured .vr-review-panel .ui-btn[data-variant=default],.vr-structured .vr-review-panel .ui-btn:not([data-variant]):not(.vr-timeline-event):not(.vr-timeline-activity){background:var(--bg-hover);border-color:var(--vr-line)}
+.vr-structured .vr-review-panel .ui-btn[data-variant=ghost]{background:transparent}
+.vr-structured .vr-review-panel .ui-btn:focus-visible{outline:2px solid var(--lime,#c6f52d);outline-offset:2px}
+.video-review.vr-structured .vr-review-panel:fullscreen{display:grid;align-content:start;height:100dvh;padding:12px;overflow:auto}
+.video-review.vr-structured .vr-review-panel:fullscreen .vr-watch-video .vr-player{height:auto!important;min-height:0;aspect-ratio:16/9}
+.video-review.vr-structured .vr-review-panel:fullscreen .vr-timeline-and-map[data-map-open]{height:auto;max-height:none;overflow:visible}
+.video-review.vr-structured .vr-review-panel:fullscreen .vr-timeline-shot-map .em-court{max-width:290px}
+@media(min-width:1450px){.video-review.vr-structured .vr-review-panel{grid-template-columns:minmax(260px,.85fr) minmax(0,2.4fr) minmax(260px,.85fr)}.vr-structured .vr-quick-avatar img{width:30px;height:30px}.vr-structured .vr-quick-avatar span{font-size:10px}}
+@media(max-width:1150px){.video-review.vr-structured .vr-review-panel{grid-template-columns:220px minmax(0,1fr)}.vr-structured .vr-overlay-column{grid-column:1;grid-row:2}.vr-structured .vr-context-column{grid-column:1;grid-row:1}.video-review.vr-structured .vr-media-point{grid-column:2;grid-row:2;align-content:start;align-self:start;flex-wrap:wrap}.vr-structured .vr-overlay-column .tracking-detail-popover{right:auto;left:100%}.vr-structured .vr-timeline-and-map[data-map-open=true]{grid-template-columns:minmax(0,1fr) 330px}}
+@media(max-width:800px){.video-review.vr-structured .vr-review-panel{grid-template-columns:minmax(0,1fr);padding:8px;gap:8px}.vr-structured .vr-watch-video>.vr-media-shell,.vr-structured .vr-watch-video>.vr-empty{grid-column:1;grid-row:1}.vr-structured .vr-context-column{grid-column:1;grid-row:3}.vr-structured .vr-match-card{display:none}.video-review.vr-structured .vr-media-point{grid-column:1;grid-row:2}.vr-structured .vr-overlay-column{grid-column:1;grid-row:4}.vr-structured .vr-timeline-and-map{grid-column:1;grid-row:5}.vr-structured .vr-timeline-and-map[data-map-open=true]{grid-template-columns:minmax(0,1fr)}.vr-structured .vr-overlay-column .tracking-detail-popover{position:relative;inset:auto;width:auto;max-height:none}.vr-structured .vr-quick-avatar span{font-size:11px}.vr-structured .vr-overlay-column .tracking-rail-body{display:grid;grid-template-columns:1fr 1fr}.vr-structured .vr-overlay-column .tracking-rail-body[hidden]{display:none}.vr-structured .vr-overlay-column .tracking-roster{grid-column:1/-1}}
+
+/* Size fullscreen rows from their contents; never let the video cover transport. */
+.video-review.vr-structured .vr-review-panel{grid-template-rows:auto auto auto}
+.video-review.vr-structured .vr-review-panel:fullscreen{grid-template-rows:auto auto auto}
+.video-review.vr-structured .vr-review-panel:fullscreen .vr-watch-video .vr-player{height:42dvh!important;aspect-ratio:auto}
+.vr-structured .vr-watch-video>.vr-media-shell{min-height:0}
+
+/* Timeline lanes share the available height instead of leaving unused space. */
+.video-review.vr-structured .vr-review-panel .vr-match-timeline{display:flex;flex-direction:column;min-height:0}
+.vr-structured .vr-review-panel .vr-timeline-grid{flex:1;grid-template-rows:32px;grid-auto-rows:minmax(29px,1fr);min-height:210px}
+.vr-structured .vr-review-panel .vr-timeline-track,.vr-structured .vr-review-panel .vr-timeline-lane-label{height:auto;min-height:29px}
+.vr-structured .vr-review-panel .vr-timeline-caption{flex-shrink:0}
+
+/* Reuse the Movement Performance zone diagram in the compact review panel. */
+.court-movement-map .mv-zone-compact{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(100px,1fr);gap:12px;align-items:center;margin:10px 0}
+.court-movement-map .mv-zone-compact .mv-court{width:100%;max-height:250px;display:block}
+.court-movement-map .mv-zone-compact .mv-zone-legend>p,.court-movement-map .mv-zone-compact .mv-zone-legend>b{display:none}
+.court-movement-map .mv-zone-compact .mv-zone-legend>div{display:flex;align-items:center;gap:6px;padding:10px 0;border-bottom:1px solid var(--vr-line)}
+.court-movement-map .mv-zone-compact .mv-zone-legend>div>span{width:4px;height:26px;border-radius:3px;flex-shrink:0}
+.court-movement-map .mv-zone-compact .mv-zone-legend section{flex:1}
+.court-movement-map .mv-zone-compact .mv-zone-legend strong{font-size:10px;color:var(--text-1)}
+.court-movement-map .mv-zone-compact .mv-zone-legend small{display:block;font-size:9px;color:var(--text-3);line-height:1.5}
+.court-movement-map .mv-zone-compact .mv-zone-legend b{display:none}
+.cm-time-view .ui-btn{font-size:11px}
+.vr-structured .court-movement-map .mv-heatmap-compact{border:0;margin:10px 0;padding:0}
+.vr-structured .mv-heatmap-compact>h4,.vr-structured .mv-heatmap-compact>p:not(.mv-heat-readout){display:none}
+.vr-structured .court-movement-map .mv-heatmap-compact svg.mv-half-court{width:min(100%,var(--review-court-size));max-width:none;height:auto;aspect-ratio:1;margin:0 auto;display:block}
+.vr-structured .mv-heatmap-compact .mv-heat-key{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--text-3);margin-top:8px}
+.vr-structured .mv-heatmap-compact .mv-heat-key i{flex:1;height:6px;border-radius:4px;background:linear-gradient(to right,#42b169,#f9d648,#e74f41)}
+.vr-structured .mv-heatmap-compact .mv-heat-readout{font-size:10px;line-height:1.4;min-height:28px;padding:4px;margin:4px 0;background:transparent;color:var(--text-3)!important;text-align:center}
+.vr-structured .tracking-team-label{display:flex;align-items:center;gap:6px;padding:4px;font-size:10px;min-height:24px}
+
+/* A shared square court frame keeps view changes spatially consistent. */
+.vr-structured .vr-timeline-shot-map{--review-court-size:260px}
+.video-review.vr-structured .vr-review-panel .vr-timeline-shot-map .em-court{width:min(100%,var(--review-court-size));max-width:none;margin:10px auto}
+.court-movement-map .mv-zone-compact{display:block;margin:10px 0}
+.vr-structured .court-movement-map .mv-zone-compact .mv-court{width:min(100%,var(--review-court-size));max-height:none;aspect-ratio:1;margin:0 auto;display:block}
+.court-movement-map .mv-zone-compact .mv-zone-legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:8px}
+.court-movement-map .mv-zone-compact .mv-zone-legend>div{padding:0;border:0;gap:4px}
+.court-movement-map .mv-zone-compact .mv-zone-legend>small{grid-column:1/-1;text-align:center}
+.vr-structured .em-shot-navigation,.vr-structured .cm-time-view{min-height:32px;box-sizing:border-box;padding-top:0;border-top:0;align-items:center}
+@media(min-width:1151px){
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-shot-map{--review-court-size:min(220px,23dvh)}
+ .video-review.vr-structured .vr-review-panel:fullscreen .vr-timeline-shot-map .em-court{max-width:none;width:min(100%,var(--review-court-size));margin:7px auto}
+ .vr-structured .vr-review-panel:fullscreen .court-movement-map .mv-zone-compact .mv-court{max-height:none}
+ .vr-structured .vr-review-panel:fullscreen .mv-zone-compact{margin:7px 0}
+}
+@media(prefers-reduced-motion:no-preference){
+ .vr-structured .vr-review-panel .ui-btn{transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease,box-shadow 160ms ease}
+ .vr-structured .em-marker circle,.vr-structured .em-marker rect,.vr-structured .em-marker path{transition:fill 160ms ease,stroke 160ms ease,stroke-width 160ms ease}
+ .vr-structured .em-court,.vr-structured .mv-zone-compact{animation:review-court-enter 180ms ease-out both}
+ @keyframes review-court-enter{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+}
+
+@media(min-width:1151px){
+ .video-review.vr-structured .vr-review-panel:fullscreen{gap:8px;padding:8px}
+ .video-review.vr-structured .vr-review-panel:fullscreen .vr-watch-video .vr-player{height:56dvh!important}
+ .vr-structured .vr-review-panel:fullscreen .vr-context-column{max-height:56dvh;overflow-y:auto;scrollbar-width:thin}
+ .vr-structured .vr-review-panel:fullscreen .vr-context-column>.vr-match-card,.vr-structured .vr-review-panel:fullscreen .vr-context-column>#review-filters{flex-shrink:0}
+ .video-review.vr-structured .vr-review-panel:fullscreen .vr-media-point{padding:5px 9px;gap:6px;min-height:36px}
+ .video-review.vr-structured .vr-review-panel:fullscreen .vr-media-point .ui-btn{min-height:26px;font-size:10px;padding:4px 7px}
+ .vr-structured .vr-review-panel:fullscreen .vr-time-saved{padding:4px 8px;min-height:0;gap:7px}
+ .vr-structured .vr-review-panel:fullscreen .vr-time-saved strong{font-size:10px;color:var(--text-1)}
+ .vr-structured .vr-review-panel:fullscreen .vr-time-saved small{font-size:9px;color:var(--text-3)}
+ .vr-structured .vr-review-panel:fullscreen .vr-time-saved .vr-savings-percent{font-size:18px;color:var(--lime,#c6f52d)}
+ .video-review.vr-structured .vr-review-panel:fullscreen .vr-timeline-and-map{gap:8px}
+ .video-review.vr-structured .vr-review-panel:fullscreen .vr-match-timeline,.video-review.vr-structured .vr-review-panel:fullscreen .vr-timeline-shot-map{padding:9px}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-heading{margin-bottom:7px;gap:6px}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-actions .ui-btn{min-height:26px;padding:4px 6px;font-size:10px}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-track,.vr-structured .vr-review-panel:fullscreen .vr-timeline-lane-label{height:29px;font-size:10px}
+ .matchInsights .vr-structured .vr-review-panel:fullscreen .vr-timeline-event.ui-btn{top:5px;height:19px;font-size:9px}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-track .vr-timeline-activity{top:5px;bottom:5px}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-overview,.vr-structured .vr-review-panel:fullscreen .vr-timeline-overview .ui-btn{height:25px;font-size:10px}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-ruler{height:30px}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-ruler span{top:8px;font-size:10px}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-caption{font-size:9px;margin-top:6px}
+ .vr-structured .vr-review-panel:fullscreen .vr-shot-map-toolbar,.vr-structured .vr-review-panel:fullscreen .cm-view-tabs{margin-bottom:6px}
+ .vr-structured .vr-review-panel:fullscreen .cm-view-tabs .ui-btn,.vr-structured .vr-review-panel:fullscreen .em-view-switch .ui-btn{min-height:27px;padding:4px 7px;font-size:10px}
+ .video-review.vr-structured .vr-review-panel:fullscreen .vr-timeline-shot-map .em-court{max-width:min(220px,23dvh);margin:7px auto}
+ .vr-structured .vr-review-panel:fullscreen .em-shot-navigation{padding-top:4px}
+ .vr-structured .vr-review-panel:fullscreen .em-legend{font-size:9px;margin-top:5px;gap:4px 8px}
+ .vr-structured .vr-review-panel:fullscreen .mv-zone-compact .mv-court{max-height:23dvh}
+ .vr-structured .vr-review-panel:fullscreen .cm-sprint-list{max-height:70px}
+}
+
+/* Explicit fullscreen tracks own sizing; media cannot spill into transport. */
+@media(min-width:1151px){
+ .video-review.vr-structured .vr-review-panel:fullscreen{grid-template-rows:minmax(0,58fr) auto minmax(0,42fr);box-sizing:border-box;overflow:hidden}
+ .video-review.vr-structured .vr-review-panel:fullscreen .vr-watch-video>.vr-media-shell{height:100%;max-height:100%;min-height:0;align-self:stretch;box-sizing:border-box}
+ .video-review.vr-structured .vr-review-panel:fullscreen .vr-watch-video .vr-player{height:100%!important;max-height:100%;min-height:0;flex:1 1 0;aspect-ratio:auto}
+ .vr-structured .vr-review-panel:fullscreen .vr-context-column{height:100%;max-height:100%;min-height:0}
+ .vr-structured .vr-review-panel:fullscreen .vr-overlay-column{min-height:0;overflow-y:auto}
+ .video-review.vr-structured .vr-review-panel:fullscreen .vr-timeline-and-map[data-map-open]{height:100%;min-height:0;max-height:100%;overflow:hidden}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-shot-map{min-height:0;overflow:auto;--review-court-size:min(220px,19dvh)}
+ .video-review.vr-structured .vr-review-panel:fullscreen .vr-match-timeline{min-height:0;overflow:auto}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-grid{grid-template-rows:30px;grid-auto-rows:minmax(29px,1fr);min-height:175px}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-track,.vr-structured .vr-review-panel:fullscreen .vr-timeline-lane-label{height:auto;min-height:29px}
+ .matchInsights .vr-structured .vr-review-panel:fullscreen .vr-timeline-event.ui-btn{top:20%;height:60%}
+ .vr-structured .vr-review-panel:fullscreen .vr-timeline-track .vr-timeline-activity{top:20%;bottom:20%}
+}
+
+/* Player names must not set the minimum width of the sidebar grids. */
+.vr-structured .vr-overlay-column .tracking-team,.vr-structured .vr-overlay-column .tracking-team-players,.vr-structured .vr-overlay-column .tracking-avatar-choice{min-width:0}
+.vr-structured .vr-overlay-column .tracking-team-players{grid-template-columns:repeat(2,minmax(0,1fr))}
+.vr-structured .vr-overlay-column .tracking-avatar-name{display:block;width:100%;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.vr-structured .vr-overlay-column .tracking-avatar-name small{overflow:hidden;text-overflow:ellipsis}
+
+/* Keep expanded filters within the video row instead of pushing the timeline down. */
+@media(min-width:1151px){
+ .video-review.vr-structured .vr-review-panel .vr-context-column{height:0;min-height:100%;max-height:100%;overflow:hidden}
+ .vr-structured .vr-context-column>.vr-match-card{flex:none}
+ .video-review.vr-structured .vr-context-column>#review-filters{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden}
+ .vr-structured #review-filters .vr-quick-points{display:flex;flex-direction:column;min-height:0;overflow-y:auto;scrollbar-width:thin}
+ .vr-structured .vr-quick-avatars,.vr-structured .vr-quick-outcomes{flex-shrink:0}
+}
+.vr-structured .vr-more-filters>.ui-btn,.vr-structured .vr-quick-shot-types>.ui-btn{width:100%;box-sizing:border-box;justify-content:flex-start}
+.vr-structured .vr-advanced .vr-chip-row{grid-template-columns:minmax(0,1fr);gap:6px}
+.vr-structured .vr-advanced .vr-chip-row>b{padding:0;font-size:11px}
+.vr-structured .vr-advanced .vr-chips{display:flex;flex-wrap:wrap;gap:4px}
+.vr-structured .vr-advanced .ui-btn{white-space:normal;max-width:100%}
+.vr-structured .vr-advanced .vr-quick-player{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+.vr-structured .vr-advanced .ui-select{width:100%;min-width:0;background:var(--bg-hover);color:var(--text-1);border-color:var(--border);color-scheme:dark}

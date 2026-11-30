@@ -326,7 +326,7 @@ function Panel({ title, sub, children, className = "" }) {
     </section>
   );
 }
-export function MatchInsightsView({ data, onScopeChange, reports, shared = false, pregameMatchId, reviewContext }) {
+export function MatchInsightsView({ data, onScopeChange, reports, shared = false, pregameMatchId, reviewContext, matchFinished = data.finished }) {
   const headerSentinel=useRef(null);
   const heroRef=useRef(null),expandedHeight=useRef(0);
   const [headerSpace,setHeaderSpace]=useState(0);
@@ -518,13 +518,14 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
         <div aria-hidden="true" style={{height:headerSpace,flexShrink:0}}/>
         <div className="tabs">
           {[
-            ...(!shared && pregameMatchId ? ["Pre-game"] : []),
+            ...(!shared && pregameMatchId && !matchFinished ? ["Pre-game"] : []),
             "Overview",
+            "Video review",
             "Players",
             "Points & shots",
-            "Video review",
             "Data coverage",
             "Reports",
+            ...(!shared && pregameMatchId && matchFinished ? ["Pre-game"] : []),
           ].filter(t=>!shared||(t!=="Reports"&&(t!=="Video review"||!!data.videoUrl))).map((t) => (
             <button
               className={t === tab ? "active" : ""}

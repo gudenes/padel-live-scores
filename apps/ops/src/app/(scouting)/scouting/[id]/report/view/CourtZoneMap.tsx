@@ -1,8 +1,8 @@
 const clockLabel=(s:number)=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 const names=['Attack','Transition','Defence'],colors=['#c5ef63','#e8bd5c','#83b4a5'];
-export default function CourtZoneMap({seconds}:{seconds:number[]}){
+export default function CourtZoneMap({seconds,compact=false}:{seconds:number[];compact?:boolean}){
  const total=seconds.reduce((a,b)=>a+b,0),percentage=(i:number)=>total?`${Math.round(seconds[i]/total*100)}%`:'—';
- return <div className="mv-zone-layout"><svg className="mv-court" viewBox="0 0 260 460" role="img" aria-label={`Court zone distribution: ${names.map((n,i)=>`${n} ${percentage(i)}`).join(', ')}`}>
+ return <div className={compact?"mv-zone-layout mv-zone-compact":"mv-zone-layout"}><svg className="mv-court" viewBox={compact?"16.6 223.6 226.8 226.8":"0 0 260 460"} role="img" aria-label={`Court zone distribution: ${names.map((n,i)=>`${n} ${percentage(i)}`).join(', ')}`}>
  <rect x="25" y="22" width="210" height="420" rx="5" fill="#eff2ec" stroke="#b7c2b2" strokeWidth="2"/>
  <text x="130" y="95" textAnchor="middle" fill="#788573" fontSize="12">Opponent half</text>
  <text x="130" y="112" textAnchor="middle" fill="#788573" fontSize="10">court context</text>
