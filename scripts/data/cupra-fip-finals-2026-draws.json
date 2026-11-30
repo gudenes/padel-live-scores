@@ -1,0 +1,44 @@
+{
+  "tournamentId": "7b12f9d2-2379-4063-941e-c43d5533a214",
+  "releasedOn": "2026-11-30",
+  "sources": {
+    "men": "https://www.padelfip.com/wp-content/uploads/2026/09/CUPRA-FIP-FINALS_-DRAW-MD.pdf",
+    "women": "https://www.padelfip.com/wp-content/uploads/2026/09/CUPRA-FIP-FINALS_-DRAW-WD.pdf"
+  },
+  "men": [
+    ["Jorge Nieto Ruiz", "Jon Sanz", 1],
+    ["Ferran Insa Sotillo", "Anton Sans", null, "WC"],
+    ["Manuel Aragon Herrera", "Albert Roglan Pons"],
+    ["Marcos Gonzalez Blanco", "Diego García"],
+    ["Juan Zamora Perez", "Marc Sintes Villalonga"],
+    ["Mariano Agustin Gonzalez San Martin", "Francisco Cabeza Teres"],
+    ["Alvaro Montiel Caruso", "Daniel Santigosa Sastre"],
+    ["Juanlu Esbri", "Lucas Bergamini", 3],
+    ["Flavio Abbate", "Javier Garcia", 4],
+    ["Federico Mourino", "Maximiliano Sanchez Blasco"],
+    ["Pol Hernandez Alvarez", "Manuel Castaño Salguero"],
+    ["Alonso Rodriguez Martinez", "Pablo Garcia Rodrigo"],
+    ["Javier Barahona", "Ignacio Piotto Albornoz"],
+    ["Clement Geens", "Dylan Guichard"],
+    ["Guillermo Collado Losada", "Enzo Jensen Sirvent"],
+    ["Jeronimo Gonzalez", "Eduardo Alonso", 2]
+  ],
+  "women": [
+    ["Beatriz Caldera Sanchez", "Carmen Goenaga Garcia", 1],
+    ["Lorena Vano", "Carmen Castillon"],
+    ["Jessica Castello Lopez", "Maria Eulalia Rodriguez Abajo"],
+    ["Agueda Perez Ortiz", "Marina Lobo"],
+    ["Martina Fassio Goyeneche", "Julieta Evangelina Bidahorria"],
+    ["Natividad Lopez Diaz", "Aida Martinez Sanjuan"],
+    ["Clarinha Santos", "Teresa Navarro lopez-Barajas"],
+    ["Claudia Escacena Montero", "Aranzazu Osoro Ulrich", 4],
+    ["Jimena Velasco Postiguillo", "Raquel Eugenio Barrera", 3],
+    ["Ana Dominguez Gracia", "Sandra Bellver Fructuoso"],
+    ["Lucia Sainz Pelegri", "Letizia Maria Manquillo Alarza"],
+    ["Jana Montes Cabruja", "Victoria Iglesias Segador"],
+    ["Amanda Lopez Moral", "Camila Fassio Goyeneche"],
+    ["Marta Borrero Fernández De La Puente", "Giorgia Marchetti"],
+    ["Alba Gallardo Salvado", "Eugenia Guimet", null, "WC"],
+    ["Nuria Rodriguez Camacho", "Giulia Dal Pozzo", 2]
+  ]
+}

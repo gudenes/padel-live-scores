@@ -1,4 +1,5 @@
 'use client'
+import { DRAW_TIERS } from '@/lib/draw-tiers'
 import { competitionRoundLabel } from '@/lib/competition-display'
 // src/app/(app)/tournaments/[id]/page.tsx
 // V3 Tournament Detail — matches by round with gender toggle, stage selector,
@@ -78,13 +79,6 @@ const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
 
 // ── Coverage levels with live point-by-point scoring ──────────
 const FULL_COVERAGE_LEVELS = new Set(['major', 'p1', 'p2', 'finals', 'fip_platinum'])
-
-// Tiers that get the Draw tab. Lower tiers (fip_other, padelapi-only)
-// don't have reliable bracket data and skip this UI.
-const DRAW_TIERS = new Set([
-  'major', 'p1', 'p2', 'finals',
-  'fip_bronze', 'fip_silver', 'fip_gold', 'fip_platinum',
-])
 
 // ── Stage ordering ────────────────────────────────────────────
 // Keys are the canonical labels produced by `normalizeRoundFull`. The
