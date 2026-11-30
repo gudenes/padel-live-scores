@@ -1,7 +1,7 @@
 import 'server-only'
 import {pgPool} from '@/lib/db'
 import {convertSession,type Person,type Match,type SessionRow} from './model'
-export type HistoryMatch={countries?:(string|null)[];duration?:string|null;court?:string|null;id:string;manual:boolean;date:string|null;tournament:string;tournamentId:string|null;level:string|null;round:string|null;status:string;winner:number|null;playerIds:(string|null)[];names:string[];score:string;scouted:boolean;scoutingStatus?:'in-progress'|'complete'}
+export type HistoryMatch={tournamentCountry?:string|null;countries?:(string|null)[];duration?:string|null;court?:string|null;id:string;manual:boolean;date:string|null;tournament:string;tournamentId:string|null;level:string|null;round:string|null;status:string;winner:number|null;playerIds:(string|null)[];names:string[];score:string;scouted:boolean;scoutingStatus?:'in-progress'|'complete'}
 let cache:{until:number;value:Promise<{people:Person[];matches:Match[];history:HistoryMatch[];excluded:number}>}|undefined
 export function intelligenceData(){
  if(cache&&cache.until>Date.now())return cache.value
