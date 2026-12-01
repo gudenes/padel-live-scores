@@ -1,7 +1,7 @@
 /** Race worker. Derived state and telemetry are shared; the FIP importer owns the Monday
  * publication; this worker adopts new snapshots and revalidates each breakdown.
- * Poll lightweight Premier result signatures every minute; calculate only on changes
- * or the daily 08:00 UTC reconciliation. Shared checkpoints survive restarts.
+ * Poll lightweight Premier result signatures every minute; check the official publication each poll; calculate on changes
+ * to either source or the daily 08:00 UTC reconciliation. Shared checkpoints survive restarts.
  */
 import env from '@next/env'
 import { mkdir, rm } from 'node:fs/promises'

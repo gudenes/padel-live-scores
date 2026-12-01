@@ -14,6 +14,9 @@ describe('Race refresh policy', () => {
   it('catches up when there is no persisted marker', () => {
     expect(planRaceRefresh(null, {}, now).reason).toBe('daily')
   })
+  it('recalculates a newly published baseline even without new matches', () => {
+    expect(planRaceRefresh(previous, previous.refreshState!.premier, now, true).reason).toBe('baseline')
+  })
   it('ignores unchanged completed matches', () => {
     expect(planRaceRefresh(previous, previous.refreshState!.premier, now).reason).toBe('idle')
   })
