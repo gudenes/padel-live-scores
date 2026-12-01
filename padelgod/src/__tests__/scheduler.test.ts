@@ -163,12 +163,12 @@ describe('buildSchedule', () => {
     expect(sched.map((s) => s.name)).not.toContain('fip-event-page-enricher');
   });
 
-  it('registers player-rankings TWICE when enabled (Mon poll + weekday daily)', () => {
+  it('registers player-rankings with morning and afternoon recovery schedules', () => {
     const schedule = buildSchedule(ALL_ENABLED as any);
     const entries = schedule.filter(s => s.name === 'player-rankings');
-    expect(entries).toHaveLength(2);
+    expect(entries).toHaveLength(3);
     const crons = entries.map(e => e.cron).sort();
-    expect(crons).toEqual(['0 7 * * 2-6', '0,30 6-12 * * 1']);
+    expect(crons).toEqual(['0 14,17 * * 1,2', '0 7 * * 2-6', '0,30 6-12 * * 1']);
   });
 
   it('omits player-rankings entirely when flag is off', () => {

@@ -604,6 +604,12 @@ export function buildSchedule(flags: SchedulerFlags): ScheduleEntry[] {
       cron: '0 7 * * 2-6',
       run: getWorkerRunner('player-rankings')!,
     });
+    // Afternoon recovery after delayed publication or a stale morning cache.
+    entries.push({
+      name: 'player-rankings',
+      cron: '0 14,17 * * 1,2', // Mon/Tue 15:00 and 18:00 Madrid in winter
+      run: getWorkerRunner('player-rankings')!,
+    });
   }
   if (flags.enablePlayerProfile) {
     entries.push({

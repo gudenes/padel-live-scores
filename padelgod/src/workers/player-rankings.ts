@@ -151,17 +151,29 @@ function weekToDate(year: number, week: number): string {
  * refresh icon (`</svg>DD/MM/YYYY</span>`). Returns ISO `YYYY-MM-DD`, or null
  * when the page is unreachable / unparseable (callers degrade to the week).
  */
-async function fetchFipRankingDate(httpClient: AxiosInstance): Promise<string | null> {
-  try {
-    const res = await httpClient.get(FIP_RANKINGS_PAGE);
-    const html: string = typeof res.data === 'string' ? res.data : '';
-    const m = html.match(/<\/svg>\s*(\d{2})\/(\d{2})\/(\d{4})\s*<\/span>/);
+export async function fetchFipRankingDate(httpClient: AxiosInstance, now = new Date()): Promise<string | null> {
+  const parse = (data: unknown): string | null => {
+    const m = typeof data === 'string'
+      ? data.match(/<\/svg>\s*(\d{2})\/(\d{2})\/(\d{4})\s*<\/span>/) : null;
     if (!m) return null;
-    const [, dd, mm, yyyy] = m;
-    return `${yyyy}-${mm}-${dd}`;
-  } catch {
-    return null;
+    const date = `${m[3]}-${m[2]}-${m[1]}`;
+    const parsed = new Date(`${date}T00:00:00Z`);
+    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date || parsed > now) return null;
+    return date;
+  };
+  let published: string | null = null;
+  try { published = parse((await httpClient.get(FIP_RANKINGS_PAGE)).data); } catch { /* revalidate below */ }
+  // An old HTML cache must not pin the REST query to last week's rankings.
+  // Never promote REST rows to a new week without a published page date.
+  if (!published || published < isoYearWeek(now).mondayIso) {
+    try {
+      const fresh = parse((await httpClient.get(`${FIP_RANKINGS_PAGE}?ranking_refresh=${now.getTime()}`, {
+        headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+      })).data);
+      if (fresh && (!published || fresh > published)) published = fresh;
+    } catch { /* retain the last valid publication date */ }
   }
+  return published;
 }
 
 async function fetchOfficial(
@@ -793,6 +805,11 @@ export async function runPlayerRankings(
     { fipDate },
     fipDate ? `FIP published ranking date: ${fipDate}` : 'FIP ranking date unavailable — falling back to calendar week',
   );
+
+  if (fipDate && fipDate < isoYearWeek(new Date()).mondayIso) {
+    deps.logger?.warn({ fipDate, expectedMonday: isoYearWeek(new Date()).mondayIso },
+      'STALE_RANKING_DATE: revalidated FIP page still advertises an older week; awaiting publication');
+  }
 
   const officialMen = await runOfficialPhase(deps, 'male', 'men', avatarMap, fipDate);
   const officialWomen = await runOfficialPhase(deps, 'female', 'women', avatarMap, fipDate);
