@@ -92,6 +92,35 @@ describe('event-driven Race scheduling',()=>{
   expect(fetchBreakdown).not.toHaveBeenCalled()
   expect(state.lease.checked).toHaveBeenCalledOnce()
  })
+ it.each([true,false])('adopts a late publication despite a fresh heartbeat (scheduled=%s)',async(scheduled)=>{
+  const snapshot=previous();snapshot.baselineDate='2026-11-16'
+  snapshot.players=[{...p,race_points:999,liveGain:989}]
+  vi.mocked(store.readSharedRace).mockResolvedValue(snapshot)
+  const original=state.from.getMockImplementation()!
+  state.from.mockImplementation(table=>{
+   const query=original(table)
+   if(table==='tournaments')query.then=(resolve:any)=>Promise.resolve({data:[],error:null}).then(resolve)
+   return query
+  })
+  const result=await refreshRace('women',0,{scheduled})
+  expect(result?.baselineDate).toBe(date)
+  expect(result?.players[0]).toMatchObject({officialPoints:10,race_points:10,liveGain:0})
+  expect(result?.reconciliation?.previousDate).toBe('2026-11-16')
+  expect(store.startRaceRun).toHaveBeenCalledOnce()
+  expect(state.lease.checked).not.toHaveBeenCalled()
+  expect(fetchBreakdown).not.toHaveBeenCalled()
+ })
+ it('does not stamp a healthy heartbeat when the publication lookup fails',async()=>{
+  vi.mocked(store.readSharedRace).mockResolvedValue(previous())
+  const original=state.from.getMockImplementation()!
+  state.from.mockImplementation(table=>{
+   const query=original(table)
+   if(table==='player_ranking_snapshots')query.maybeSingle=async()=>({data:null,error:{message:'unavailable'}})
+   return query
+  })
+  expect((await refreshRace('women',0,{scheduled:true}))?.status).toBe('stale')
+  expect(state.lease.checked).not.toHaveBeenCalled()
+ })
  it('reacts to a completed Premier match even inside the old 45-second debounce',async()=>{
   vi.mocked(store.readSharedRace).mockResolvedValue(previous())
   vi.mocked(store.loadPremierCompletions).mockResolvedValue({m:{signature:'winner-1',playerIds:[id]}})

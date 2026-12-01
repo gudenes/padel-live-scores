@@ -24,11 +24,15 @@ async function pages<T>(query:(from:number,to:number)=>PromiseLike<{data:unknown
     if((result.data?.length ?? 0)<500) return rows
   }
 }
-export async function loadBaseline(gender:Gender) {
-  const {db,publicDb}=clients()
+async function latestBaselineDate(gender:Gender):Promise<string> {
+  const {db}=clients()
   const latest=await db.from('player_ranking_snapshots').select('ranking_date').eq('type','race').eq('gender',gender).order('ranking_date',{ascending:false}).limit(1).maybeSingle()
   if(latest.error||!latest.data) throw new Error('Official FIP Race snapshot unavailable')
-  const date=latest.data.ranking_date as string
+  return latest.data.ranking_date as string
+}
+export async function loadBaseline(gender:Gender) {
+  const {db,publicDb}=clients()
+  const date=await latestBaselineDate(gender)
   const snapshots=await pages<{player_id:string;ranking:number;points:number}>((a,b)=>db.from('player_ranking_snapshots').select('player_id,ranking,points').eq('type','race').eq('gender',gender).eq('ranking_date',date).order('ranking').order('player_id').range(a,b))
   if(!snapshots.length || snapshots.some(r=>!Number.isFinite(r.points)||r.points<0||r.ranking<1)) throw new Error('Invalid FIP Race publication')
   const profiles=new Map<string,Record<string,unknown>>()
@@ -80,14 +84,18 @@ export async function refreshRace(gender:Gender,profileBudget=24,options:{schedu
   let previous:RaceSnapshot|null=null,runId:string|null=null
   try {
     previous=await readRace(gender)
-    const signal = options.scheduled ? await loadPremierCompletions(gender, previous?.baselineDate ?? new Date().toISOString().slice(0,4)+'-01-01') : null
-    const plan = signal ? planRaceRefresh(previous, signal, new Date()) : null
+    // Check publication before idle/debounce paths: a late release must not wait
+    // for tomorrow's reconciliation or another completed Premier match.
+    const latestDate = await latestBaselineDate(gender)
+    const baselineChanged = previous?.baselineDate !== latestDate
+    const signal = options.scheduled ? await loadPremierCompletions(gender, latestDate) : null
+    const plan = signal ? planRaceRefresh(previous, signal, new Date(), baselineChanged) : null
     if (plan?.reason === 'idle' && previous && previous.status !== 'stale') {
       const checkedAt = new Date().toISOString()
       await lease.checked(checkedAt)
       return {...previous, checkedAt}
     }
-    if(!options.scheduled&&previous&&Date.now()-Date.parse(previous.checkedAt)<45_000&&previous.status!=='stale')return previous
+    if(!baselineChanged&&!options.scheduled&&previous&&Date.now()-Date.parse(previous.checkedAt)<45_000&&previous.status!=='stale')return previous
     runId=await startRaceRun(gender)
     const {date,players}=await loadBaseline(gender)
     if(previous && (date<previous.baselineDate || players.length<previous.totalPlayers*0.9)) throw new Error('Incomplete or older FIP publication rejected')
