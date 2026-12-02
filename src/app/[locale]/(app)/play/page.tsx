@@ -13,6 +13,7 @@ import FloatingInvite from './_components/FloatingInvite'
 import InviteDrawer from '@/components/play-invite/InviteDrawer'
 import {useInvitePrompt} from '@/components/play-invite/useInvitePrompt'
 import SettlementResults from '@/components/play-results/SettlementResults'
+import { AwardPopup, useWeeklyCelebration } from './_components/WeeklyAward'
 import {useShopWardrobe} from '@/hooks/useShopWardrobe'
 import {useAuth} from '@/components/AuthProvider'
 import {IdentitySetup,OnboardingGuide,useOnboarding} from './_components/PlayOnboarding'
@@ -70,6 +71,7 @@ export default function PlayPage() {
   // Warm the shared wardrobe while onboarding and market requests run.
   useShopWardrobe(process.env.NODE_ENV==='production')
   const onboarding=useOnboarding(user?.id)
+  const celebration = useWeeklyCelebration(user?.id, !onboarding.preview)
   const [loginPreview,setLoginPreview]=useState(false)
   useEffect(()=>{setLoginPreview(process.env.NODE_ENV!=='production'&&new URLSearchParams(window.location.search).get('onboarding')==='login')},[])
   const [firstSuccess,setFirstSuccess]=useState(false)
@@ -377,7 +379,8 @@ export default function PlayPage() {
 
         {!showGuide&&!invite.open&&!detail&&!confirmed&&screen!=='trade'&&<FloatingInvite label={t('invite.inviteFriends')} onClick={invite.show}/>}
 
-        <SettlementResults key={user?.id} me={me.data} enabled={!invite.open&&!showGuide&&!onboarding.preview&&!detail&&!confirmed&&screen!=='trade'} onView={id=>{setResultMarket(id);goto('mine');window.history.replaceState(null,'',`?view=mine&result=${encodeURIComponent(id)}`)}}/>
+        {celebration.pending && celebration.award && user && !showGuide && !invite.open && !detail && !confirmed && screen !== 'trade' && <AwardPopup key={`${celebration.award.id}:${user.id}`} award={celebration.award} viewerKey={user.id} onShown={celebration.onShown} onViewResults={() => goto('leaders')} />}
+        <SettlementResults key={user?.id} me={me.data} enabled={!celebration.suppressSettlements&&!invite.open&&!showGuide&&!onboarding.preview&&!detail&&!confirmed&&screen!=='trade'} onView={id=>{setResultMarket(id);goto('mine');window.history.replaceState(null,'',`?view=mine&result=${encodeURIComponent(id)}`)}}/>
         {invite.open&&<InviteDrawer onClose={invite.close} preview={onboarding.preview||process.env.NODE_ENV!=='production'}/> }
         {confirmed && <QuickTradeConfirmation trade={confirmed} onDone={dismissConfirmation}/>}
 

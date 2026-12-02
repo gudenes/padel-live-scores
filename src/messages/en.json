@@ -1943,6 +1943,21 @@
     "cta": "Back to PadelNachos"
   },
   "play": {
+    "celebration": {
+      "dismiss": "Close celebration",
+      "viewCelebration": "View celebration",
+      "close": "View results",
+      "animationPreview": "Local animation preview · Prize awaiting confirmation",
+      "history": "A little Padel Nachos history",
+      "weekly": "Weekly champion",
+      "champion": "Our first-ever champion",
+      "youWon": "You won!",
+      "firstChampion": "Founding champion",
+      "prize": "Taking home",
+      "replay": "Replay celebration",
+      "skip": "Skip animation",
+      "viewStandings": "View this week’s final standings"
+    },
     "invite": {
       "dismiss": "Not now",
       "title": "Who knows padel best?",

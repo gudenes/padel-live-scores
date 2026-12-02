@@ -222,7 +222,10 @@ export default function LeadersScreen({
             {!followingOnly && k > 0 && l.rank > visibleRows[k - 1].rank + 1 && <div className={styles.omitted} aria-hidden="true">···</div>}
             <button type="button" data-podium={l.rank <= 3 ? l.rank : undefined} data-tone={l.rank % 3} ref={l.isMe ? ownRow : undefined} className={`pl-lbr ${styles.row}${l.isMe ? ' pl-me' : ''}`} key={l.userId ?? `r${k}`} onClick={() => setSelected(l)} aria-label={t('leaders.openPlayer', { name: nameOf(l), rank: l.rank })}>
               <div className="pl-r">{l.rank || (k + 1)}</div>
-              <LeaderAvatar leader={l} size={28} />
+              <span className={styles.rankedAvatar}>
+                {l.rank === 1 && <svg className={styles.crown} viewBox="0 0 24 18" aria-hidden="true"><path d="M2 4l5 4 5-7 5 7 5-4-3 12H5Z" fill="currentColor" stroke="#8a651c" strokeWidth="1.2" strokeLinejoin="round"/><path d="M6 13h12" stroke="#fff0ad" strokeWidth="1.5"/></svg>}
+                <LeaderAvatar leader={l} size={28} />
+              </span>
               <div className="pl-who2">
                 <div className="pl-n2">{nameOf(l)}{l.isMe && <span className={styles.you}>{t('leaders.you')}</span>}</div>
                 {secondary(l) && <div className="pl-s2">{secondary(l)}</div>}
