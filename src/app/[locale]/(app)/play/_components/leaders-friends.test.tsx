@@ -41,3 +41,11 @@ it('shows inactive friends even when the global leaderboard is empty',()=>{
  fireEvent.click(screen.getByRole('button',{name:'Global'}))
  expect(screen.queryByText('Resting friend')).toBeNull()
 })
+
+it.each([[1, 2, 1], [2, 3, 0]])('crowns rank one only (visible ranks %i and %i)', (first, second, crowns) => {
+ const row={userId:'one',displayName:'One',isMe:false,rank:first,netWinnings:100,move:null,accuracy:null,streak:null,isSimulation:false,avatarUrl:null}
+ const board={rows:[row,{...row,userId:'two',displayName:'Two',rank:second}],me:null,weekOffset:0} as PlayLeaderboard
+ const view=render(<NextIntlClientProvider locale="en" messages={messages}><LeadersScreen active board={board} status="ready" period="week" onPeriod={()=>{}} onRetry={()=>{}}/></NextIntlClientProvider>)
+ expect(view.container.querySelectorAll('svg[viewBox="0 0 24 18"]').length).toBe(crowns)
+ if(crowns)expect(view.container.querySelector('[data-podium="1"] svg[viewBox="0 0 24 18"]')).toBeTruthy()
+})

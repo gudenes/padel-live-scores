@@ -1911,6 +1911,21 @@
     "cta": "Voltar ao PadelNachos"
   },
   "play": {
+    "celebration": {
+      "dismiss": "Fechar celebração",
+      "viewCelebration": "Ver celebração",
+      "close": "Ver resultados",
+      "animationPreview": "Prévia local da animação · Prémio por confirmar",
+      "history": "Um marco na história do Padel Nachos",
+      "weekly": "Campeão da semana",
+      "champion": "O nosso primeiro campeão",
+      "youWon": "Ganhaste!",
+      "firstChampion": "Primeiro campeão",
+      "prize": "Prémio conquistado",
+      "replay": "Rever celebração",
+      "skip": "Saltar animação",
+      "viewStandings": "Ver classificação final desta semana"
+    },
     "invite": {
       "dismiss": "Agora não",
       "title": "Quem sabe mais de padel?",

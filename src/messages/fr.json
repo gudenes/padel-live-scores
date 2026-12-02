@@ -1911,6 +1911,21 @@
     "cta": "Retour à PadelNachos"
   },
   "play": {
+    "celebration": {
+      "dismiss": "Fermer la célébration",
+      "viewCelebration": "Voir la célébration",
+      "close": "Voir les résultats",
+      "animationPreview": "Aperçu local · Prix à confirmer",
+      "history": "Une page de l’histoire de Padel Nachos",
+      "weekly": "Champion de la semaine",
+      "champion": "Notre tout premier champion",
+      "youWon": "Tu as gagné !",
+      "firstChampion": "Premier champion",
+      "prize": "Prix remporté",
+      "replay": "Revoir la célébration",
+      "skip": "Passer l’animation",
+      "viewStandings": "Voir le classement final de cette semaine"
+    },
     "invite": {
       "dismiss": "Pas maintenant",
       "title": "Qui connaît le mieux le padel ?",

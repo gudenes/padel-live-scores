@@ -131,3 +131,6 @@
 .friendEmpty > div { display:flex; flex-wrap:wrap; gap:10px; }
 .audienceSearch input:focus, .audienceSearch input:focus-visible { outline:none; box-shadow:none; }
 .audienceTools :global(.intent-primary .pn-press-face) { color:#0a0a0a; }
+.rankedAvatar{position:relative;display:inline-flex;flex:none;width:28px;height:28px;align-items:center;justify-content:center}
+.crown{position:absolute;width:18px;height:14px;left:50%;top:-9px;transform:translateX(-50%) rotate(-8deg);color:#f5cf68;z-index:2;filter:drop-shadow(0 1px 1px #0008);pointer-events:none}
+.list .row[data-podium="1"]{margin-top:5px}
