@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchPplDialog } from '../ppl-dialog-data'
 
-type Row = Record<string, any>
+type Row = Record<string, unknown>
 function fakeClient(tables: Record<string, Row[]>, failing?: string) {
   return { from(name: string) {
     let rows = [...(tables[name] ?? [])]
