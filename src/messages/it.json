@@ -2489,6 +2489,17 @@
     "shopEntry": "Personalizza il tuo giocatore e scopri il negozio"
   },
   "ppl": {
+    "dialogTeam": "Squadra",
+    "dialogClose": "Chiudi",
+    "dialogRoster": "Rosa",
+    "dialogMatches": "Partite",
+    "dialogLoading": "Caricamento…",
+    "dialogError": "Impossibile caricare la squadra.",
+    "dialogRetry": "Riprova",
+    "dialogNoRoster": "Rosa non disponibile per questa stagione.",
+    "dialogOpponent": "Avversario",
+    "dialogPairsPending": "Coppie in attesa di conferma.",
+    "dialogNoMatches": "Nessuna partita disponibile.",
     "title": "Pro Padel League",
     "scopeOverall": "Generale",
     "scopeMen": "Maschile",

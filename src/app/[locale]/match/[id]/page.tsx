@@ -19,6 +19,7 @@ import FollowButton from '@/components/FollowButton'
 import { FlagImage } from '@/components/FlagImage'
 import { worldCupSeriesDestination, worldCupNextInSeries, type CupLinkedMatch } from '@/lib/world-cup-team-link'
 import WorldCupPairLink, { useWorldCupMatchData } from '@/components/world-cup/WorldCupPairLink'
+import PplMatchPair from '@/components/ppl/PplMatchPair'
 import { MatchStatsView, type MatchStatsResponse } from '@/components/MatchStatsView'
 import { computeBreaks } from './break-stats'
 import { SwipeTabView } from '@/components/SwipeTabView'
@@ -850,6 +851,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         )}
         {/* Pair 1 row */}
         <WorldCupPairLink data={cupData} match={match} pair={1} />
+        {['ppl', 'ppl_ii'].includes((match as Match & { tournament?: { level?: string | null } }).tournament?.level ?? '') && <PplMatchPair matchId={match.id} pair={1} />}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingBottom: 12, ...(!isLive && !isScheduled ? { borderBottom: `0.5px solid ${BORDER}` } : {}) }}>
           <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
             <PlayerSquare player={match.pair1_player1} winner={p1Won} router={router} />
@@ -933,6 +935,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 
         {/* Pair 2 row */}
         <WorldCupPairLink data={cupData} match={match} pair={2} />
+        {['ppl', 'ppl_ii'].includes((match as Match & { tournament?: { level?: string | null } }).tournament?.level ?? '') && <PplMatchPair matchId={match.id} pair={2} />}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingBottom: 14 }}>
           <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
             <PlayerSquare player={match.pair2_player1} winner={p2Won} router={router} />

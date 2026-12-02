@@ -31,6 +31,7 @@ import {
   type PplLevel,
 } from '@/lib/ppl-hub'
 import { DATE_SHORT } from '@/lib/format-patterns'
+import { PplTeamTrigger } from '@/components/ppl/PplTeamDialog'
 
 interface TeamRow { id: string; name: string; external_id: string | null; crest_url: string | null; brand_color: string | null }
 interface SeasonRow { id: string; team_id: string; league: string }
@@ -55,6 +56,7 @@ interface StandingDbRow {
 interface HubRow extends StandingDbRow {
   teamName: string
   teamSlug: string | null
+  teamId: string | null
   crestUrl: string | null
   brandColor: string | null
 }
@@ -142,6 +144,7 @@ export default function PplHubPage() {
           ...r,
           teamName: team?.name ?? '—',
           teamSlug: team?.external_id ?? null,
+          teamId: team?.id ?? null,
           crestUrl: team?.crest_url ?? null,
           brandColor: team?.brand_color ?? null,
         }
@@ -244,14 +247,9 @@ export default function PplHubPage() {
         </div>
       ) : (
         hubRows.map((row) => (
-          <StandingRow
-            key={row.team_season_id}
-            row={row}
-            t={t}
-            onClick={row.teamSlug
-              ? () => router.push(`/ppl/team/${row.teamSlug}${level === 'ppl_ii' ? '?division=ppl_ii' : ''}`)
-              : undefined}
-          />
+          row.teamId ? <PplTeamTrigger key={row.team_season_id} selection={{teamId: row.teamId, seasonId: row.team_season_id, level}} style={{display:'block', width:'100%', border:0, padding:0, background:'transparent', color:'inherit', font:'inherit', textAlign:'left', cursor:'pointer'}}>
+            <StandingRow row={row} t={t} />
+          </PplTeamTrigger> : <StandingRow key={row.team_season_id} row={row} t={t} />
         ))
       )}
 
