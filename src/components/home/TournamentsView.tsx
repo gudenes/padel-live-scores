@@ -10,6 +10,7 @@ import { useFormatter, useTranslations } from 'next-intl'
 import { DATE_SHORT } from '@/lib/format-patterns'
 import { supabase } from '@/lib/supabase'
 import { PPL_LEVELS } from '@/lib/ppl-hub'
+import { sortCompletedPplEvents } from '@/lib/ppl-completed-events'
 import PplStandingsWidget from '@/components/home/PplStandingsWidget'
 import {
   GREEN, GREEN_DIM, ORANGE, LIVE_RED, BG_BASE, BG_CARD, MUTED, BORDER, CHUNKY,
@@ -878,7 +879,9 @@ export default function TournamentsView({
           {currentSeasonCompleted.length > 0 && (
             <>
               <SectionTitle>{tList('completedYear', { year: currentYear })}</SectionTitle>
-              <CompletedMonthList tournaments={currentSeasonCompleted} format={format} />
+              {tab === 'ppl'
+                ? <CompletedPplList tournaments={currentSeasonCompleted} format={format} />
+                : <CompletedMonthList tournaments={currentSeasonCompleted} format={format} />}
             </>
           )}
 
@@ -1025,99 +1028,106 @@ function CompletedMonthList({
               </span>
             </button>
 
-            {open && items.map(t => {
-              const menW = t.winners.find(w => w.category === 'men')
-              const womenW = t.winners.find(w => w.category === 'women')
-              const hasChampions = !!(menW || womenW)
-              return (
-                <Link
-                  key={t.id}
-                  href={`/tournaments/${t.id}`}
-                  style={{
-                    textDecoration: 'none', color: 'inherit',
-                    display: 'block',
-                    margin: '0 16px 8px',
-                  }}
-                >
-                  <div style={{
-                    clipPath: CHUNKY.card,
-                    background: BG_CARD, border: `1px solid ${BORDER}`,
-                    overflow: 'hidden',
-                  }}>
-                    <div style={{
-                      padding: '12px 14px',
-                      display: 'flex', alignItems: 'center',
-                      justifyContent: 'space-between',
-                      borderBottom: hasChampions ? `1px solid ${BORDER}` : 'none',
-                      gap: 10,
-                    }}>
-                      <div style={{
-                        display: 'flex', alignItems: 'center', gap: 10,
-                        minWidth: 0, flex: 1,
-                      }}>
-                        <FlagImg country={t.country} size={22} />
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{
-                            fontSize: 13, fontWeight: 700, color: '#fff',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden', textOverflow: 'ellipsis',
-                          }}>
-                            {titleCase(t.name)}
-                          </div>
-                          <div style={{ fontSize: 10, color: MUTED, marginTop: 2 }}>
-                            {formatDateRange(format, t.starts_at, t.ends_at)}
-                          </div>
-                        </div>
-                      </div>
-                      {t.level && (
-                        <span style={{
-                          fontSize: 9, fontWeight: 700,
-                          padding: '3px 7px',
-                          clipPath: CHUNKY.badge,
-                          textTransform: 'uppercase',
-                          letterSpacing: 0.3,
-                          flexShrink: 0,
-                          background: 'rgba(255,255,255,0.06)',
-                          color: MUTED,
-                        }}>
-                          {levelLabel(t.level)}
-                        </span>
-                      )}
-                    </div>
-
-                    {hasChampions && (
-                      <div style={{
-                        padding: '10px 14px',
-                        display: 'flex', flexDirection: 'column', gap: 6,
-                      }}>
-                        {menW && (
-                          <ChampionLine
-                            colorBar={MEN_BLUE}
-                            avatar1={menW.player1_avatar}
-                            avatar2={menW.player2_avatar}
-                            name1={menW.player1_name}
-                            name2={menW.player2_name}
-                          />
-                        )}
-                        {womenW && (
-                          <ChampionLine
-                            colorBar={WOMEN_PURPLE}
-                            avatar1={womenW.player1_avatar}
-                            avatar2={womenW.player2_avatar}
-                            name1={womenW.player1_name}
-                            name2={womenW.player2_name}
-                          />
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </Link>
-              )
-            })}
+            {open && items.map(t => <CompletedTournamentCard key={t.id} tournament={t} format={format} />)}
           </div>
         )
       })}
     </>
+  )
+}
+
+function CompletedPplList({ tournaments, format }: { tournaments: TournamentWithWinners[]; format: ReturnType<typeof useFormatter> }) {
+  const ordered = sortCompletedPplEvents(tournaments)
+  return <>{ordered.map(t => <CompletedTournamentCard key={t.id} tournament={t} format={format} />)}</>
+}
+
+function CompletedTournamentCard({ tournament: t, format }: { tournament: TournamentWithWinners; format: ReturnType<typeof useFormatter> }) {
+  const menW = t.winners.find(w => w.category === 'men')
+  const womenW = t.winners.find(w => w.category === 'women')
+  const hasChampions = !!(menW || womenW)
+  return (
+    <Link
+      key={t.id}
+      href={`/tournaments/${t.id}`}
+      style={{
+        textDecoration: 'none', color: 'inherit',
+        display: 'block',
+        margin: '0 16px 8px',
+      }}
+    >
+      <div style={{
+        clipPath: CHUNKY.card,
+        background: BG_CARD, border: `1px solid ${BORDER}`,
+        overflow: 'hidden',
+      }}>
+        <div style={{
+          padding: '12px 14px',
+          display: 'flex', alignItems: 'center',
+          justifyContent: 'space-between',
+          borderBottom: hasChampions ? `1px solid ${BORDER}` : 'none',
+          gap: 10,
+        }}>
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 10,
+            minWidth: 0, flex: 1,
+          }}>
+            <FlagImg country={t.country} size={22} />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{
+                fontSize: 13, fontWeight: 700, color: '#fff',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden', textOverflow: 'ellipsis',
+              }}>
+                {titleCase(t.name)}
+              </div>
+              <div style={{ fontSize: 10, color: MUTED, marginTop: 2 }}>
+                {formatDateRange(format, t.starts_at, t.ends_at)}
+              </div>
+            </div>
+          </div>
+          {t.level && (
+            <span style={{
+              fontSize: 9, fontWeight: 700,
+              padding: '3px 7px',
+              clipPath: CHUNKY.badge,
+              textTransform: 'uppercase',
+              letterSpacing: 0.3,
+              flexShrink: 0,
+              background: 'rgba(255,255,255,0.06)',
+              color: MUTED,
+            }}>
+              {levelLabel(t.level)}
+            </span>
+          )}
+        </div>
+
+        {hasChampions && (
+          <div style={{
+            padding: '10px 14px',
+            display: 'flex', flexDirection: 'column', gap: 6,
+          }}>
+            {menW && (
+              <ChampionLine
+                colorBar={MEN_BLUE}
+                avatar1={menW.player1_avatar}
+                avatar2={menW.player2_avatar}
+                name1={menW.player1_name}
+                name2={menW.player2_name}
+              />
+            )}
+            {womenW && (
+              <ChampionLine
+                colorBar={WOMEN_PURPLE}
+                avatar1={womenW.player1_avatar}
+                avatar2={womenW.player2_avatar}
+                name1={womenW.player1_name}
+                name2={womenW.player2_name}
+              />
+            )}
+          </div>
+        )}
+      </div>
+    </Link>
   )
 }
 

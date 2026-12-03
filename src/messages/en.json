@@ -2521,6 +2521,17 @@
     "shopEntry": "Customize your player and explore the shop"
   },
   "ppl": {
+    "dialogTeam": "Team",
+    "dialogClose": "Close",
+    "dialogRoster": "Roster",
+    "dialogMatches": "Matches",
+    "dialogLoading": "Loading…",
+    "dialogError": "Could not load this team.",
+    "dialogRetry": "Retry",
+    "dialogNoRoster": "Roster unavailable for this season.",
+    "dialogOpponent": "Opponent",
+    "dialogPairsPending": "Pairs pending confirmation.",
+    "dialogNoMatches": "No matches available.",
     "title": "Pro Padel League",
     "scopeOverall": "Overall",
     "scopeMen": "Men's",

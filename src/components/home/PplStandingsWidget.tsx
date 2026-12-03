@@ -18,9 +18,11 @@ import { Link } from '@/i18n/navigation'
 import { supabase } from '@/lib/supabase'
 import { CHUNKY, GREEN, MUTED, BORDER, BG_CARD } from '@/components/home/shared'
 import { levelToLeague, type PplLevel } from '@/lib/ppl-hub'
+import { PplTeamTrigger } from '@/components/ppl/PplTeamDialog'
 
 interface Row {
   teamSeasonId: string
+  teamId: string
   rank: number
   points: number | null
   teamName: string
@@ -60,6 +62,7 @@ export default function PplStandingsWidget({ level = 'ppl' }: { level?: PplLevel
           const team = teamById.get(season.team_id)
           return {
             teamSeasonId: r.team_season_id,
+            teamId: season.team_id,
             rank: r.rank as number,
             points: r.points,
             teamName: team?.name ?? '—',
@@ -101,7 +104,8 @@ export default function PplStandingsWidget({ level = 'ppl' }: { level?: PplLevel
         </div>
 
         {rows.map((r, i) => (
-          <div key={r.teamSeasonId} style={{
+          <PplTeamTrigger key={r.teamSeasonId} selection={{teamId: r.teamId, seasonId: r.teamSeasonId, level}} style={{
+            width: '100%', background: 'transparent', border: 0, color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer',
             display: 'flex', alignItems: 'center', gap: 10,
             padding: '8px 14px',
             borderTop: i === 0 ? `1px solid ${BORDER}` : 'none',
@@ -123,7 +127,7 @@ export default function PplStandingsWidget({ level = 'ppl' }: { level?: PplLevel
             <span style={{
               fontSize: 13, fontWeight: 800, color: GREEN, fontVariantNumeric: 'tabular-nums',
             }}>{r.points ?? '–'}</span>
-          </div>
+          </PplTeamTrigger>
         ))}
       </div>
     </div>
