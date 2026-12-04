@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Padel Nachos Scout",
   "description": "Scout padel matches with video controls, keyboard shortcuts, scoring and synced match insights.",
-  "version": "0.2.19",
+  "version": "0.2.20",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",
@@ -29,7 +29,8 @@
     "default_path": "panel.html"
   },
   "host_permissions": [
-    "https://admin.padelnachos.com/*"
+    "https://admin.padelnachos.com/*",
+    "https://admin.padellabs.tech/*"
   ],
   "icons": {
     "16": "assets/icon-16.png",
@@ -40,7 +41,8 @@
   "content_scripts": [
     {
       "matches": [
-        "https://admin.padelnachos.com/*"
+        "https://admin.padelnachos.com/*",
+        "https://admin.padellabs.tech/*"
       ],
       "js": [
         "admin-video-relay.js"

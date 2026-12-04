@@ -1,3 +1,4 @@
+import {hasAdminRequestOrigin} from '@/lib/admin-request-origin'
 import { auth } from '@/lib/auth'
 import { simulationCommand } from '@/lib/play-simulation'
 
@@ -11,7 +12,7 @@ async function guard(req: Request, write = false) {
   }
   const session = await auth()
   if (!session?.user?.isOperator) return Response.json({ error: 'unauthorized' }, { status: 401 })
-  if (write && req.headers.get('origin') !== (process.env.NODE_ENV === 'production' ? 'https://admin.padelnachos.com' : url.origin)) return Response.json({ error: 'Invalid origin' }, { status: 403 })
+  if (write && !hasAdminRequestOrigin(req)) return Response.json({ error: 'Invalid origin' }, { status: 403 })
 }
 
 export async function GET(req: Request) {

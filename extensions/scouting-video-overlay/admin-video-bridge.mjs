@@ -4,7 +4,7 @@ export function redbullSource(value){
 }
 // Only the toolbar gesture grants activeTab access. No Red Bull host permission is requested.
 export function adminVideoBridge(api){
- const owner=s=>{if(s.id!==api.runtime.id||s.frameId!==0||!Number.isInteger(s.tab?.id)||!s.documentId||new URL(s.url).origin!=='https://admin.padelnachos.com')throw Error('Open this connection from the admin workspace.');return s.tab.id+':'+s.documentId;};
+ const owner=s=>{if(s.id!==api.runtime.id||s.frameId!==0||!Number.isInteger(s.tab?.id)||!s.documentId||!['https://admin.padelnachos.com','https://admin.padellabs.tech'].includes(new URL(s.url).origin))throw Error('Open this connection from the admin workspace.');return s.tab.id+':'+s.documentId;};
  const read=async key=>(await api.storage.session.get(key))[key];
  async function probe(tabId,selected,command){
   const results=await api.scripting.executeScript({target:selected?{tabId,documentIds:[selected.documentId]}:{tabId,allFrames:true},func:videoProbe,args:[selected?{...command,videoId:selected.videoId,mediaId:selected.mediaId}:{kind:'list'}]});

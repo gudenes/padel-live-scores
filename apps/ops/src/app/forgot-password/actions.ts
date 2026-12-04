@@ -1,5 +1,6 @@
 'use server'
 
+import {PRIMARY_ADMIN_ORIGIN} from '@/lib/admin-origins'
 import { pgPool } from '@/lib/db'
 import { createResetToken } from '@/lib/reset-tokens'
 import { sendPasswordResetEmail } from '@/lib/email/password-reset'
@@ -15,7 +16,7 @@ export async function requestPasswordReset(formData: FormData): Promise<{ sent: 
   if (rows.length > 0) {
     const userId = rows[0].id as string
     const raw = await createResetToken(userId)
-    const base = process.env.AUTH_URL ?? 'http://localhost:3004'
+    const base = process.env.AUTH_URL || (process.env.NODE_ENV === 'production' ? PRIMARY_ADMIN_ORIGIN : 'http://localhost:3004')
     await sendPasswordResetEmail({
       to: email,
       resetUrl: `${base}/reset-password?token=${encodeURIComponent(raw)}`,
