@@ -5,6 +5,8 @@ import {adminRequestOrigin} from './admin-origins'
 export function publicAdminAuthRequest(request: NextRequest, production = process.env.NODE_ENV === 'production') {
   const origin = adminRequestOrigin(request.headers, production)
   const url = new URL(request.url)
-  const publicUrl = new URL(url.pathname + url.search, origin)
+  const publicUrl = new URL(origin)
+  publicUrl.pathname = url.pathname
+  publicUrl.search = url.search
   return new NextRequest(publicUrl, request)
 }
