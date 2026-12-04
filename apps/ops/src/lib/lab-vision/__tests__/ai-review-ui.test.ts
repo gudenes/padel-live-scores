@@ -89,6 +89,44 @@ describe('annotation-only AI review', () => {
     expect(fetch.mock.calls.map(([, options])=>body(options)).some(row=>row?.action==='capture-failed')).toBe(false)
   })
 
+  it.each([502,200])('reports a non-JSON HTTP %s response clearly without counting the review as complete or retrying', async status => {
+    const fetch = backend(batchRows(2),async (row,index)=>index===0
+      ? new Response('<html><body>Proxy failure details</body></html>',{status,headers:{'Content-Type':'text/html'}})
+      : response({review:{...row,status:'complete',result}}))
+    render(createElement(AIReviewQueue))
+    fireEvent.click(await screen.findByRole('button',{name:'Review next 5'}))
+    await screen.findByText('1 completed · 1 failed · 0 skipped.')
+    expect(screen.getByText(`Groundstroke at 0:04.00: The review server returned an unreadable response (HTTP ${status}). Refresh reviews to check whether the request completed before retrying.`)).toBeTruthy()
+    expect(screen.queryByText(/Proxy failure details|Unexpected token/)).toBeNull()
+    const posts = fetch.mock.calls.map(([, options])=>body(options)).filter(Boolean)
+    expect(posts.filter(row=>row.action==='evaluate').map(row=>row.reviewId)).toEqual(['r0','r1'])
+    expect(posts.some(row=>row.retry || row.action==='capture-failed')).toBe(false)
+    expect(fetch.mock.calls.filter(([url,options])=>url==='/api/internal/lab-vision/ai-review'&&!options?.method)).toHaveLength(2)
+  })
+
+  it('stops after an HTML 429 response instead of treating it as a generic parsing failure', async () => {
+    const fetch = backend(batchRows(3),async()=>new Response('<html>Rate limit page</html>',{status:429,headers:{'Content-Type':'text/html'}}))
+    render(createElement(AIReviewQueue))
+    fireEvent.click(await screen.findByRole('button',{name:'Review next 5'}))
+    await screen.findByText('0 completed · 0 failed · 0 skipped. Stopped at the AI usage limit. Remaining annotations stay queued.')
+    expect(fetch.mock.calls.map(([, options])=>body(options)).filter(row=>row?.action==='evaluate')).toHaveLength(1)
+    expect(capture).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/Rate limit page|Unexpected token/)).toBeNull()
+  })
+
+  it('shows the JSON validation error for HTTP 422 and continues without retrying that review', async () => {
+    const fetch = backend(batchRows(2),async (row,index)=>index===0
+      ? response({error:'AI review output could not be validated.',review:{...row,status:'failed'}},422)
+      : response({review:{...row,status:'complete',result}}))
+    render(createElement(AIReviewQueue))
+    fireEvent.click(await screen.findByRole('button',{name:'Review next 5'}))
+    await screen.findByText('1 completed · 1 failed · 0 skipped.')
+    expect(screen.getByText('Groundstroke at 0:04.00: AI review output could not be validated.')).toBeTruthy()
+    const posts = fetch.mock.calls.map(([, options])=>body(options)).filter(Boolean)
+    expect(posts.filter(row=>row.action==='evaluate').map(row=>row.reviewId)).toEqual(['r0','r1'])
+    expect(posts.some(row=>row.retry || row.action==='capture-failed')).toBe(false)
+  })
+
   it('stops the batch at a rate limit and leaves later annotations queued', async () => {
     const fetch = backend(batchRows(3),async()=>response({error:'Hourly review limit reached.'},429))
     render(createElement(AIReviewQueue))

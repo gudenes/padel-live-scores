@@ -98,7 +98,7 @@ export async function evaluateAIReview(review:AIReview,prepared:PreparedReviewEv
  if(output.some((part:{type:string})=>part.type==='refusal'))throw Error('The AI reviewer declined this evidence. Review it manually.')
  const text=output.filter((part:{type:string})=>part.type==='output_text').map((part:{text:string})=>part.text).join('')
  let result:AIReviewResult
- try{result=validateReviewResult(JSON.parse(text),prepared.frames.map(f=>f.time),review.sample.shot);if(!review.sample.box&&result.box.verdict!=='uncertain')throw Error('Missing box requires uncertainty.')}catch{throw Error('The AI returned invalid or unsupported findings. No findings were accepted.')}
+ try{result=validateReviewResult(JSON.parse(text),prepared.frames.map(f=>f.time),review.sample.shot);if(!review.sample.box&&result.box.verdict!=='uncertain')throw Error('Missing box requires uncertainty.')}catch{throw new AIReviewProviderError('The AI returned invalid or unsupported findings. No findings were accepted.',422)}
  const evidence=reviewEvidenceMetadata(review,prepared)
  const usage={inputTokens:Number(data.usage?.input_tokens)||0,outputTokens:Number(data.usage?.output_tokens)||0}
  return {result,evidence,model:config.model,usage}

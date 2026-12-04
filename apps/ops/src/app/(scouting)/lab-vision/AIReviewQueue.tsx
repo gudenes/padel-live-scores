@@ -27,8 +27,13 @@ async function request<T>(url: string, body?: unknown, signal?: AbortSignal): Pr
   const response = await fetch(url, {cache: 'no-store', signal, ...(body ? {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
   } : {})})
-  const data = await response.json()
-  if (!response.ok) throw new RequestError(data.error || 'The review request failed. Retry loading the queue.', response.status, data.review)
+  let data
+  try {data = await response.json()}
+  catch (error) {
+    if (signal?.aborted) throw error
+    throw new RequestError(`The review server returned an unreadable response (HTTP ${response.status}). Refresh reviews to check whether the request completed before retrying.`, response.status)
+  }
+  if (!response.ok) throw new RequestError(data?.error || `The review request failed (HTTP ${response.status}). Refresh reviews before retrying.`, response.status, data?.review)
   return data
 }
 
