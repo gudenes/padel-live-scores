@@ -2,6 +2,8 @@ import {it,expect} from 'vitest'
 import {Auth,raw,skipCSRFCheck,type AuthConfig} from '@auth/core'
 import Google from '@auth/core/providers/google'
 import {PRIMARY_ADMIN_ORIGIN,adminRequestOrigin} from '../admin-origins'
+import {NextRequest} from 'next/server'
+import {publicAdminAuthRequest} from '../admin-auth-request'
 import {sessionCookie} from '../auth-cookie'
 const secret='test-only-domain-transition-secret-at-least-32-characters'
 function config(origin:string):AuthConfig {
@@ -15,7 +17,8 @@ it('sends Labs Google sign-in through the existing callback and returns signed s
  expect(google.origin).toBe('https://accounts.google.com')
  expect(google.searchParams.get('redirect_uri')).toBe(PRIMARY_ADMIN_ORIGIN+'/api/auth/callback/google')
  expect(google.searchParams.get('state')).toBeTruthy()
- const proxy=await Auth(new Request(PRIMARY_ADMIN_ORIGIN+'/api/auth/callback/google?'+new URLSearchParams({state:google.searchParams.get('state')!,code:'test-code'})),config(PRIMARY_ADMIN_ORIGIN))
+ const internalCallback=new NextRequest('http://localhost:8080/api/auth/callback/google?'+new URLSearchParams({state:google.searchParams.get('state')!,code:'test-code'}),{headers:{'x-forwarded-host':'admin.padelnachos.com','x-forwarded-proto':'https'}})
+ const proxy=await Auth(publicAdminAuthRequest(internalCallback,true),config(PRIMARY_ADMIN_ORIGIN))
  const redirect=new URL(proxy.headers.get('location')!)
  expect(redirect.origin).toBe(origin)
  expect(redirect.pathname).toBe('/api/auth/callback/google')
