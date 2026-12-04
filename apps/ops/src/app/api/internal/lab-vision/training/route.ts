@@ -4,23 +4,33 @@ import {hasAdminRequestOrigin} from '@/lib/admin-request-origin'
 import {jobBody} from '@/lib/lab-vision-jobs'
 import {datasetSummary,validateSplit,evaluatePredictions} from '@/lib/lab-vision/training'
 import {approveLocal,online,localModel,missingSplits} from '@/lib/lab-vision/local-training'
+import {resolveDatasetMetadata,applyDatasetMetadataOverride} from '@/lib/lab-vision/dataset-metadata'
+import {trainingAnnotationsQuery} from '@/lib/lab-vision/dataset-metadata-query'
+import {taxonomyVersion} from '@/lib/lab-vision/shot-taxonomy'
 import {randomUUID,createHash} from 'node:crypto'
 export const runtime='nodejs'
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}})
 async function access(){const u=(await auth())?.user;return u?.isOperator?u.id:null}
-async function annotations(){const {rows}=await pgPool().query(`select a.payload,v.file_name,v.duration_seconds,v.match_id,j.id as source_job_id,j.video_id from lab_vision_annotations a join lab_vision_jobs j on j.id=a.job_id join match_video_uploads v on v.id=j.video_id order by a.created_at,a.id`);return rows.map(r=>({...r.payload,jobId:r.source_job_id,videoId:r.video_id,matchId:r.match_id,fileName:r.file_name,duration:Number(r.duration_seconds)}))}
+async function annotations(){const {rows}=await pgPool().query(trainingAnnotationsQuery);const resolvedAt=new Date().toISOString();return rows.map(r=>({...r.payload,jobId:r.source_job_id,videoId:r.video_id,matchId:r.match_id,fileName:r.file_name,duration:Number(r.duration_seconds),datasetMetadata:resolveDatasetMetadata(r,resolvedAt)}))}
 async function files(){const {rows}=await pgPool().query('select payload from lab_vision_training_artifacts order by created_at,id');return rows.map(r=>r.payload)}
 async function save(data:any){await pgPool().query('insert into lab_vision_training_artifacts(id,kind,created_by,payload,created_at) values($1,$2,$3,$4,$5)',[data.id,data.kind,data.createdBy,data,data.createdAt]);return data}
 export async function GET(){if(!await access())return json({error:'Administrator access required.'},403);
  try{const latest=datasetSummary(await annotations()).latest,artifacts=await files();return json({annotations:latest,artifacts:artifacts.sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id)),checkedAt:new Date().toISOString(),runnerConnected:artifacts.some(a=>a.execution==='local'&&online(a))})}catch{return json({error:'Could not load annotations or saved training artifacts. Retry.'},500)}}
 export async function POST(req:Request){if(!await access()||!hasAdminRequestOrigin(req))return json({error:'Administrator access and same origin required.'},403);
  try{const b=await jobBody(req,2000000),base={id:randomUUID(),createdAt:new Date().toISOString(),createdBy:await access(),schemaVersion:1,eligibilityPolicy:'verified-contact-box-starter-eight-v3',timebase:'source-video-seconds'}
- if(b.action==='snapshot'){
+ if(b.action==='snapshot'||b.action==='review-snapshot'){
   if(typeof b.name!=='string'||!b.name.trim()||b.name.length>80)throw Error('Give the snapshot a name (up to 80 characters).')
-  const all=datasetSummary(await annotations()).ready
-  const samples=all.filter(a=>Object.hasOwn(b.split??{},a.matchId));if(!samples.length)throw Error('No eligible clips in the selected matches.')
-  const check=validateSplit(samples,b.split);const split=Object.fromEntries(check.matches.map(m=>[m,b.split[m]]))
-  return json(await save({...base,kind:'snapshot',name:b.name.trim(),samples,split,canTrain:check.canTrain,sha256:createHash('sha256').update(JSON.stringify({samples,split})).digest('hex'),purpose:'shot-classification-at-verified-contacts',classMapping:'starter-eight-v3'}))
+  const summary=datasetSummary(await annotations()),reviewOnly=b.action==='review-snapshot'
+  const all=reviewOnly?summary.accepted.filter(a=>[a.time,a.start,a.end,a.duration].every(Number.isFinite)&&a.start>=0&&a.start<=a.time&&a.time<=a.end&&a.end<=a.duration&&a.end>a.start):summary.ready
+  if(reviewOnly&&(!Array.isArray(b.matchIds)||!b.matchIds.length||b.matchIds.some((id:unknown)=>typeof id!=='string')))throw Error('Choose at least one match for review.')
+  let samples=all.filter(a=>reviewOnly?b.matchIds.includes(a.matchId):Object.hasOwn(b.split??{},a.matchId));if(!samples.length)throw Error('No eligible clips in the selected matches.')
+  const overrides=b.metadataOverrides??{}
+  if(typeof overrides!=='object'||Array.isArray(overrides)||Object.keys(overrides).some(id=>!samples.some(a=>a.matchId===id)))throw Error('Metadata corrections must refer to a selected match.')
+  samples=samples.map(a=>({...a,datasetMetadata:applyDatasetMetadataOverride(a.datasetMetadata,overrides[a.matchId],base.createdBy!,base.createdAt)}))
+  const check=reviewOnly?{matches:[...new Set(samples.map(a=>a.matchId))],canTrain:false}:validateSplit(samples,b.split)
+  const split=Object.fromEntries(check.matches.map(m=>[m,reviewOnly?'review':b.split[m]]))
+  const classMapping=reviewOnly?'review-taxonomy-v1':'starter-eight-v3',purpose=reviewOnly?'annotation-review':'shot-classification-at-verified-contacts'
+  return json(await save({...base,schemaVersion:2,eligibilityPolicy:reviewOnly?'accepted-shot-review-v1':base.eligibilityPolicy,kind:'snapshot',name:b.name.trim(),samples,split,canTrain:check.canTrain,sha256:createHash('sha256').update(JSON.stringify({samples,split,classMapping,taxonomyVersion})).digest('hex'),purpose,classMapping,taxonomyVersion}))
  }
  if(b.action==='approve-local'||b.action==='cancel-local'){
   const c=await pgPool().connect()
@@ -49,9 +59,10 @@ export async function POST(req:Request){if(!await access()||!hasAdminRequestOrig
   return json(await save({...base,kind:'plan',snapshotId:snapshot.id,name:typeof b.name==='string'?b.name.slice(0,80):'Shot classifier',status:'prepared',epochs:b.epochs,budgetEUR:b.budget,inputs:'video-clips-and-pose',ballModel:'WASB unchanged',runnerConnected:false}))
  }
  if(b.action==='evaluation'){
+  if(snapshot.purpose==='annotation-review')throw Error('Review collections are for annotation checks. Choose a training snapshot for classifier evaluation.')
   if(typeof b.modelVersion!=='string'||!b.modelVersion.trim()||b.modelVersion.length>80)throw Error('Provide the model version.')
   const evaluation=evaluatePredictions(snapshot,b.predictions)
-  return json(await save({...base,kind:'evaluation',snapshotId:snapshot.id,modelVersion:b.modelVersion.trim(),...evaluation,provenance:'Imported predictions; metrics calculated against saved human labels',releaseStatus:'candidate'}))
+  return json(await save({...base,kind:'evaluation',snapshotId:snapshot.id,modelVersion:b.modelVersion.trim(),snapshotSha256:snapshot.sha256,classMapping:snapshot.classMapping??'starter-five-v1',taxonomyVersion:snapshot.taxonomyVersion??null,...evaluation,provenance:'Imported predictions; metrics calculated against saved human labels',releaseStatus:'candidate'}))
  }
  throw Error('Unknown training action.')
  }catch(e){return json({error:e instanceof Error?e.message:'Unable to save training artifact.'},400)}}

@@ -43,3 +43,7 @@
 .lvt-result-dot{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;color:white;font-weight:bold}
 .lvt-result-dot[data-correct=true]{background:#155b2c}.lvt-result-dot[data-correct=false]{background:#8b2424}
 @media(max-width:600px){.lvt-match-flag{padding:5px 8px;font-size:10px;top:5px;left:5px}.lvt-match-flag strong{font-size:12px}}
+
+/* Evaluation additions share the existing card, form and button system. */
+.lvt-tabs{flex-wrap:wrap}.lvt-block{display:block;font-weight:400;margin-top:4px}.lvt-caption{text-align:left;color:#536149;font-size:13px;padding:8px 0}.lvt-comparison h4{margin:18px 0 8px}.lvt-comparison .lvt-import{grid-template-columns:repeat(2,minmax(0,1fr))}.lvt-table td p{margin:0 0 8px}.lvt-table details{min-width:180px}.lvt-table details[open] .lvt-form{padding-top:12px}.lvt-table th{vertical-align:top}.lvt-table td{vertical-align:top}.lvt-comparison .lvt-stats strong{font-size:24px}
+@media(max-width:650px){.lvt-comparison .lvt-import{grid-template-columns:1fr}.lvt-tabs button{flex:0 0 auto}.lvt-comparison .lvt-stats strong{font-size:20px}}

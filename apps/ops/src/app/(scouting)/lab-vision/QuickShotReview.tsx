@@ -1,7 +1,7 @@
 'use client'
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import ShotReview from './ShotReview'
-import {resolveAnnotationRevision,libraryEligibility} from '@/lib/lab-vision/library-review'
+import {resolveAnnotationRevision,libraryEligibility,libraryServeFields} from '@/lib/lab-vision/library-review'
 import PlayerBox from './PlayerBox'
 import {proposeReviewBox} from '@/lib/lab-vision/propose-box'
 const strokeKeys=[['Smash','Q'],['Volley','W'],['Vibora','E'],['Bandeja','A'],['Groundstroke','S'],['Lob','D'],['Chiquita','F'],['Block','G'],['Bajada','H'],['Gancho','T'],['Rulo','Y'],['Contrapared','U'],['Serve','5'],['Other','4']]
@@ -97,7 +97,7 @@ export default function QuickShotReview({jobId,detail,onSaved,reviewQueue,initia
   if(!reviewQueue&&saved?.status==='verified'){setError('This contact already has a verified annotation. Use V to revise it.');return}
   saving.current=true;setBusy(true);setError('');setDecisionFeedback({decision,phase:'saving'})
   try{
-   const result=await api('/api/internal/lab-vision/workspace',{...(reviewQueue?{serveAttempt:saved?.serveAttempt??'Unknown',viewpoint:saved?.viewpoint??'Unknown',participants:saved?.participants??null}:{}),jobId,candidateId:reviewQueue?saved?.candidateId??null:candidate.id,supersedes:saved?.id??'',kind:'Shot contact',time:at,start,end,player:hitter,box:hitter?box:null,boxOrigin,shot,shotRole:shot==='Serve'?'Serve':(saved?.shotRole??candidate.role)==='Serve'?'Rally shot':saved?.shotRole??candidate.role,side,direction:saved?.direction??'Unknown',classificationReviewed:decision==='shot'&&shot!=='Unknown',notes:reviewQueue&&saved?.notes?saved.notes:decision==='shot'?'Contact frame explicitly confirmed by approval in quick review. Player identity is not separately verified.':'Quick review: contact not approved.',status:decision==='not_contact'?'excluded':decision==='shot'?'verified':'needs_review',confirmed:decision==='shot',quickDecision:reviewQueue&&!saved?.candidateId?.startsWith('scout:')?null:decision,scoutSource:reviewQueue?saved?.scoutSource??null:{time:candidate.sourceTime,offset:project.alignment.offset,point:candidate.point}})
+   const result=await api('/api/internal/lab-vision/workspace',{...(reviewQueue?libraryServeFields(saved,decision,shot):{}),jobId,candidateId:reviewQueue?saved?.candidateId??null:candidate.id,supersedes:saved?.id??'',kind:'Shot contact',time:at,start,end,player:hitter,box:hitter?box:null,boxOrigin,shot,shotRole:shot==='Serve'?'Serve':(saved?.shotRole??candidate.role)==='Serve'?'Rally shot':saved?.shotRole??candidate.role,side,direction:saved?.direction??'Unknown',classificationReviewed:decision==='shot'&&shot!=='Unknown',notes:reviewQueue&&saved?.notes?saved.notes:decision==='shot'?'Contact frame explicitly confirmed by approval in quick review. Player identity is not separately verified.':'Quick review: contact not approved.',status:decision==='not_contact'?'excluded':decision==='shot'?'verified':'needs_review',confirmed:decision==='shot',quickDecision:reviewQueue&&!saved?.candidateId?.startsWith('scout:')?null:decision,scoutSource:reviewQueue?saved?.scoutSource??null:{time:candidate.sourceTime,offset:project.alignment.offset,point:candidate.point}})
    setFrameOffset(0);onSaved(result.annotation);setDecisionFeedback({decision,phase:'saved'})
    clip.current?.pause()
    const remaining=shots.flatMap((s:any,i:number)=>i!==index&&!done(s)?[i]:[])
