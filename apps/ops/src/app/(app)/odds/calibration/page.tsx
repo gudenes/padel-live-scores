@@ -17,7 +17,7 @@ import {
 } from '@/lib/odds-data'
 import { createServiceClient } from '@/lib/supabase'
 
-export const metadata = { title: 'Calibration · PadelNachos Admin' }
+export const metadata = { title: 'Calibration · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 // PostgREST embed types — `tournaments(level, name)` is returned either as a

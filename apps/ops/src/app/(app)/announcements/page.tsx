@@ -2,7 +2,7 @@
 import { PageHeader } from '@/components/ui'
 import { AnnouncementsManager } from './_components/AnnouncementsManager'
 
-export const metadata = { title: 'Announcements · PadelNachos Admin' }
+export const metadata = { title: 'Announcements · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 export default function AnnouncementsPage() {

@@ -30,7 +30,7 @@ import { fetchNotificationCatalog, fetchRecentSends } from '@/lib/growth/notific
 import { summarizeCatalog, sortCatalog, recentRealSends } from '@/lib/growth/notifications-compute'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'Operations Dashboard · PadelNachos Admin' }
+export const metadata = { title: 'Operations Dashboard · Padel Labs Admin' }
 
 const WINDOW_DAYS = 30
 

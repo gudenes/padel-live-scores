@@ -5,7 +5,7 @@ import {compactPlayerName} from '@/lib/scouting/report-view'
 import {auth} from '@/lib/auth'
 import {RecordRecentMatch} from '../../RecentMatches'
 import SavedScoutingReport from './SavedScoutingReport'
-export const metadata={title:'Scouting report & insights · PadelNachos Admin'}
+export const metadata={title:'Scouting report & insights · Padel Labs Admin'}
 export default async function Page({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{liveReview?:string;tab?:string}>}){
  const query=await searchParams
  const liveReview=process.env.SCOUT_LIVE_EXPERIMENT==='1'&&query.liveReview==='1'

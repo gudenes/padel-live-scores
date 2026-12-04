@@ -6,7 +6,7 @@ import { getScoreboardSnapshot } from './_lib/scoreboard-data'
 import { ScoreboardView } from './_components/ScoreboardView'
 import { TournamentOutlooks } from './_components/TournamentOutlooks'
 
-export const metadata = { title: 'Today · PadelNachos Admin' }
+export const metadata = { title: 'Today · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 export default async function TodayPage() {

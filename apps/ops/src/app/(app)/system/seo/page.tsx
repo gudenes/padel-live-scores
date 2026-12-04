@@ -13,7 +13,7 @@ import { TopQueriesTable } from './_components/TopQueriesTable'
 import { StaleBanner } from './_components/StaleBanner'
 
 export const dynamic = 'force-dynamic'  // always read fresh from Postgres
-export const metadata = { title: 'SEO · PadelNachos Admin' }
+export const metadata = { title: 'SEO · Padel Labs Admin' }
 
 const LOCALES = ['en', 'es', 'pt', 'it', 'fr'] as const
 

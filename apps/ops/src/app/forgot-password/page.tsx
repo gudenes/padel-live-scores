@@ -1,7 +1,7 @@
 import { Panel } from '@/components/ui'
 import ForgotPasswordForm from './ForgotPasswordForm'
 
-export const metadata = { title: 'Forgot password · PadelNachos Admin' }
+export const metadata = { title: 'Forgot password · Padel Labs Admin' }
 
 export default function ForgotPasswordPage() {
   return (

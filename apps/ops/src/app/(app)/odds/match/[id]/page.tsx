@@ -10,7 +10,7 @@ import { PageHeader, Section, Panel } from '@/components/ui'
 import { createServiceClient } from '@/lib/supabase'
 import { PROBABILITY_LEVELS } from '@/lib/probability-eligibility'
 
-export const metadata = { title: 'Match Odds · PadelNachos Admin' }
+export const metadata = { title: 'Match Odds · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 interface PageProps {

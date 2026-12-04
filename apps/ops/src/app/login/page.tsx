@@ -5,7 +5,7 @@ import { loginWithGoogle } from './actions'
 import { LoginForms } from './LoginForms'
 import styles from './login.module.css'
 
-export const metadata = { title: 'Sign in · PadelNachos Admin' }
+export const metadata = { title: 'Sign in · Padel Labs Admin' }
 
 export default async function LoginPage() {
  const session = await auth()
@@ -13,7 +13,7 @@ export default async function LoginPage() {
  return <main className={styles.page}>
   <section className={styles.hero} aria-label="Our purpose"><div className={styles.heroCopy}><h2>You’re building<br/>the future of padel.</h2><p>Where fan passion meets sports science.</p></div></section>
   <section className={styles.login} aria-labelledby="login-title"><div className={styles.content}>
-   <div className={styles.brands}><img className={styles.nachos} src="/scout-web/assets/padelnachos-logo.png" alt="Padel Nachos" width="96" height="70"/><span className={styles.brandDivider} aria-hidden="true"/><img className={styles.labs} src="/brand/padellabs.png" alt="Padel Labs" width="205" height="51"/></div>
+   <div className={styles.brands}><img className={styles.labs} src="/brand/padellabs.png" alt="Padel Labs" width="205" height="51"/></div>
    <h1 id="login-title">Welcome back</h1><p className={styles.intro}>Sign in to your admin workspace.</p>
    <form action={loginWithGoogle}><Button type="submit" variant="default" className={`ui-btn ${styles.google}`}><img src="/brand/google.svg" alt="" width="19" height="19"/>Continue with Google</Button></form>
    <div className={styles.divider}>or</div>

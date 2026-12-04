@@ -11,7 +11,7 @@ import type { TournamentPredictionRow } from '@/lib/odds-data'
 import { createServiceClient } from '@/lib/supabase'
 import { PROBABILITY_LEVELS } from '@/lib/probability-eligibility'
 
-export const metadata = { title: 'Tournament Odds · PadelNachos Admin' }
+export const metadata = { title: 'Tournament Odds · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 interface PageProps {

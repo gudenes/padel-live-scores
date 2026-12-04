@@ -3,7 +3,7 @@ import {canViewReports} from '@/lib/scouting-permissions'
 import {auth} from '@/lib/auth'
 import {serviceClient} from '@/lib/supabase'
 import styles from '../methodology/methodology.module.css'
-export const metadata={title:'Private scouting matches · PadelNachos Admin'}
+export const metadata={title:'Private scouting matches · Padel Labs Admin'}
 export const dynamic='force-dynamic'
 export default async function Page(){
  if(!canViewReports((await auth())?.user))return <p>Sign in with an operator account to view private scouting.</p>

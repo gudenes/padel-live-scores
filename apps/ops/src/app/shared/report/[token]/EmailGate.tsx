@@ -11,7 +11,7 @@ export default function EmailGate({token}:{token:string}){
  }
 
  return <main className={styles.page}>
-  <header className={styles.brand}><img className={styles.nachosLogo} src="/scout-web/assets/padelnachos-logo.png" alt="Padel Nachos"/><span className={styles.brandDivider} aria-hidden="true"/><img src="/brand/padellabs.png" alt="Padel Labs"/><span className={styles.brandNote}>MATCH ANALYSIS</span></header>
+  <header className={styles.brand}><img src="/brand/padellabs.png" alt="Padel Labs"/><span className={styles.brandNote}>MATCH ANALYSIS</span></header>
   <div className={styles.layout}>
    <section className={styles.hero}>
     <p className={styles.eyebrow}>Match insights. Coaching perspective.</p>

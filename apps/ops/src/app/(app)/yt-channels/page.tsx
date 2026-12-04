@@ -3,7 +3,7 @@
 
 import YtChannelsShell from './_components/YtChannelsShell'
 
-export const metadata = { title: 'YT Channels · PadelNachos Admin' }
+export const metadata = { title: 'YT Channels · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 export default function YtChannelsPage() {

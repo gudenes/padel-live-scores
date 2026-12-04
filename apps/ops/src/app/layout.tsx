@@ -6,8 +6,9 @@ import './globals.css'
 import './ui.css'
 
 export const metadata: Metadata = {
-  title: 'PadelNachos Admin',
+  title: 'Padel Labs Admin',
   description: 'Operations dashboard',
+  icons: {icon: '/brand/padellabs-icon.png', apple: '/brand/padellabs-icon.png'},
   robots: { index: false, follow: false },
 }
 

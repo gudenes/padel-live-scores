@@ -1,7 +1,7 @@
 import { auth, signOut } from '@/lib/auth'
 import { Panel, Button } from '@/components/ui'
 
-export const metadata = { title: 'Not authorized · PadelNachos Admin' }
+export const metadata = { title: 'Not authorized · Padel Labs Admin' }
 
 export default async function NotAuthorizedPage() {
   const session = await auth()

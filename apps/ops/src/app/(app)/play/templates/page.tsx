@@ -1,6 +1,6 @@
 import PlayTemplatesTab from './_components/PlayTemplatesTab'
 
-export const metadata = { title: 'Market Templates · PadelNachos Admin' }
+export const metadata = { title: 'Market Templates · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 export default function PlayTemplatesPage() {

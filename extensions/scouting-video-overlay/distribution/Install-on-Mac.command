@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Padel Nachos Scout setup helper. No profile changes or elevated permissions.
+# Padel Labs Scout setup helper. No profile changes or elevated permissions.
 set -eu
 PACKAGE_DIR="${0:A:h}"
 EXTENSION_DIR="$PACKAGE_DIR/padel-nachos-scout"
@@ -13,13 +13,13 @@ if [[ ! -d '/Applications/Google Chrome.app' && ! -d "$HOME/Applications/Google 
   read '?Press Return to close.'
   exit 1
 fi
-print '\nPadel Nachos Scout — installation\n'
+print '\nPadel Labs Scout — installation\n'
 print 'Keep this extracted package in a permanent folder before loading the extension.'
 print 'In Chrome:'
 print '  1. Turn on Developer mode.'
 print '  2. Click Load unpacked.'
 print '  3. Choose the padel-nachos-scout folder shown in Finder.'
-print '  4. Pin Padel Nachos Scout, then open its menu → Playground.'
+print '  4. Pin Padel Labs Scout, then open its menu → Playground.'
 print '\nThis helper does not change existing extension data or Chrome profiles.\n'
 open -R "$EXTENSION_DIR"
 open -a 'Google Chrome' 'chrome://extensions/'

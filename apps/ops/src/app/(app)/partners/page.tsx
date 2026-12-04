@@ -1,7 +1,7 @@
 import { PartnersClient } from './PartnersClient'
 import { PageHeader } from '@/components/ui'
 
-export const metadata = { title: 'Partners · PadelNachos Admin' }
+export const metadata = { title: 'Partners · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 export default function PartnersPage() {

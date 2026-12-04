@@ -12,7 +12,7 @@ import { ReconciliationPanel } from '../_components/ReconciliationPanel'
 import { RankCandidatesPanel } from '../_components/RankCandidatesPanel'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'SEO Opportunities · PadelNachos Admin' }
+export const metadata = { title: 'SEO Opportunities · Padel Labs Admin' }
 
 export default async function Page() {
   const [gaps, inGscNotInSitemap, inSitemapZero, candidates] = await Promise.all([

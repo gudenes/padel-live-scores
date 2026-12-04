@@ -3,7 +3,7 @@ import { createServiceClient } from '@/lib/supabase'
 import NotificationsConsole from './_components/NotificationsConsole'
 import type { CatalogRow } from '@/lib/notification-catalog-types'
 
-export const metadata = { title: 'Notifications · PadelNachos Admin' }
+export const metadata = { title: 'Notifications · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 async function flagOn(): Promise<boolean> {
