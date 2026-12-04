@@ -6,6 +6,7 @@ import MethodologyGuide from "@/components/scouting/MethodologyGuide";
 import {ScoutingBackLink} from "@/components/scouting/ScoutingNavigation";
 import { useRouter } from "next/navigation";
 import { savedReport, type SavedSession } from "@/lib/scouting/saved-report";
+import {fullMatchVisionData, fullExportDefinitions, completeMatchCsvParts} from "@/lib/scouting/full-match-data";
 import { completeMatchExport } from "@/lib/scouting/complete-match-export";
 import { pointsCsv, sessionExport } from "@/lib/scouting/export";
 import {
@@ -121,13 +122,13 @@ export default function SavedScoutingReport({
     hasMatch = (context.players?.length ?? 0) > 0,
     canExport = !loading && !error && (!!report || hasMatch);
   function download(
-    content: string,
+    content: string | string[],
     extension: "json" | "csv",
     source: string,
     scoped = false
   ) {
     const url = URL.createObjectURL(
-      new Blob([content], {
+      new Blob(Array.isArray(content) ? content : [content], {
         type:
           extension === "json" ? "application/json" : "text/csv;charset=utf-8",
       })
@@ -142,10 +143,12 @@ export default function SavedScoutingReport({
   }
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
-  async function exportAll() {
+  const [exportProgress, setExportProgress] = useState("");
+  async function exportAll(format: "json" | "csv" = "json") {
     if (exporting) return;
     setExporting(true);
     setExportError("");
+    setExportProgress("Preparing all saved match data…");
     try {
       const response = await fetch(`/api/internal/lab-vision/results/${matchId}?kind=${manual ? "manual" : "canonical"}`, {cache: "no-store"});
       if (!response.ok) throw new Error("Could not load movement results. Please retry the full export.");
@@ -183,7 +186,10 @@ export default function SavedScoutingReport({
               courtDirections: false,
             },
           };
-      download(JSON.stringify(completeMatchExport(payload, data, analysis), null, 2), "json", "match");
+      const complete = completeMatchExport(payload, data, analysis);
+      const computerVision = await fullMatchVisionData(matchId, manual, analysis.result, setExportProgress);
+      const exported = {...complete, exportSchemaVersion: 3, exportedAt: new Date().toISOString(), exportDefinitions: fullExportDefinitions, computerVision};
+      download(format === "csv" ? completeMatchCsvParts(exported) : JSON.stringify(exported, null, 2), format, "match");
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "Could not export all match data.");
     } finally {
@@ -222,7 +228,8 @@ export default function SavedScoutingReport({
             router.refresh();
             setAttempt((n) => n + 1);
           }}
-          onJson={exportAll}
+          onJson={() => void exportAll("json")}
+          onAllCsv={() => void exportAll("csv")}
           onScoutCsv={() =>
             report &&
             download(
@@ -241,7 +248,7 @@ export default function SavedScoutingReport({
           }
         />
       </header>
-      {exporting && <p role="status">Preparing all match data, including movement performance…</p>}
+      {exporting && <p role="status">{exportProgress}</p>}
       {exportError && <p role="alert">{exportError}</p>}
       {report && (
         <div className={layout.methodBar}>
