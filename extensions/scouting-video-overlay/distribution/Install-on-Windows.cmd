@@ -16,13 +16,13 @@ if not defined SCOUT_CHROME (
   exit /b 1
 )
 echo.
-echo Padel Nachos Scout - installation
+echo Padel Labs Scout - installation
 echo Keep this extracted package in a permanent folder before loading the extension.
 echo In Chrome:
 echo   1. Turn on Developer mode.
 echo   2. Click Load unpacked.
 echo   3. Choose the padel-nachos-scout folder shown in Explorer.
-echo   4. Pin Padel Nachos Scout, then open its menu and choose Playground.
+echo   4. Pin Padel Labs Scout, then open its menu and choose Playground.
 echo.
 echo This helper does not change existing extension data or Chrome profiles.
 start "" explorer.exe "%PACKAGE_DIR%"

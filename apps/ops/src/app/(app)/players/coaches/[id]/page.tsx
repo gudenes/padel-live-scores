@@ -1,7 +1,7 @@
 // Coach detail page. Static segment `players/coaches/[id]` wins over `players/[id]`.
 import CoachProfile from './_components/CoachProfile'
 
-export const metadata = { title: 'Coach · PadelNachos Admin' }
+export const metadata = { title: 'Coach · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {

@@ -1,6 +1,6 @@
 import NewsTab from './_components/NewsTab'
 
-export const metadata = { title: 'News · PadelNachos Admin' }
+export const metadata = { title: 'News · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 export default function NewsPage() {

@@ -1,7 +1,7 @@
 import { Panel } from '@/components/ui'
 import ResetPasswordForm from './ResetPasswordForm'
 
-export const metadata = { title: 'Reset password · PadelNachos Admin' }
+export const metadata = { title: 'Reset password · Padel Labs Admin' }
 
 type SearchParams = { token?: string }
 

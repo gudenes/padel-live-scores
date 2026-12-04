@@ -12,12 +12,10 @@ import { CommandPalette } from './CommandPalette'
 export function GlobalHeader({ userEmail = null, scoped = false }: { userEmail?: string | null; scoped?: boolean }) {
   const { theme, toggle } = useTheme()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
-  const avatarLabel = userEmail ? userEmail.charAt(0).toUpperCase() : 'PN'
+  const avatarLabel = userEmail ? userEmail.charAt(0).toUpperCase() : 'PL'
   return (
     <header className={scoped ? "gheader gheader--scoped" : "gheader"}>
-      <Link className="dual-brand" href={scoped ? "/scouting" : "/today"} aria-label={scoped ? "Padel Nachos and Padel Labs · Matches" : "Padel Nachos and Padel Labs · Admin home"}>
-        <img className="nachos-wordmark" src="/brand/padelnachos.png" alt="Padel Nachos" width="86" height="54" />
-        <span className="brand-divider" aria-hidden="true" />
+      <Link className="dual-brand" href={scoped ? "/scouting" : "/today"} aria-label={scoped ? "Padel Labs · Matches" : "Padel Labs · Admin home"}>
         <img className="labs-wordmark" src="/brand/padellabs.png" alt="Padel Labs" width="156" height="42" />
       </Link>
       {scoped ? <ScoutingNav /> : <HorizontalNav />}
@@ -36,7 +34,7 @@ export function GlobalHeader({ userEmail = null, scoped = false }: { userEmail?:
 
       <div className="gright">
         {!scoped&&<AnalysisTasks/>}
-        <a className="iconbtn" href="/downloads/padel-nachos-scout-0.2.20.zip" download="padel-nachos-scout-0.2.20.zip" aria-label="Download scouting extension" title="Download Scout v0.2.20 · installation guide and Mac / Windows helpers">
+        <a className="iconbtn" href="/downloads/padel-nachos-scout-0.2.21.zip" download="padel-nachos-scout-0.2.21.zip" aria-label="Download scouting extension" title="Download Scout v0.2.21 · installation guide and Mac / Windows helpers">
           <Icon id="download" />
         </a>
         <span className="envpill"><span className="d" />Prod</span>

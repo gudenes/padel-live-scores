@@ -17,7 +17,7 @@ import FilterDate from './FilterDate'
 import {catalogFilters,catalogUrl,loadMatchCatalog,MATCH_PAGE_SIZE,LEAGUE_GROUPS} from '@/lib/scouting/match-catalog'
 import styles from './library.module.css'
 export const dynamic='force-dynamic'
-export const metadata={title:'Matches · Padel Nachos'}
+export const metadata={title:'Matches · Padel Labs'}
 export default async function Page({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
  const user=(await auth())?.user;if(!canViewReports(user))redirect('/login')
  const params=await searchParams

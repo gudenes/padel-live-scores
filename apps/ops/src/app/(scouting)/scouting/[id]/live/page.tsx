@@ -1,7 +1,7 @@
 import {auth} from '@/lib/auth'
 import {canScout} from '@/lib/scouting-permissions'
 import {redirect} from 'next/navigation'
-export const metadata={title:'Scout match · Padel Nachos'}
+export const metadata={title:'Scout match · Padel Labs'}
 export default async function Page({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{action?:string}>}){
  const user=(await auth())?.user
  if(!user)redirect('/login')

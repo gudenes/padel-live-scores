@@ -12,10 +12,10 @@ import {GlobalHeader} from '../../components/shell/GlobalHeader'
 afterEach(()=>{cleanup();vi.clearAllMocks();mocks.path='/scouting'})
 it('shares brand, download, theme and account controls without mounting administrator navigation or search',()=>{
  render(createElement(GlobalHeader,{scoped:true,userEmail:'scouter@example.com'}))
- expect(screen.getByAltText('Padel Nachos')).toBeTruthy()
- expect(screen.getByAltText('Padel Labs')).toBeTruthy()
- expect(screen.getByRole('link',{name:'Padel Nachos and Padel Labs · Matches'}).getAttribute('href')).toBe('/scouting')
- expect(screen.getByRole('link',{name:'Download scouting extension'}).getAttribute('href')).toContain('0.2.8.zip')
+ expect(screen.queryByAltText('Padel Nachos')).toBeNull()
+ expect(screen.getByRole('link',{name:'Padel Labs · Matches'}).querySelector('img')?.alt).toBe('Padel Labs')
+ expect(screen.getByRole('link',{name:'Padel Labs · Matches'}).getAttribute('href')).toBe('/scouting')
+ expect(screen.getByRole('link',{name:'Download scouting extension'}).getAttribute('href')).toContain('0.2.21.zip')
  expect(screen.getByRole('button',{name:'Toggle theme'})).toBeTruthy()
  expect(screen.getByRole('link',{name:'Matches'}).getAttribute('aria-current')).toBe('page')
  expect(screen.queryByLabelText('Search admin')).toBeNull()
@@ -25,10 +25,10 @@ it('shares brand, download, theme and account controls without mounting administ
  expect(screen.getByText('scouter@example.com')).toBeTruthy()
  expect(screen.getByRole('menuitem',{name:'Sign out'}).getAttribute('href')).toBe('/api/auth/signout')
 })
-it('highlights methodology independently and preserves the administrator shell',()=>{
+it('keeps the methodology guide available and preserves the administrator shell',()=>{
  mocks.path='/scouting/methodology'
  const result=render(createElement(GlobalHeader,{scoped:true}))
- expect(screen.getByRole('link',{name:'Methodology'}).getAttribute('aria-current')).toBe('page')
+ expect(screen.getByRole('button',{name:'Methodology'}).getAttribute('aria-haspopup')).toBe('dialog')
  result.rerender(createElement(GlobalHeader))
  expect(screen.getByLabelText('Search admin')).toBeTruthy()
  expect(mocks.adminNav).toHaveBeenCalled()

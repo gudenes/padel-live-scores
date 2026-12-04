@@ -9,7 +9,7 @@ interface Props {
   params: Promise<{ id: string }>
 }
 
-export const metadata = { title: 'Player · PadelNachos Admin' }
+export const metadata = { title: 'Player · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 export default async function Page({ params }: Props) {

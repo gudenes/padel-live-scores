@@ -4,7 +4,7 @@ import {pgPool} from '@/lib/db'
 import {previewBirthplace, type PreviewPlayer} from '@/lib/scouting/intelligence/birthplace-preview'
 import Preview from './Preview'
 export const dynamic = 'force-dynamic'
-export const metadata = {title: 'Birthplace normalization preview · PadelNachos Admin'}
+export const metadata = {title: 'Birthplace normalization preview · Padel Labs Admin'}
 export default async function Page() {
   if (process.env.NODE_ENV !== 'development') notFound()
   const user = (await auth())?.user

@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { MethodologyMarkdown } from '@/components/Odds/MethodologyMarkdown'
 import { PageHeader, Panel } from '@/components/ui'
 
-export const metadata = { title: 'Methodology · PadelNachos Admin' }
+export const metadata = { title: 'Methodology · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 export default async function MethodologyPage() {

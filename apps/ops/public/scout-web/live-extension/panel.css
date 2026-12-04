@@ -81,7 +81,7 @@ body.scouting #scouting-workspace{order:0}body.scouting #connection-settings{ord
 .net-touch-toggle input{appearance:none;width:36px;height:22px;border-radius:20px;background:var(--border-strong);position:relative;flex-shrink:0;margin:0;padding:0}
 .net-touch-toggle input:before{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--text-2)}
 .net-touch-toggle input:checked{background:var(--lime)}.net-touch-toggle input:checked:before{left:17px;background:var(--lime-ink)}
-.plugin-brand{display:flex;justify-content:flex-end;padding:0 16px 12px}.plugin-brand img{display:block;width:84px;height:auto;max-width:100%;object-fit:contain}
+.plugin-brand{display:flex;justify-content:flex-end;padding:0 16px 12px}.plugin-brand img{display:block;width:112px;height:auto;max-width:100%;object-fit:contain}
 #scouting-progress{margin:0 16px 10px;background:var(--bg-card);border:1px solid var(--border-strong);border-radius:10px;color:var(--text-1);overflow:hidden}
 #scouting-progress summary{padding:10px 12px;list-style:none}#scouting-progress summary::-webkit-details-marker{display:none}
 .progress-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}.progress-heading:after{content:'⌄';font-size:16px}#scouting-progress[open] .progress-heading:after{content:'⌃'}#progress-count{margin-left:auto;font-size:11px;color:var(--text-2)}

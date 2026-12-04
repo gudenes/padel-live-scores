@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Padel Nachos Scout",
+  "name": "Padel Labs Scout",
   "description": "Scout padel matches with video controls, keyboard shortcuts, scoring and synced match insights.",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",
@@ -17,7 +17,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Open Padel Nachos Scout",
+    "default_title": "Open Padel Labs Scout",
     "default_icon": {
       "16": "assets/icon-16.png",
       "32": "assets/icon-32.png",

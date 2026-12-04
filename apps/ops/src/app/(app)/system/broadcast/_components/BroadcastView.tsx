@@ -13,8 +13,8 @@ interface DryRunResult {
   anon: { fired: number }
 }
 
-const ICON_URL = 'https://padelnachos.com/padelnachos-logo-v2.png'
-const APP_NAME = 'PadelNachos'
+const ICON_URL = '/brand/padellabs-icon.png'
+const APP_NAME = 'Padel Labs'
 
 type Platform = 'android' | 'ios'
 

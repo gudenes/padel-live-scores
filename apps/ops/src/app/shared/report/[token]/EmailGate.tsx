@@ -11,7 +11,7 @@ export default function EmailGate({token}:{token:string}){
  }
 
  return <main className={styles.page}>
-  <header className={styles.brand}><img className={styles.nachosLogo} src="/scout-web/assets/padelnachos-logo.png" alt="Padel Nachos"/><span className={styles.brandDivider} aria-hidden="true"/><img src="/brand/padellabs.png" alt="Padel Labs"/><span className={styles.brandNote}>MATCH ANALYSIS</span></header>
+  <header className={styles.brand}><img src="/brand/padellabs.png" alt="Padel Labs"/><span className={styles.brandNote}>MATCH ANALYSIS</span></header>
   <div className={styles.layout}>
    <section className={styles.hero}>
     <p className={styles.eyebrow}>Match insights. Coaching perspective.</p>
@@ -28,7 +28,7 @@ export default function EmailGate({token}:{token:string}){
        <div className={styles.paperVideoFrame}><img src="/scouting/court-empty.webp" alt=""/><span>▶</span><small>VIDEO REVIEW</small></div>
        <div><b>From insight to replay.</b><p>Review key points, winners and long rallies in context.</p><div className={styles.videoChips}><span>Key points</span><span>Winners</span><span>10+ shots</span></div></div>
       </div>
-      <div className={styles.paperFooter}><span>PADEL NACHOS × PADEL LABS</span><span>01 / 04</span></div>
+      <div className={styles.paperFooter}><span>PADEL LABS</span><span>01 / 04</span></div>
      </div>
      <div className={styles.reportTag}><span>↗</span> A closer look at every point</div>
     </div>

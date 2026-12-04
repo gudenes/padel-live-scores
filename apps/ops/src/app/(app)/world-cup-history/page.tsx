@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { auth } from '@/lib/auth'
 import { archiveFilters,archiveKinds,readWorldCupArchive } from '@/lib/world-cup-history'
 export const dynamic='force-dynamic'
-export const metadata={title:'World Cup Archive · PadelNachos Admin'}
+export const metadata={title:'World Cup Archive · Padel Labs Admin'}
 export default async function WorldCupHistory({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   const session=await auth()
   if(!session?.user?.isOperator)redirect('/not-authorized')

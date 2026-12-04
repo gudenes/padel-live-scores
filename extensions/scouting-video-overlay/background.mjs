@@ -88,7 +88,7 @@ const dispatch=engine({
   discover:async tabId=>{
     // Resolve the tab at Connect time, not the last toolbar click (which may be admin).
     const tab=Number.isInteger(tabId)?await chrome.tabs.get(tabId):(await chrome.tabs.query({active:true,lastFocusedWindow:true}))[0];
-    if(!tab?.url||!/^https?:/.test(tab.url))throw Error('Select the match video tab, click the Padel Nachos toolbar icon to allow access, then Connect video.');
+    if(!tab?.url||!/^https?:/.test(tab.url))throw Error('Select the match video tab, click the Padel Labs toolbar icon to allow access, then Connect video.');
     let frames;
     try{frames=await chrome.scripting.executeScript({target:{tabId:tab.id,allFrames:true},func:videoProbe,args:[{kind:'list'}]});}
     catch{frames=await chrome.scripting.executeScript({target:{tabId:tab.id},func:videoProbe,args:[{kind:'list'}]});}

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import {methodologies} from '@/lib/scouting/methodology'
 import styles from './methodology.module.css'
 
-export const metadata={title:'Scouting methodologies · PadelNachos Admin'}
+export const metadata={title:'Scouting methodologies · Padel Labs Admin'}
 
 const reference=[
  {name:'Montiel',w:26,ue:15,fe:14,smash:'15 / 23',efficiency:'65.2%',base:'+4.00',adjustment:'+3.00',impact:'+7.00',normalized:'+3.66'},

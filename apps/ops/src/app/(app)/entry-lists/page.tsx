@@ -6,7 +6,7 @@
 
 import PadelgodEntryListTab from '../tournament-explorer/_components/PadelgodEntryListTab'
 
-export const metadata = { title: 'Entry Lists · PadelNachos Admin' }
+export const metadata = { title: 'Entry Lists · Padel Labs Admin' }
 export const dynamic = 'force-dynamic'
 
 export default function EntryListsPage() {

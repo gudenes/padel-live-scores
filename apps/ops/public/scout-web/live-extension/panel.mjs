@@ -44,10 +44,10 @@ function renderScreen(){
   const connection=state.connection;
   $('scouting-workspace').hidden=!state.selectedMatch;$('video-panel').hidden=!state.selectedMatch;$('empty-match-start').hidden=!!state.selectedMatch;
 
-  $('account-status').textContent=({checking:'Checking account…',connected:account.email?'Connected · '+account.email:'Connected',offline:'Offline · saved locally','signed-out':'Sign in again · changes saved locally','not-authorized':'Operator account required','update-required':'Admin sign-in update required','signing-in':'Complete sign-in in the opened tab',demo:'Demo account'})[account.status]??'Sign in to Padel Nachos';
+  $('account-status').textContent=({checking:'Checking account…',connected:account.email?'Connected · '+account.email:'Connected',offline:'Offline · saved locally','signed-out':'Sign in again · changes saved locally','not-authorized':'Operator account required','update-required':'Admin sign-in update required','signing-in':'Complete sign-in in the opened tab',demo:'Demo account'})[account.status]??'Sign in to Padel Labs';
   $('header-account').dataset.status=account.status;
   const accountInitial=account.email?.trim().charAt(0).toUpperCase();
-  $('account-avatar').textContent=accountInitial||(account.status==='demo'?'PN':account.status==='checking'?'…':'?');
+  $('account-avatar').textContent=accountInitial||(account.status==='demo'?'PL':account.status==='checking'?'…':'?');
   $('header-account').title=$('account-status').textContent+' · Account and sync';
   $('header-account').setAttribute('aria-label',$('header-account').title);
   $('sign-in').hidden=['connected','demo'].includes(account.status);

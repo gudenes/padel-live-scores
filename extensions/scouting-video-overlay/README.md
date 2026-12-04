@@ -1,4 +1,4 @@
-# Padel Nachos · Video scouting (Corner overlay extension)
+# Padel Labs · Video scouting (Corner overlay extension)
 
 Scout players and save points in the side panel. The on-video overlay is now a compact, draggable playback remote. This uses the existing Corner overlay extension and its saved sessions; it does not migrate or overwrite the separate Video companion extension’s sessions.
 
@@ -23,7 +23,7 @@ Press a stroke key to select the shot, then Space to save it. Keyboard selection
 
 ## Catalogue and video connection
 
-Use Sign in to Padel Nachos in the extension account row. Choose Recent & upcoming or a calendar year (2020 onward), then Load tournaments. Search by name, city, country, level or date; disable Premier Padel only for FIP events. Select a tournament to load matches; search player names in any order, with or without accents, and narrow by draw and round. Select a match card, then Scout selected match. Only canonical linked matches with all four player names are available. Search filters do not switch the active session.
+Use Sign in to Padel Labs in the extension account row. Choose Recent & upcoming or a calendar year (2020 onward), then Load tournaments. Search by name, city, country, level or date; disable Premier Padel only for FIP events. Select a tournament to load matches; search player names in any order, with or without accents, and narrow by draw and round. Select a match card, then Scout selected match. Only canonical linked matches with all four player names are available. Search filters do not switch the active session.
 
 Open the replay tab, click the extension icon and Connect video. If the page reloads or replaces its player, Reconnect video rediscovers the player in the same tab. Finish or cancel an open rally first. Saved scores and rallies remain intact. Earlier bookmarks require their original playback session; their timestamps remain in exports.
 
@@ -37,7 +37,7 @@ Local simulated previews: serve this directory and open panel.html?demo for scou
 
 Open Video keyboard shortcuts in the side panel to assign each action: click its field, then press your key or key combination. Home (Inicio), Insert (Ins), Page Up and Page Down are supported. The field releases focus after a successful save so the next key press controls the video. Duplicate shortcuts are rejected. Backspace clears a binding; Reset shortcuts restores the defaults. Changes are saved on this device and update the video remote automatically. Typing in input fields does not trigger media shortcuts; the shot picker retains its letter and number keys.
 
-Use Switch match to archive the current local session and choose another match. Selecting the same match later restores its records. Clear search cache removes only tournament/match lists. Reload matches fetches a fresh list for the chosen tournament. If your login expired, use Sign in to Padel Nachos. Closing admin or restarting Chrome does not require loading tournaments again. Catalogue errors appear beside the search controls.
+Use Switch match to archive the current local session and choose another match. Selecting the same match later restores its records. Clear search cache removes only tournament/match lists. Reload matches fetches a fresh list for the chosen tournament. If your login expired, use Sign in to Padel Labs. Closing admin or restarting Chrome does not require loading tournaments again. Catalogue errors appear beside the search controls.
 
 Start partway through the match: select the match, open the starting-score card, enter completed sets, current games/points and the server/near pair at the first rally you will scout, then Apply starting score. Earlier sets contribute to the scoreboard but never to shot statistics. The baseline is locked after the first recorded point, persists per session, and remains when undoing a scouting point.
 
@@ -67,10 +67,10 @@ The admin API must advertise `rally-touches-v1` before tapped records upload; ol
 
 ## Finish and verify
 1. Save the last finishing stroke. Confirm the scoreboard says **Match finished** and the sets are correct.
-2. Check the account row. If asked, use **Sign in to Padel Nachos**. Waiting saves retry automatically.
+2. Check the account row. If asked, use **Sign in to Padel Labs**. Waiting saves retry automatically.
 3. Open **Server saves**, press **Sync now**, and wait for **Saved to server** with a recent save time. Retry or conflict means the save is incomplete; keep the local copy.
 4. Choose **Export local backup**.
-5. Open the related match on Padel Nachos and check the scouting report. A mid-match starting score contributes to the score; statistics cover only observed points. Direction counts are inferred estimates.
+5. Open the related match on Padel Labs and check the scouting report. A mid-match starting score contributes to the score; statistics cover only observed points. Direction counts are inferred estimates.
 
 The panel includes this checklist and opens it automatically when the scouting score finishes. Its completion message requires both a finished score and acknowledgement of the current session save.
 
@@ -114,7 +114,7 @@ Skipping and speed changes work between rallies; pause remains available during 
 
 ## Extension account and direct sync
 
-Use **Sign in to Padel Nachos** from the user icon in the header. Login opens the existing secure admin login in Chrome; Google, email link and password remain handled by admin. The extension reuses the HttpOnly operator session through host-permitted requests, never copies passwords or session cookies into its storage, and does not need an admin tab for catalogue reads or saves. Closing admin, browser restart and extension reload reconnect from that session; expiration requires signing in again. Account connectivity is separate from the server acknowledgement shown in Server saves.
+Use **Sign in to Padel Labs** from the user icon in the header. Login opens the existing secure admin login in Chrome; Google, email link and password remain handled by admin. The extension reuses the HttpOnly operator session through host-permitted requests, never copies passwords or session cookies into its storage, and does not need an admin tab for catalogue reads or saves. Closing admin, browser restart and extension reload reconnect from that session; expiration requires signing in again. Account connectivity is separate from the server acknowledgement shown in Server saves.
 
 Deploy admin with `/api/internal/scouting-extension/session` before installing this extension build. It issues a short-lived CSRF proof bound to the session user and requesting extension origin; saves still check a live operator session, server feature support and revision conflicts. Same-origin admin writes keep their existing protections. `AUTH_SECRET` is required (already used by admin Auth.js). No database migration or new credentials are needed. The extension requests host access only to `https://admin.padelnachos.com/*`. The durable local scouting records and outbox are preserved and retry after reconnecting; server conflicts still require review. Test real Chrome login, saving with all admin tabs closed, reload/restart, sign-out and offline recovery before rollout.
 
