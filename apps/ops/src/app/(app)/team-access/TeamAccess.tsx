@@ -39,7 +39,7 @@ export default function TeamAccess(){
  }
  async function assign(){setBusy(true);try{const r=await fetch('/api/internal/scouting-assignment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({matchId,kind,email:assignee})});const d=await r.json();if(!r.ok)throw Error(d.error);setMessage('Session reassigned. The new scouter should load the server copy before recording.')}catch(e){setMessage(e instanceof Error?e.message:'Could not assign session.')}finally{setBusy(false)}}
  return <section className="access-page">
- <h1>Team access</h1><p className="intro">Choose what each person can do in Padel Nachos.</p>
+ <h1>Team access</h1><p className="intro">Choose what each person can do in Padel Labs.</p>
  <form className="ui-panel access-form" onSubmit={e=>{e.preventDefault();add()}}>
  <div className="access-fields"><label>Email<input className="ui-input" placeholder="person@example.com" type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
  <label>Access level<select aria-label="Access level" className="ui-input" value={role} onChange={e=>setRole(e.target.value as Role)}>{Object.entries(roles).map(([key,r])=><option value={key} key={key}>{r.label}</option>)}</select></label>

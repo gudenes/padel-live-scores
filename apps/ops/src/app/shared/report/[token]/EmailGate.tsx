@@ -28,7 +28,7 @@ export default function EmailGate({token}:{token:string}){
        <div className={styles.paperVideoFrame}><img src="/scouting/court-empty.webp" alt=""/><span>▶</span><small>VIDEO REVIEW</small></div>
        <div><b>From insight to replay.</b><p>Review key points, winners and long rallies in context.</p><div className={styles.videoChips}><span>Key points</span><span>Winners</span><span>10+ shots</span></div></div>
       </div>
-      <div className={styles.paperFooter}><span>PADEL NACHOS × PADEL LABS</span><span>01 / 04</span></div>
+      <div className={styles.paperFooter}><span>PADEL LABS</span><span>01 / 04</span></div>
      </div>
      <div className={styles.reportTag}><span>↗</span> A closer look at every point</div>
     </div>

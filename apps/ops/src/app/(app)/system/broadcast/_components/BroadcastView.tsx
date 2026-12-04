@@ -14,7 +14,7 @@ interface DryRunResult {
 }
 
 const ICON_URL = '/brand/padellabs-icon.png'
-const APP_NAME = 'PadelNachos'
+const APP_NAME = 'Padel Labs'
 
 type Platform = 'android' | 'ios'
 
