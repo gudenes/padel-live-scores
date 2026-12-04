@@ -13,6 +13,7 @@ export function ReportActions({
   hasPbp,
   onRefresh,
   onJson,
+  onAllCsv,
   onScoutCsv,
   onPbpCsv,
 }: {
@@ -25,6 +26,7 @@ export function ReportActions({
   hasPbp: boolean;
   onRefresh: () => void;
   onJson: () => void;
+  onAllCsv?: () => void;
   onScoutCsv: () => void;
   onPbpCsv: () => void;
 }) {
@@ -74,6 +76,7 @@ export function ReportActions({
           >
             All match data (JSON)
           </Button>
+          {onAllCsv && <Button variant="ghost" size="sm" disabled={!canExport} onClick={() => run(onAllCsv)}>All match data (CSV)</Button>}
           <Button
             variant="ghost"
             size="sm"
@@ -93,7 +96,7 @@ export function ReportActions({
           </Button>
           {!hasPbp && <small>No PBP data available</small>}
           <small>
-            JSON includes the full match. CSV uses the selected set.
+            All match data includes scouting, published tracking and shot mapping, regardless of selected set. Point-only CSVs use the selected set.
           </small>
         </div>
       </details>
