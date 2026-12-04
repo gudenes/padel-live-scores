@@ -79,11 +79,11 @@ const dispatch=engine({
     if(request.kind==='manual-session'){const result=await adminVideoSync({kind:'manual',method:'GET',matchId:request.matchId},connection);if(!result.ok)throw Error(result.error);return result;}
     if(['create-manual','manual-matches','search-players'].includes(request.kind)){
      const path='/api/internal/manual-scouting-matches'+(request.kind==='search-players'?'?players='+encodeURIComponent(request.query):'');
-     const response=await fetch(ADMIN_ORIGIN+path,{credentials:'include',cache:'no-store',signal:AbortSignal.timeout(10000),...(request.kind==='create-manual'?{method:'POST',headers:{'Content-Type':'application/json','X-Scouting-Authorization':connection.token},body:JSON.stringify(request.input)}:{})});
+     const response=await fetch(connection.origin+path,{credentials:'include',cache:'no-store',signal:AbortSignal.timeout(10000),...(request.kind==='create-manual'?{method:'POST',headers:{'Content-Type':'application/json','X-Scouting-Authorization':connection.token},body:JSON.stringify(request.input)}:{})});
      account.invalidate(response.status);let data;try{data=await response.json();}catch{throw Error('Private match support is unavailable. Your local work is retained.');}
      if(!response.ok)throw Error(data.error??'Could not load private scouting.');return data;
     }
-    return readAdminCatalog(request,{origin:ADMIN_ORIGIN});
+    return readAdminCatalog(request,{origin:connection.origin});
   },
   discover:async tabId=>{
     // Resolve the tab at Connect time, not the last toolbar click (which may be admin).

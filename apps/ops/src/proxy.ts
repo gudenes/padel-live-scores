@@ -20,4 +20,4 @@ export const proxy = auth((request) => {
   }
   return NextResponse.next()
 })
-export const config = { matcher: ['/((?!api/mcp(?:/|$)|mcp/authorize(?:/|$)|\\.well-known/|api/auth|api/provider/(?:player-summaries|match-review|roster-matches)/?$|api/provider/movement/?$|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|woff2?)$).*)'] }
+export const config = { matcher: ['/((?!api/(?:health|version)/?$|api/mcp(?:/|$)|mcp/authorize(?:/|$)|\\.well-known/|api/auth|api/provider/(?:player-summaries|match-review|roster-matches)/?$|api/provider/movement/?$|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|woff2?)$).*)'] }

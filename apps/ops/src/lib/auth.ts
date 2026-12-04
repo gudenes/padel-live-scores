@@ -10,6 +10,8 @@
 // Session callback enriches with isOperator (see operators.ts).
 
 import NextAuth from 'next-auth'
+import {headers} from 'next/headers'
+import {adminRequestOrigin, PRIMARY_ADMIN_ORIGIN} from './admin-origins'
 import { sessionCookie } from './auth-cookie'
 import Google from 'next-auth/providers/google'
 import Resend from 'next-auth/providers/resend'
@@ -23,7 +25,9 @@ import { sendSignInEmail } from './email/sign-in'
 import PostgresAdapter from '@auth/pg-adapter'
 import { pgPool } from './db'
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+export const { handlers, auth, signIn, signOut } = NextAuth(async request => {
+  const origin = adminRequestOrigin(request?.headers ?? await headers(), process.env.NODE_ENV === 'production')
+  return {
   adapter: PostgresAdapter(pgPool()),
   providers: [
     Google({
@@ -111,6 +115,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return session
     },
   },
-  cookies: {sessionToken:sessionCookie(process.env.NODE_ENV === 'production',process.env.AUTH_URL ?? process.env.NEXTAUTH_URL)},
+  cookies: {sessionToken:sessionCookie(process.env.NODE_ENV === 'production',origin)},
+  // Google keeps its existing registered callback; signed OAuth state returns to the initiating host.
+  redirectProxyUrl: process.env.NODE_ENV === 'production' ? PRIMARY_ADMIN_ORIGIN + '/api/auth' : undefined,
   trustHost: true,
+  }
 })

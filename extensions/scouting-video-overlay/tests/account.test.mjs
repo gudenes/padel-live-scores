@@ -47,3 +47,13 @@ test('worker reload syncs its durable outbox without admin injection and retains
   assert.equal(posts,1);
  }finally{delete globalThis.chrome;globalThis.fetch=previousFetch;}
 });
+test('can connect using a Labs-only session without changing the primary sign-in URL',async()=>{
+ const requests=[];
+ const account=extensionAccount({extensionId:'a'.repeat(32),now:()=>1000,fetch:async url=>{
+  requests.push(url);
+  return url.startsWith(ADMIN_ORIGIN)?{ok:false,status:401}:{ok:true,status:200,json:async()=>({token:'labs-proof',expiresAt:100000})};
+ }});
+ assert.equal((await account.check()).status,'connected');
+ assert.deepEqual(await account.connection(),{origin:'https://admin.padellabs.tech',token:'labs-proof'});
+ assert.equal(requests.length,2);
+});

@@ -99,7 +99,7 @@ export function cloudSync({read,write,request,uuid,backup}){
 export async function adminVideoSync(request,connection=null){
  // A string preserves null fields across Chrome’s executeScript argument bridge.
  if(typeof request==='string')request=JSON.parse(request);
- if(!connection&&location.origin!=='https://admin.padelnachos.com')return {ok:false,error:'Open admin in Chrome, sign in and load tournaments to enable server saves.'};
+ if(!connection&&!['https://admin.padelnachos.com','https://admin.padellabs.tech'].includes(location.origin))return {ok:false,error:'Open admin in Chrome, sign in and load tournaments to enable server saves.'};
  if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(request.matchId??'')||!['GET','POST'].includes(request.method))throw Error('Invalid server sync request.');
  const endpoint=request.kind==='manual'?'/api/internal/manual-video-scouting/':'/api/internal/video-scouting/';
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);

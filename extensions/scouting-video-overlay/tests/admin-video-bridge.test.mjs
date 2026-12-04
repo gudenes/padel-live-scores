@@ -14,3 +14,10 @@ test('requires a toolbar gesture on the exact video and an admin top-frame sende
 test('binds commands to admin document and token; never exposes storage operations',async()=>{const f=fixture(),r=await connected(f);for(const m of [{action:'sample',token:'bad'},{action:'restore-cloud',token:r.token}])await assert.rejects(f.bridge.handle(m,sender));await assert.rejects(f.bridge.handle({action:'sample',token:r.token},{...sender,documentId:'new'}));assert.equal((await f.bridge.handle({action:'sample',token:r.token},sender)).sample.mediaId,'m');assert.ok(Object.keys(f.store).every(k=>k.startsWith('admin')))});
 test('rejects tab navigation and source replacement before controlling playback',async()=>{const f=fixture(),r=await connected(f);f.navigate('https://example.com');await assert.rejects(f.bridge.handle({action:'playback',paused:false,token:r.token},sender),/navigated/);f.navigate(url);f.sample.mediaId='replacement';await assert.rejects(f.bridge.handle({action:'seek',time:12,token:r.token},sender),/video changed/);assert.equal(f.calls.filter(c=>c.kind==='seek'||c.kind==='playback').length,0)});
 test('preserves player identity on reconnect and releases tab lease explicitly',async()=>{const f=fixture(),r=await connected(f);await assert.rejects(f.bridge.handle({action:'connect',url},{...sender,tab:{id:4}}),/another admin/);await f.bridge.handle({action:'disconnect',token:r.token},sender);await assert.rejects(f.bridge.handle({action:'sample',token:r.token},sender),/disconnected/);const r2=await f.bridge.handle({action:'connect',url},sender);assert.equal(r2.sample.videoId,r.sample.videoId);assert.notEqual(r2.token,r.token)});
+test('supports Labs admin while rejecting lookalike domains',async()=>{
+ const f=fixture();await f.bridge.designate({id:8,url});
+ const labs={...sender,url:'https://admin.padellabs.tech/scouting/x'};
+ await assert.rejects(f.bridge.handle({action:'connect',url},{...labs,url:'https://admin.padellabs.tech.evil.test/scouting/x'}));
+ const r=await f.bridge.handle({action:'connect',url},labs);assert.ok(r.token);
+ assert.equal((await f.bridge.handle({action:'sample',token:r.token},labs)).sample.mediaId,'m');
+});
