@@ -1,8 +1,8 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, type NextRequest, type NextFetchEvent, type NextMiddleware } from 'next/server'
 import { auth } from '@/lib/auth'
 import { scouterRouteAllowed } from '@/lib/scouting-permissions'
 
-export const proxy = auth((request) => {
+const authenticatedProxy = auth((request) => {
   if (/^\/shared\/report\/(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{43})$/.test(request.nextUrl.pathname) && ['GET','HEAD'].includes(request.method)) return NextResponse.next()
   if (/^\/api\/shared\/report\/(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{43})\/verify$/.test(request.nextUrl.pathname) && request.method==='POST') return NextResponse.next()
   if (/^\/s\/[A-Za-z0-9_-]{22}$/.test(request.nextUrl.pathname) && ['GET','HEAD'].includes(request.method)) return NextResponse.next()
@@ -20,4 +20,10 @@ export const proxy = auth((request) => {
   }
   return NextResponse.next()
 })
+// Lazy Auth.js configuration returns a promise for the wrapped handler. Next.js
+// requires the proxy export itself to be a function, not that promise.
+export async function proxy(request: NextRequest, event: NextFetchEvent) {
+  const handler = await authenticatedProxy as unknown as NextMiddleware
+  return handler(request, event)
+}
 export const config = { matcher: ['/((?!api/(?:health|version)/?$|api/mcp(?:/|$)|mcp/authorize(?:/|$)|\\.well-known/|api/auth|api/provider/(?:player-summaries|match-review|roster-matches)/?$|api/provider/movement/?$|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|woff2?)$).*)'] }
