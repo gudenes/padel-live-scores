@@ -17,3 +17,19 @@ export function libraryEligibility(annotation:any,duration:number){
  const excluded=reasons.includes('Rejected')||reasons.includes('Not a shot annotation')
  return {eligible:reasons.length===0,needsReview:!excluded&&reasons.length>0,reasons}
 }
+
+/** Preserve an existing serve approval during a correction, without approving a new serve implicitly. */
+export function libraryServeFields(saved:any,decision:string,shot:string){
+ const stillServe=shot==='Serve',hadServeContext=saved?.shot==='Serve'||saved?.serveDecision!=null
+ const serveDecision=!hadServeContext?null
+  :decision==='not_contact'?'not_serve'
+  :decision==='uncertain'&&stillServe?'uncertain'
+  :decision==='shot'&&stillServe&&saved?.shot==='Serve'&&saved?.serveDecision==='serve'?'serve'
+  :null
+ return {
+  viewpoint:saved?.viewpoint??'Unknown',
+  serveAttempt:stillServe?saved?.serveAttempt??'Unknown':'Unknown',
+  participants:stillServe?saved?.participants??null:null,
+  serveDecision,
+ }
+}
