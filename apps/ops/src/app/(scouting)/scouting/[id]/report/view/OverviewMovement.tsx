@@ -1,4 +1,5 @@
 'use client';
+import type {MatchReviewContext} from '@/lib/scouting/review-context';
 import {useMemo,useState} from 'react';
 import {useAnalysisResult,type AnalysisResult} from '@/lib/scouting/use-analysis-result';
 import {useMovementSeries} from '@/lib/scouting/use-movement-series';
@@ -7,7 +8,7 @@ import {effortSummary} from '@/lib/scouting/movement-efforts';
 import {intensityBins} from '@/lib/scouting/movement-series';
 import './movement-dashboard.css';
 type Player={id:string;name:string;avatar:string};
-type Props={context?:{matchId:string;manual:boolean};players:Player[];points:MovementPoint[];scope:string;onScope:(scope:string)=>void;onDetails:()=>void};
+type Props={context?:MatchReviewContext;players:Player[];points:MovementPoint[];scope:string;onScope:(scope:string)=>void;onDetails:()=>void};
 export default function OverviewMovement(props:Props){const {result}=useAnalysisResult(props.context);return result?<Widget {...props} result={result}/>:null;}
 function Widget({result,players,points,scope,onScope,onDetails}:Props&{result:AnalysisResult}){
  const {data,motion,progress,error}=useMovementSeries(result);const [sort,setSort]=useState<'peak'|'sprints'|'distance'>('peak');

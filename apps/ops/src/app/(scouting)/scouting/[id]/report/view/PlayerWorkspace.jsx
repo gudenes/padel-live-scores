@@ -10,7 +10,7 @@ import './video-review.css';
 import {videoSource,replayRange,pointScore,timeLabel} from '@/lib/scouting/video-review';
 import {pointWeight} from '@/lib/scouting/methodology';
 import './player-workspace.css';
-export default function PlayerWorkspace({data,scope,playerIndex,onPlayer,onClose,readOnly=false,renderImpact}){
+export default function PlayerWorkspace({data,scope,playerIndex,onPlayer,onClose,readOnly=false,renderImpact,onReviewPoint,canReviewPoint}){
  const [selection,setSelection]=useState({outcome:'unforced',shot:null});
  const mini=useRef(null);
  const [review,setReview]=useState(null);
@@ -40,6 +40,7 @@ export default function PlayerWorkspace({data,scope,playerIndex,onPlayer,onClose
  const [repeat,setRepeat]=useState(true);
  const [command,setCommand]=useState({time:0,serial:0});
  function openReview(point){
+  if(onReviewPoint){onReviewPoint(point);return;}
   let url=data.videoUrl??'';
   if(!readOnly)try{const saved=localStorage.getItem('pn-video-review:'+data.scopes.all.points[0]?.id);if(saved&&videoSource(saved))url=saved}catch{}
   setSource(videoSource(url));setReview(point);setDuration(0);setNoteDraft(null);setSaved(false);
@@ -85,7 +86,7 @@ export default function PlayerWorkspace({data,scope,playerIndex,onPlayer,onClose
    <div className="pw-stat"><small>Winner conversion</small><strong>{s.smashes>0?`${Math.round((s.smashWinners??0)/s.smashes*100)}%`:'—'}</strong></div>
    <p className="pw-smash-note">{s.smashes>0?`${s.smashWinners??0} of ${s.smashes} recorded attempts ended in a direct smash winner.`:'No smash attempts recorded in this selection.'} Rival recoveries count recovery winners with an identifiable smasher; ambiguous older points are excluded.</p>
   </section>
-  <div className="pw-charts"><section className="pw-impact"><h3>Cumulative weighted impact</h3><p className="muted">All four players · {p.shortName} highlighted. Solid and dotted lines distinguish teammates.</p><p className="pw-marker-caption" aria-live="polite">{chartPoints.length} marked points · {chartLabel}{!metric&&selection.shot?` · ${shots[selection.shot]??'Not recorded'}`: ''}. Shapes identify point outcomes. Hover to inspect.</p>{d.points.length?renderImpact(playerIndex,chartPoints.map(point=>point.number),chartLabel,markerTypes,openReview,point=>{const t=timing.get(point.id);return t?.start!=null&&t?.end!=null&&t.end>t.start}):<p>No observed points in this set.</p>}<div className="pw-outcome-legend" aria-label="Point marker shapes">{[['●','Winning contributions','winner'],['×','Unforced mistakes','unforced'],['■','Forced errors committed','forced']].map(([shape,label,kind])=><span key={kind}><b data-outcome={kind} aria-hidden="true">{shape}</b>{label}</span>)}</div></section><ShotDistribution key={playerIndex} data={data} scope={scope} focusPlayer={playerIndex} onSelectionChange={changed}/></div>
+  <div className="pw-charts"><section className="pw-impact"><h3>Cumulative weighted impact</h3><p className="muted">All four players · {p.shortName} highlighted. Solid and dotted lines distinguish teammates.</p><p className="pw-marker-caption" aria-live="polite">{chartPoints.length} marked points · {chartLabel}{!metric&&selection.shot?` · ${shots[selection.shot]??'Not recorded'}`: ''}. Shapes identify point outcomes. Hover to inspect.</p>{d.points.length?renderImpact(playerIndex,chartPoints.map(point=>point.number),chartLabel,markerTypes,openReview,point=>{if(canReviewPoint)return canReviewPoint(point);const t=timing.get(point.id);return t?.start!=null&&t?.end!=null&&t.end>t.start}):<p>No observed points in this set.</p>}<div className="pw-outcome-legend" aria-label="Point marker shapes">{[['●','Winning contributions','winner'],['×','Unforced mistakes','unforced'],['■','Forced errors committed','forced']].map(([shape,label,kind])=><span key={kind}><b data-outcome={kind} aria-hidden="true">{shape}</b>{label}</span>)}</div></section><ShotDistribution key={playerIndex} data={data} scope={scope} focusPlayer={playerIndex} onSelectionChange={changed}/></div>
   <dialog ref={mini} className="pw-mini-replay" aria-labelledby="mini-replay-title" onClose={()=>setReview(null)}>
    {review&&<><header className="pw-branded-header"><div className="pw-replay-heading"><span className="pw-replay-eyebrow">MATCH REVIEW</span><h3 id="mini-replay-title">Match situation <span>Point {review.number}</span></h3><small>{pointScore(review)}</small></div><div className="pw-replay-nav"><button type="button" className="ui-btn" aria-label="Previous point" title="Previous point with video" disabled={reviewIndex<=0||!!noteDraft} onClick={()=>openReview(replayable[reviewIndex-1])}>←</button><button type="button" className="ui-btn" aria-label="Next point" title="Next point with video" disabled={reviewIndex<0||reviewIndex>=replayable.length-1||!!noteDraft} onClick={()=>openReview(replayable[reviewIndex+1])}>→</button><button type="button" className="ui-btn pw-replay-close" aria-label="Close replay" onClick={()=>mini.current?.close()}>✕</button></div></header>
    <div className="pw-replay-classification">

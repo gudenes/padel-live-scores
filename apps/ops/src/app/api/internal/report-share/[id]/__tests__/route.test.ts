@@ -29,6 +29,7 @@ it.each([undefined,'https://youtu.be/abcdefghijk'])('shares the saved or browser
  expect(response.status).toBe(200)
  const snapshot=JSON.parse(mocks.query.mock.calls[1][1][3])
  expect(snapshot.videoUrl).toBe(videoUrl?'https://www.youtube.com/watch?v=abcdefghijk':'https://example.org/match.mp4')
+ expect(snapshot.matchKind).toBe('canonical')
  expect(snapshot.players[0]).not.toHaveProperty('privateField')
 })
 it('rejects an unsupported browser video before querying',async()=>{
@@ -65,6 +66,7 @@ it('shares a manual snapshot with reusable avatars and connected video',async()=
  const snapshot=JSON.parse(mocks.query.mock.calls[1][1][3])
  expect(snapshot.players[0].avatar).toBe('https://example.org/avatar.png')
  expect(snapshot.videoUrl).toBe('https://example.org/match.mp4')
+ expect(snapshot.matchKind).toBe('manual')
  expect((await response.json()).path).toMatch(/^\/s\//)
 })
 it('does not fall back to tournament data for a missing manual session',async()=>{

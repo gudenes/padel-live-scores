@@ -1,5 +1,6 @@
 "use client";
 import {returnTypes,returnFailures} from '@/lib/scouting/shots';
+import {useSharedVideo} from "@/lib/scouting/use-shared-video";
 import PreGameComparison from "./PreGameComparison";
 import {sharedReportEvent} from "@/lib/posthog/shared-report";
 import Link from "next/link";
@@ -327,6 +328,7 @@ function Panel({ title, sub, children, className = "" }) {
   );
 }
 export function MatchInsightsView({ data, onScopeChange, reports, shared = false, pregameMatchId, reviewContext, matchFinished = data.finished }) {
+  const sharedVideo=useSharedVideo(shared?reviewContext?.shareToken:undefined);
   const headerSentinel=useRef(null);
   const heroRef=useRef(null),expandedHeight=useRef(0);
   const [headerSpace,setHeaderSpace]=useState(0);
@@ -385,7 +387,7 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
       (player === "all" || p.player === Number(player))
   );
   const chosen = filter[Math.min(current, filter.length - 1)];
-  const canReplayPoint=point=>{const rally=d.taps.find(r=>r.id===point?.id);return !!videoSource(data.videoUrl??'')&&!!replayRange(rally?.start,rally?.end)};
+  const canReplayPoint=point=>{const rally=d.taps.find(r=>r.id===point?.id);return (!!sharedVideo.video||!!videoSource(data.videoUrl??''))&&!!replayRange(rally?.start,rally?.end)};
   const reviewPoint=point=>{if(!canReplayPoint(point))return;setReplayPoint(point.id);setTab('Video review');};
   const impact = d.analysis.series.length
     ? [0, 1, 2, 3].map((k) => d.analysis.series.map((p) => p.values[k]))
@@ -526,7 +528,7 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
             "Data coverage",
             "Reports",
             ...(!shared && pregameMatchId && matchFinished ? ["Pre-game"] : []),
-          ].filter(t=>!shared||(t!=="Reports"&&(t!=="Video review"||!!data.videoUrl))).map((t) => (
+          ].filter(t=>!shared||(t!=="Reports"&&(t!=="Video review"||!!data.videoUrl||!!reviewContext?.shareToken))).map((t) => (
             <button
               className={t === tab ? "active" : ""}
               onClick={() => {
@@ -550,7 +552,7 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
           {tab === "Pre-game" && !shared && pregameMatchId && <PreGameComparison matchId={pregameMatchId}/>}
           {tab === "Overview" && (
             <>
-              <OverviewMovement context={shared?undefined:reviewContext} players={data.players} points={replayPoints(data.scopes.all.points,data.scopes.all.taps)} scope={scope} onScope={value=>{setScope(value);onScopeChange?.(value)}} onDetails={()=>{setPerformanceTab("movement");setTab("Players")}} />
+              <OverviewMovement context={reviewContext} players={data.players} points={replayPoints(data.scopes.all.points,data.scopes.all.taps)} scope={scope} onScope={value=>{setScope(value);onScopeChange?.(value)}} onDetails={()=>{setPerformanceTab("movement");setTab("Players")}} />
               <OverviewMomentum data={data} scope={scope} />
               <div className="split overviewAnalytics">
                 <Panel
@@ -655,11 +657,11 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
           {tab === "Players" && (
             <>
               <div role="group" className="mv-subtabs" aria-label="Player performance sections"><button className="ui-btn" aria-pressed={performanceTab==="statistics"} data-variant={performanceTab==="statistics"?"primary":"default"} onClick={()=>setPerformanceTab("statistics")}>Performance & shots</button><button className="ui-btn" aria-pressed={performanceTab==="movement"} data-variant={performanceTab==="movement"?"primary":"default"} onClick={()=>setPerformanceTab("movement")}>Movement load</button></div>
-              {performanceTab==="movement"&&<MovementPerformance points={replayPoints(data.scopes.all.points,data.scopes.all.taps)} context={shared?undefined:reviewContext} players={data.players} scope={scope} focusedPlayer={focusedPlayer} />}
-              {performanceTab==="statistics"&&(focusedPlayer!=null?<PlayerWorkspace data={data} scope={scope} playerIndex={focusedPlayer} onPlayer={setFocusedPlayer} onClose={()=>setFocusedPlayer(null)} readOnly={shared} renderImpact={(index,marked,label,markerTypes,onReview,canReview)=><Chart mode="impact" names={data.players.map(p=>p.name)} points={points} series={impact} labels={d.analysis.series.map(p=>p.number)} highlightedPlayer={index} markedPoints={marked} markerLabel={label} markerTypes={markerTypes} onReview={onReview} canReview={canReview}/>}/>:<ShotDistribution data={data} scope={scope} onPlayerSelect={openPlayer} />)}
+              {performanceTab==="movement"&&<MovementPerformance points={replayPoints(data.scopes.all.points,data.scopes.all.taps)} context={reviewContext} players={data.players} scope={scope} focusedPlayer={focusedPlayer} />}
+              {performanceTab==="statistics"&&(focusedPlayer!=null?<PlayerWorkspace data={data} scope={scope} playerIndex={focusedPlayer} onPlayer={setFocusedPlayer} onClose={()=>setFocusedPlayer(null)} readOnly={shared} onReviewPoint={shared?reviewPoint:undefined} canReviewPoint={shared?canReplayPoint:undefined} renderImpact={(index,marked,label,markerTypes,onReview,canReview)=><Chart mode="impact" names={data.players.map(p=>p.name)} points={points} series={impact} labels={d.analysis.series.map(p=>p.number)} highlightedPlayer={index} markedPoints={marked} markerLabel={label} markerTypes={markerTypes} onReview={onReview} canReview={canReview}/>}/>:<ShotDistribution data={data} scope={scope} onPlayerSelect={openPlayer} />)}
             </>
           )}
-          {tab === "Video review" && <VideoReview movementPlayer={movementPlayer} movementTime={movementTime} data={data} scope={scope} readOnly={shared} initialPointId={replayPoint} reviewContext={shared?undefined:reviewContext} />}
+          {tab === "Video review" && <VideoReview movementPlayer={movementPlayer} movementTime={movementTime} data={data} scope={scope} readOnly={shared} initialPointId={replayPoint} reviewContext={reviewContext} sharedVideo={shared?sharedVideo:undefined} />}
           {tab === "Points & shots" && (
             <>
               <DirectionCourt
