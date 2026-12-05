@@ -28,7 +28,8 @@ export const sharedReportDataBase=(token:string)=>`${token.length===22?'/s/':'/s
 /** Every resource request rechecks both revocation and this report's verified visitor. */
 export async function sharedReportAccess(req:Request,token:string){
  if(!validShareToken(token))return {error:sharedDataJson({error:'This link is unavailable.'},404)}
- const hash=shareTokenHash(token),session=new NextRequest(req).cookies.get(visitorCookie(hash))?.value
+ // Next proxies route requests; cloning that proxy breaks native Request internals.
+ const hash=shareTokenHash(token),session=new NextRequest(req.url,{headers:req.headers}).cookies.get(visitorCookie(hash))?.value
  if(!session||!validShareToken(session))return {error:sharedDataJson({error:'Verify your email to review this match.'},401)}
  const db=pgPool()
  const {rows}=await db.query(`select s.match_id,s.snapshot,least(s.expires_at,v.expires_at) as access_expires_at
