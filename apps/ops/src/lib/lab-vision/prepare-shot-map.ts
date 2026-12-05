@@ -1,5 +1,5 @@
 import {anchorAlignment,savedScout} from './prepare-review';
-import {validScoutingAlignment,type ScoutingAlignment} from '../scouting/scouting-alignment';
+import {uploadAlignment,validScoutingAlignment,type ScoutingAlignment} from '../scouting/scouting-alignment';
 import {videoStorage} from '@/lib/match-video-storage';
 import {GetObjectCommand} from '@aws-sdk/client-s3';
 import {buildShotMap,type ShotMapInput,type ShotMapPublication} from './shot-map-publication';
@@ -17,7 +17,7 @@ export async function shotMapInput(j:any,match:string,kind:string,db:any):Promis
   const setup=j.calibration_setup??j.setup;
   if(!alignment?.segments?.length&&setup?.scoutingAnchor){try{alignment=anchorAlignment(setup,source);}catch{alignment=null;}}
   if(!alignment?.segments?.length&&reviewed?.method!=='user-first-scouted-point'&&Number.isFinite(reviewed?.offset))alignment={version:1,offsetSeconds:reviewed.offset,method:'reviewed-shot-alignment'};
- return {jobId:j.id,videoId:j.video_id,matchId:match,prefix:viewer.prefix,manifest,source,annotations,alignment};
+ return {jobId:j.id,videoId:j.video_id,matchId:match,prefix:viewer.prefix,manifest,source,annotations,alignment:uploadAlignment(j.video_id,source)??alignment};
 }
 export function trackingChunkReader(prefix:string,signal:AbortSignal){
  const {client,Bucket}=videoStorage();

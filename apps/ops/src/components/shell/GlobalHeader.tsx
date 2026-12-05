@@ -34,7 +34,7 @@ export function GlobalHeader({ userEmail = null, scoped = false }: { userEmail?:
 
       <div className="gright">
         {!scoped&&<AnalysisTasks/>}
-        <a className="iconbtn" href="/downloads/padel-nachos-scout-0.2.21.zip" download="padel-nachos-scout-0.2.21.zip" aria-label="Download scouting extension" title="Download Scout v0.2.21 · installation guide and Mac / Windows helpers">
+        <a className="iconbtn" href="/downloads/padel-nachos-scout-0.2.22.zip" download="padel-nachos-scout-0.2.22.zip" aria-label="Download scouting extension" title="Download Scout v0.2.22 · installation guide and Mac / Windows helpers">
           <Icon id="download" />
         </a>
         <span className="envpill"><span className="d" />Prod</span>

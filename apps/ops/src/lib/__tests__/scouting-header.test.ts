@@ -15,7 +15,7 @@ it('shares brand, download, theme and account controls without mounting administ
  expect(screen.queryByAltText('Padel Nachos')).toBeNull()
  expect(screen.getByRole('link',{name:'Padel Labs · Matches'}).querySelector('img')?.alt).toBe('Padel Labs')
  expect(screen.getByRole('link',{name:'Padel Labs · Matches'}).getAttribute('href')).toBe('/scouting')
- expect(screen.getByRole('link',{name:'Download scouting extension'}).getAttribute('href')).toContain('0.2.21.zip')
+ expect(screen.getByRole('link',{name:'Download scouting extension'}).getAttribute('href')).toContain('0.2.22.zip')
  expect(screen.getByRole('button',{name:'Toggle theme'})).toBeTruthy()
  expect(screen.getByRole('link',{name:'Matches'}).getAttribute('aria-current')).toBe('page')
  expect(screen.queryByLabelText('Search admin')).toBeNull()

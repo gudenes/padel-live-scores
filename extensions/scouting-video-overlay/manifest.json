@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Padel Labs Scout",
   "description": "Scout padel matches with video controls, keyboard shortcuts, scoring and synced match insights.",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",

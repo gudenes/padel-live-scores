@@ -17,4 +17,4 @@ export function seekLiveCommand(state,bridge,message){
 }
 
 // Explicit restart/replay can cross a reload boundary for the same YouTube video; scoring remains session-strict.
-export function canRestartLiveMedia(start,current){return !!start&&!!current&&typeof current.videoId==='string'&&current.videoId.length>0&&start.videoId===current.videoId&&start.mediaId==='youtube:'+current.videoId&&current.mediaId===start.mediaId;}
+export function canRestartLiveMedia(start,current){return !!start&&!!current&&typeof current.videoId==='string'&&current.videoId.length>0&&start.videoId===current.videoId&&(start.mediaId==='youtube:'+current.videoId||start.mediaId==='upload:'+current.videoId)&&current.mediaId===start.mediaId;}

@@ -59,6 +59,10 @@ export function validateVideoState(raw){
  const settings=raw.setup??{};
  const setup=validateSetup({names:settings.names,firstServer:settings.firstServer,otherServer:settings.otherServer,rule:settings.rule,startingScore:settings.startingScore,firstServerUnknown:settings.firstServerUnknown,coaches:settings.coaches,otherServerUnknown:settings.otherServerUnknown,onboardingComplete:settings.onboardingComplete});
  if(settings.suppressedBreaks!==undefined)setup.suppressedBreaks=validateSuppressedBreaks(settings.suppressedBreaks);
+ if(settings.processedVideoId!==undefined){
+  if(typeof settings.processedVideoId!=='string'||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(settings.processedVideoId))throw Error('Invalid processed upload.');
+  setup.processedVideoId=settings.processedVideoId;
+ }
  const pageUrl=videoPageUrl(settings.videoPageUrl);if(pageUrl)setup.videoPageUrl=pageUrl;
  const sourceUrl=replaySource(settings.videoSourceUrl);if(sourceUrl)setup.videoSourceUrl=sourceUrl;
  if(settings.near!==undefined){if(!['a','b'].includes(settings.near))throw Error('Invalid court end.');setup.near=settings.near;}
@@ -74,6 +78,11 @@ export function validateVideoState(raw){
   result.rallies.push(r);
  }
  if(result.pending&&(ids.has(result.pending.id)||result.pending.end))throw Error('Invalid open rally.');
+ if(setup.processedVideoId){
+  for(const rally of [...result.rallies,...result.cancelled,result.pending].filter(Boolean)){
+   if(rally.start.videoId!==setup.processedVideoId||rally.start.mediaId!=='upload:'+setup.processedVideoId)throw Error('This rally belongs to another video.');
+  }
+ }
  return result;
 }
 export function videoPayload(state){return validateVideoState({version:1,...(state.captureMode?{captureMode:state.captureMode}:{}),label:state.label,setup:state.setup,rallies:state.rallies,cancelled:state.cancelled,pending:state.pending,scoutingTime:state.scoutingTime});}
