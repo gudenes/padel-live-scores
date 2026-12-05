@@ -1,4 +1,5 @@
 'use client';
+import type {MatchReviewContext} from '@/lib/scouting/review-context';
 import {useEffect,useState} from 'react';
 import type {MovementPoint} from '@/lib/scouting/movement-breakdown';
 import {MovementDetails} from './MovementCharts';
@@ -6,9 +7,9 @@ import './movement-dashboard.css';
 import {useAnalysisResult} from '@/lib/scouting/use-analysis-result';
 type Movement={distance_m:number;inferred_distance_m:number;max_speed_kmh:number|null;average_speed_kmh:number|null;average_coverage_s:number};
 type Result={matchId:string;duration_s:number;players:Record<string,Movement>};
-function LegacyMovementPerformance({players,scope,focusedPlayer,context}:{players:{id:string;name:string;avatar:string}[];scope:string;points?:MovementPoint[];focusedPlayer:number|null;onReviewMovement?:(t:number,playerKey:string)=>void;context?:{matchId:string;manual:boolean}}){
+function LegacyMovementPerformance({players,scope,focusedPlayer,context}:{players:{id:string;name:string;avatar:string}[];scope:string;points?:MovementPoint[];focusedPlayer:number|null;onReviewMovement?:(t:number,playerKey:string)=>void;context?:MatchReviewContext}){
  const state=useAnalysisResult(context),[legacy,setLegacy]=useState<Result|null>(null),result=state.result;
- useEffect(()=>{if(!context||context.matchId!=='53969a2c-431f-4ccc-a0e0-fc4cc84bcdfa'||!state.loaded||state.videoId)return;let active=true;fetch('/lab-vision/match1/performance.json').then(r=>r.json()).then(d=>{if(active)setLegacy(d)}).catch(()=>{});return()=>{active=false}},[context?.matchId,state.loaded,state.videoId]);
+ useEffect(()=>{if(!context||context.shareToken||context.matchId!=='53969a2c-431f-4ccc-a0e0-fc4cc84bcdfa'||!state.loaded||state.videoId)return;let active=true;fetch('/lab-vision/match1/performance.json').then(r=>r.json()).then(d=>{if(active)setLegacy(d)}).catch(()=>{});return()=>{active=false}},[context?.matchId,context?.shareToken,state.loaded,state.videoId]);
  if(!context||(!result&&(!legacy||state.videoId)))return null;
  const manifest=result?.manifest,summary=manifest?`${manifest.partial?'Sample':'Match analysis'} · ${Math.round(manifest.end-manifest.start)} seconds processed · ${Math.floor(manifest.start/60)}:${String(Math.floor(manifest.start%60)).padStart(2,'0')}–${Math.floor(manifest.end/60)}:${String(Math.floor(manifest.end%60)).padStart(2,'0')}`:'Full match';
  const metric=(p:{id:string;name:string})=>{if(!manifest)return legacy?.players[p.id];const identity=manifest.players.find(n=>n.id===p.id)||manifest.players.find(n=>!n.id&&n.name===p.name);return identity?manifest.performance[identity.key] as Movement:undefined};

@@ -1,7 +1,11 @@
 let externalClock=0;
 const query=new URLSearchParams(location.search),job=query.get('job');
 const dynamicJob=job&&/^[a-f0-9-]{36}$/.test(job)?job:null;
-const assetBase=dynamicJob?`/api/internal/lab-vision/assets/${dynamicJob}/`:'../match1/';
+// Shared reports retain their path-scoped visitor cookie for every tracking request.
+const requestedBase=query.get('assets');
+const sharedBase=requestedBase&&/^\/(?:s\/[A-Za-z0-9_-]{22}|shared\/report\/[A-Za-z0-9_-]{43})\/data\/assets\/[a-f0-9-]{36}\/$/.test(requestedBase)&&requestedBase.endsWith(`/${dynamicJob}/`)?requestedBase:null;
+if(requestedBase&&!sharedBase)throw Error('Invalid shared tracking source');
+const assetBase=sharedBase||(dynamicJob?`/api/internal/lab-vision/assets/${dynamicJob}/`:'../match1/');
 const fullMatch=query.has('full');
 const manifest=fullMatch?await fetch(assetBase+'manifest.json').then(r=>{if(!r.ok)throw Error("Tracking manifest unavailable");return r.json()}):null;
 import * as THREE from 'three';

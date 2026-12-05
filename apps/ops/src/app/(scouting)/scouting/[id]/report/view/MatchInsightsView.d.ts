@@ -5,7 +5,7 @@ export function MatchInsightsView(props: {
   shared?: boolean;
   matchFinished?: boolean;
   pregameMatchId?: string;
-  reviewContext?: {matchId:string;manual:boolean;userId:string};
+  reviewContext?: {matchId:string;manual:boolean;userId:string;shareToken?:string};
   onScopeChange: (scope:string) => void;
   reports: ReactNode;
 }): ReactNode;

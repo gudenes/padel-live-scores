@@ -31,7 +31,7 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
   let session=(await db.query(manual?'select document,players,revision,updated_at from operator_manual_video_scouting_sessions where match_id=$1':'select document,players,revision,updated_at from operator_video_scouting_sessions where match_id=$1',[id])).rows[0]
   if(!session&&!manual){source='admin';session=(await db.query('select document,players,revision,updated_at from operator_scouting_sessions where match_id=$1',[id])).rows[0]}
   if(!session)return json({error:'Save scouting before sharing this report.'},404)
-  const snapshot=reportView(savedReport(session,source),await reportContext(id,manual))
+  const snapshot={...reportView(savedReport(session,source),await reportContext(id,manual)),matchKind:manual?'manual':'canonical'}
   // Preserve the connected source, including an admin's browser-only connection.
   snapshot.videoUrl=videoSource(videoUrl??snapshot.videoUrl??'')?.url??null
   snapshot.players=snapshot.players.map(p=>({id:p.id,name:p.name,shortName:p.shortName,avatar:p.avatar}))
