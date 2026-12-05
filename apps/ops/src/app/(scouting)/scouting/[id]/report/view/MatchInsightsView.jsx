@@ -328,7 +328,7 @@ function Panel({ title, sub, children, className = "" }) {
   );
 }
 export function MatchInsightsView({ data, onScopeChange, reports, shared = false, pregameMatchId, reviewContext, matchFinished = data.finished }) {
-  const sharedVideo=useSharedVideo(shared?reviewContext?.shareToken:undefined);
+  const sharedVideo=useSharedVideo(shared?reviewContext?.shareToken:undefined,data.processedVideoId);
   const headerSentinel=useRef(null);
   const heroRef=useRef(null),expandedHeight=useRef(0);
   const [headerSpace,setHeaderSpace]=useState(0);

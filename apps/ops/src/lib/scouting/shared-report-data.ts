@@ -3,7 +3,7 @@ import {GetObjectCommand} from '@aws-sdk/client-s3'
 import {videoStorage,videoStorageReady} from '@/lib/match-video-storage'
 import {streamMatchVideo} from '@/lib/match-video-playback'
 import {viewerFile,viewerChunk} from '@/lib/lab-vision-results'
-import {anchorAlignment,savedScout} from '@/lib/lab-vision/prepare-review'
+import {reviewUpload,anchorAlignment,savedScout} from '@/lib/lab-vision/prepare-review'
 import {shotMapInput,trackingChunkReader} from '@/lib/lab-vision/prepare-shot-map'
 import {buildShotMap,currentPublishedShotMap,shotMapRevision} from '@/lib/lab-vision/shot-map-publication'
 import type {ShotMapData} from '@/lib/lab-vision/shot-map'
@@ -28,7 +28,7 @@ async function video(req:Request,a:Access,playback:boolean,head:boolean){
 async function analysis(req:Request,a:Access){
  const id=new URL(req.url).searchParams.get('video')
  if(id&&!videoUuid.test(id))return json({error:'Invalid video.'},400)
- const v=(await a.db.query("select id,calibration_setup from public.match_video_uploads where match_id=$1 and match_kind=$2 and status='ready' and ($3::uuid is null or id=$3::uuid) order by completed_at desc limit 1",[a.matchId,a.kind,id])).rows[0]
+ const v=await reviewUpload(a.matchId,a.kind,id,a.db)
  if(!v)return json({result:null,videoId:null})
  const j=(await a.db.query("select id,setup,result,updated_at from lab_vision_jobs where video_id=$1 and status='complete' and result->'viewer' is not null order by (setup->>'analysisSeconds')::numeric desc,updated_at desc limit 1",[v.id])).rows[0]
  if(!j?.result?.viewer?.manifest)return json({result:null,videoId:v.id})
@@ -36,6 +36,7 @@ async function analysis(req:Request,a:Access){
  if(setup?.scoutingAnchor){try{const alignment=anchorAlignment(setup,await savedScout(a.matchId,a.kind,a.db));if(alignment)manifest.scoutingAlignment=alignment}catch{/* Never guess after scouting has changed. */}}
  const reviewed=(await a.db.query('select payload from lab_vision_annotation_alignments where job_id=$1',[j.id])).rows[0]?.payload
  if(!manifest.scoutingAlignment?.segments?.length&&reviewed&&reviewed.method!=='user-first-scouted-point'&&Number.isFinite(reviewed.offset))manifest.scoutingAlignment={version:1,offsetSeconds:reviewed.offset,method:'reviewed-shot-alignment'}
+ if(v.source_clock)manifest.scoutingAlignment={version:1,offsetSeconds:0,method:'source-video-seconds'}
  return json({videoId:v.id,result:{id:j.id,videoId:v.id,updatedAt:j.updated_at,manifest,assetBase:`${a.base}/assets/${j.id}/`}})
 }
 

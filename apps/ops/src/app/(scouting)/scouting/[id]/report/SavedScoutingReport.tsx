@@ -86,7 +86,7 @@ export default function SavedScoutingReport({
               : "video-scouting"
             : "scouting";
         const response = await fetch(
-          liveReview ? `/api/internal/scouting/${encodeURIComponent(matchId)}/live-session` : `/api/internal/${path}/${encodeURIComponent(matchId)}`,
+          liveReview ? `/api/internal/scouting/${encodeURIComponent(matchId)}/live-session${manual?"?kind=manual":""}` : `/api/internal/${path}/${encodeURIComponent(matchId)}`,
           { cache: "no-store", signal: controller.signal }
         );
         const data = await response.json();
@@ -96,7 +96,7 @@ export default function SavedScoutingReport({
         if (data.session) {
           if (active){
             setReport(savedReport(data.session as SavedSession, source));
-            setCanResume(!liveReview&&!manual&&data.canResume===true);
+            setCanResume(!liveReview&&(!manual||!!data.session.document?.setup?.processedVideoId)&&data.canResume===true);
             setResumeInExtension(data.session.document?.captureMode!=='standalone');
           }
           return;
@@ -219,7 +219,7 @@ export default function SavedScoutingReport({
         </div>
         <ReportActions
           shareAction={canShare&&report?<ShareReport manual={manual} matchId={matchId} firstPointId={data?.scopes.all.points[0]?.id}/>:undefined}
-          resumeAction={!loading&&!error&&canResume&&report?.model.score.phase!=='finished'?<ScoutLaunchMenu matchId={matchId} continuing extension={resumeInExtension} label="Scouting options" placement="below"/>:undefined}
+          resumeAction={!loading&&!error&&canResume&&report?.model.score.phase!=='finished'?data?.processedVideoId?<Link className="ui-btn" data-variant="secondary" href={`/scouting/${manual?'manual/':''}${matchId}/report?tab=live`}>Resume video scouting</Link>:<ScoutLaunchMenu matchId={matchId} continuing extension={resumeInExtension} label="Scouting options" placement="below"/>:undefined}
           loading={loading}
           scope={scope}
           canExport={canExport && !exporting}
@@ -293,7 +293,7 @@ export default function SavedScoutingReport({
           }
         />
       ) : hasMatch ? (
-        <PbpInsightsView matchId={manual ? undefined : matchId} context={context} onScopeChange={setScope} />
+        <PbpInsightsView reviewContext={{matchId,manual,userId}} matchId={manual ? undefined : matchId} context={context} onScopeChange={setScope} />
       ) : (
         <section className={`ui-panel ${styles.chartPanel}`}>
           <h2>No saved scouting for this match</h2>

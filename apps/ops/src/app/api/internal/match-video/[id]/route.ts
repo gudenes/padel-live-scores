@@ -24,7 +24,9 @@ export async function GET(req:Request,ctx:Context){
  const a=await access(req,ctx);if(a.error)return a.error
  if(!videoStorageReady())return json({configured:false,canUpload:false,video:null})
  try{
-  const {rows}=await pgPool().query("select * from public.match_video_uploads where match_id=$1 and match_kind=$2 and status='ready' order by completed_at desc limit 1",[a.id,a.kind])
+  const videoId=new URL(req.url).searchParams.get('video')
+  if(videoId&&!videoUuid.test(videoId))return json({error:'Invalid upload.'},400)
+  const {rows}=await pgPool().query("select * from public.match_video_uploads where match_id=$1 and match_kind=$2 and status='ready' and ($3::uuid is null or id=$3) order by completed_at desc limit 1",[a.id,a.kind,videoId])
   return json({configured:true,canUpload:!!a.user.isOperator,video:rows[0]?await playbackVideo(rows[0]):null})
  }catch{return json({error:'Hosted video is unavailable. Please retry.'},503)}
 }

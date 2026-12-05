@@ -25,3 +25,9 @@ export function validScoutingAlignment(a:ScoutingAlignment){
  }
  return true;
 }
+
+// A scout recorded on the original upload already uses the worker's file clock.
+export function uploadAlignment(videoId:string,source:{originalDocument?:{setup?:{processedVideoId?:string}}}|null){
+ if(!videoId||source?.originalDocument?.setup?.processedVideoId!==videoId)return null
+ return {version:1 as const,offsetSeconds:0,method:'source-video-seconds'}
+}

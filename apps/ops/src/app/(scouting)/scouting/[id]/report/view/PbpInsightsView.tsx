@@ -3,7 +3,9 @@ import Link from "next/link";
 import PreGameComparison from "./PreGameComparison";
 import {playerProfileHref} from "@/lib/scouting/navigation";
 import { useEffect, useState } from "react";
-import type { ReportContext } from "@/lib/scouting/report-view";
+import VideoReview from "./VideoReview";
+import type {ReviewContext} from "./ReviewNotes";
+import {compactPlayerName, type ReportContext } from "@/lib/scouting/report-view";
 import { pbpAnalysis } from "@/lib/scouting/pbp-report";
 import { Clock, CaretDown } from "./Icons";
 import "./report-view.css";
@@ -21,9 +23,11 @@ export default function PbpInsightsView({
   context,
   matchId,
   onScopeChange,
+  reviewContext,
 }: {
   context: ReportContext;
   matchId?: string;
+  reviewContext?: ReviewContext;
   onScopeChange: (scope: string) => void;
 }) {
   const [scope, setScope] = useState("all"),
@@ -33,7 +37,8 @@ export default function PbpInsightsView({
   useEffect(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem('pn-pbp-view:' + location.pathname) || '{}');
-      if (['Pre-game','Overview','Match flow','Players','Points & shots','Data coverage'].includes(saved.tab) && (saved.tab !== 'Pre-game' || matchId)) setTab(saved.tab);
+      if (reviewContext && (new URLSearchParams(location.search).get('analysis')==='1' || saved.tab==='Video review')) setTab('Video review');
+      else if (['Pre-game','Overview','Match flow','Players','Points & shots','Data coverage'].includes(saved.tab) && (saved.tab !== 'Pre-game' || matchId)) setTab(saved.tab);
       if (saved.scope === 'all' || /^[1-5]$/.test(saved.scope)) { setScope(saved.scope); onScopeChange(saved.scope); }
       if (typeof saved.selected === 'string') setSelected(saved.selected);
     } catch { /* Browsing works without storage. */ }
@@ -272,6 +277,7 @@ export default function PbpInsightsView({
             "Players",
             "Points & shots",
             "Data coverage",
+            ...(reviewContext ? ["Video review"] : []),
             ...(matchId && context.status === "finished" ? ["Pre-game"] : []),
           ].map((t) => (
             <button
@@ -283,7 +289,7 @@ export default function PbpInsightsView({
             </button>
           ))}
         </div>
-        {tab !== "Pre-game" && <div className="toolbar">
+        {tab !== "Video review" && tab !== "Pre-game" && <div className="toolbar">
           <div className="seg">
             {["all", ...availableSets.map(String)].map((key) => (
               <button
@@ -302,6 +308,10 @@ export default function PbpInsightsView({
         </div>}
         {data.excludedRecords>0&&<p className="coverageNotice">{data.excludedRecords} PBP record(s) fall outside the official finished set’s game count and are excluded from summary stats. Raw exports retain them.</p>}<div className="tabContent" key={tab}>
           {tab === "Pre-game" && matchId && <PreGameComparison matchId={matchId}/>}
+          {tab === "Video review" && reviewContext && <VideoReview scope="all" reviewContext={reviewContext} data={{
+            meta:context.meta, sets, videoUrl:null, replayAlignment:null, scopes:{all:{points:[],taps:[]}},
+            players:players.map(p=>({...p,shortName:compactPlayerName(p.display_name||p.name),avatar:context.avatars[p.id]||p.avatar_url||"/scouting/player-placeholder.svg"}))
+          }}/>}
           {tab === "Overview" && (
             <>
               {momentum}

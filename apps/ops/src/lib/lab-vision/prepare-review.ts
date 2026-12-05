@@ -1,3 +1,4 @@
+import {uploadAlignment} from '../scouting/scouting-alignment'
 import {pgPool} from '@/lib/db'
 import {scoutingShots} from './scouting-shots'
 import type {VideoSetup} from '@/lib/scouting/video-setup'
@@ -7,6 +8,16 @@ export async function savedScout(matchId:string,kind:string,db:any=pgPool()){
  const table=kind==='manual'?'operator_manual_video_scouting_sessions':'operator_video_scouting_sessions'
  const row=(await db.query(`select document,players from public.${table} where match_id=$1`,[matchId])).rows[0]
  return row?{matchId,players:row.players,originalDocument:row.document}:null
+}
+// The upload ID in the scout is stable even if a newer recording is added to the match.
+export async function reviewUpload(matchId:string,kind:string,videoId:string|null,db:any){
+ const table=kind==='manual'?'operator_manual_video_scouting_sessions':'operator_video_scouting_sessions'
+ const {rows}=await db.query(`select v.id,v.calibration_setup,
+   (s.document->'setup'->>'processedVideoId'=v.id::text) as source_clock
+   from public.match_video_uploads v left join public.${table} s on s.match_id=v.match_id
+   where v.match_id=$1 and v.match_kind=$2 and v.status='ready' and ($3::uuid is null or v.id=$3)
+   order by source_clock desc nulls last,v.completed_at desc limit 1`,[matchId,kind,videoId])
+ return rows[0]
 }
 export function anchorAlignment(setup:VideoSetup,source:any){
  const a=setup.scoutingAnchor;if(!a)return null
@@ -30,8 +41,13 @@ export async function prepareReview(job:any,manifest:any,db:any=pgPool()){
  const source=await savedScout(video.match_id,video.match_kind,db)
  const movement=movementReview(manifest)
  if(!source)return {status:'scouting_unavailable',movement}
- const project=scoutingShots(source),alignment=anchorAlignment(job.setup,source)
- await db.query('insert into lab_vision_annotation_projects(match_id,source) values($1,$2) on conflict(match_id) do nothing',[video.match_id,source])
+ const project=scoutingShots(source)
+ if(uploadAlignment(job.video_id,source)){
+  // The workspace reads the live scout. Freezing a project here would lose subsequent points.
+  return {status:project.shots.length?'ready':'scouting_unavailable',proposalCount:project.shots.length,points:project.points,movement}
+ }
+ const alignment=anchorAlignment(job.setup,source)
+ if(!source.originalDocument?.setup?.processedVideoId)await db.query('insert into lab_vision_annotation_projects(match_id,source) values($1,$2) on conflict(match_id) do nothing',[video.match_id,source])
  if(alignment)await db.query('insert into lab_vision_annotation_alignments(job_id,payload,updated_by) values($1,$2,$3) on conflict(job_id) do nothing',[job.id,{offset:alignment.offsetSeconds,anchorVideoTime:job.setup.scoutingAnchor.videoTime,confirmedAt:new Date().toISOString(),method:alignment.method},job.owner_user_id])
  return {status:alignment?'ready':'alignment_required',proposalCount:project.shots.length,points:project.points,movement}
 }

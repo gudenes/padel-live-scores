@@ -20,7 +20,7 @@ panel="import {liveWorkspace} from '../live-workspace.mjs';\n"+panel;
 panel=panel.replace("let state=null", "const paintWorkspace=liveWorkspace();\nlet state=null");
 panel=panel.replace(renderAnchor,renderAnchor+'paintWorkspace();');
 await writeFile(path.join(target,'panel.mjs'),panel);
-await writeFile(path.join(target,'report-link.mjs'),"export function adminReportUrl(m){return m?.id?'/scouting/'+encodeURIComponent(m.id)+'/report'+(new URL(location.href).searchParams.get('liveLab')==='1'?'?liveReview=1':''):null;}\n");
+await writeFile(path.join(target,'report-link.mjs'),"export function adminReportUrl(m){return m?.id?'/scouting/'+(new URL(location.href).searchParams.get('kind')==='manual'?'manual/':'')+encodeURIComponent(m.id)+'/report'+(new URL(location.href).searchParams.get('liveLab')==='1'?'?liveReview=1':''):null;}\n");
 let html=await readFile(path.join(source,'panel.html'),'utf8');
 html=html.replace('old bookmarks stay in your export, but replay in a new playback session is not yet supported.','YouTube points can be replayed after reconnecting the same video. Red Bull TV requires the same player session and available replay buffer. Timestamps can shift after a broadcast ends.');
 html=html.replace('</head>','<link rel="stylesheet" href="local-test.css"><link rel="stylesheet" href="../live-workspace.css"></head>').replace('<body>','<body class="scout-booting"><section id="scout-loading"><h2 id="scout-loading-title">Preparing your scout</h2><p id="scout-loading-status">Connecting to your video…</p><button class="ui-btn" id="scout-loading-retry" hidden>Try again</button></section><p class="local-test-note">Live video test · background saves to local server · Finish scouting to review</p>');

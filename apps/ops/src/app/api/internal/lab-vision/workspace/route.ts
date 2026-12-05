@@ -1,3 +1,4 @@
+import {uploadAlignment} from '@/lib/scouting/scouting-alignment'
 import {labelProgress} from '@/lib/lab-vision/video-status'
 import {anchorAlignment,movementReview,prepareReview} from '@/lib/lab-vision/prepare-review'
 import {auth} from '@/lib/auth'
@@ -20,6 +21,7 @@ export async function GET(req:Request){const u=await access();if(!u)return json(
  if(new URL(req.url).searchParams.get('shots')==='1'){
   try{
    const source=await annotationProject(j.match_id,j.match_kind);const project=scoutingShots(source)
+   if(uploadAlignment(j.video_id,source))return json({...project,alignment:{offset:0,anchorVideoTime:project.firstStart,method:'source-video-seconds'}})
    const savedAlignment=(await pgPool().query('select payload from lab_vision_annotation_alignments where job_id=$1',[id])).rows[0]?.payload??null
    const derived=anchorAlignment(j.setup,source);const alignment=(savedAlignment?.method!=='user-first-scouted-point'?savedAlignment:null)??(derived?{offset:derived.offsetSeconds,anchorVideoTime:j.setup.scoutingAnchor.videoTime}:null);return json({...project,alignment})
   }catch(e){return json({error:e instanceof Error?e.message:'Scouting-shot proposals unavailable.'},409)}
