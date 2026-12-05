@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { savedReport, type SavedSession } from "@/lib/scouting/saved-report";
 import {fullMatchVisionData, fullExportDefinitions, completeMatchCsvParts} from "@/lib/scouting/full-match-data";
 import { completeMatchExport } from "@/lib/scouting/complete-match-export";
+import { completeMatchJsonBlob } from "@/lib/scouting/json-export";
 import { pointsCsv, sessionExport } from "@/lib/scouting/export";
 import {
   DEFAULT_METHODOLOGY,
@@ -122,13 +123,13 @@ export default function SavedScoutingReport({
     hasMatch = (context.players?.length ?? 0) > 0,
     canExport = !loading && !error && (!!report || hasMatch);
   function download(
-    content: string | string[],
+    content: string | string[] | Blob,
     extension: "json" | "csv",
     source: string,
     scoped = false
   ) {
     const url = URL.createObjectURL(
-      new Blob(Array.isArray(content) ? content : [content], {
+      content instanceof Blob ? content : new Blob(Array.isArray(content) ? content : [content], {
         type:
           extension === "json" ? "application/json" : "text/csv;charset=utf-8",
       })
@@ -189,7 +190,7 @@ export default function SavedScoutingReport({
       const complete = completeMatchExport(payload, data, analysis);
       const computerVision = await fullMatchVisionData(matchId, manual, analysis.result, setExportProgress);
       const exported = {...complete, exportSchemaVersion: 3, exportedAt: new Date().toISOString(), exportDefinitions: fullExportDefinitions, computerVision};
-      download(format === "csv" ? completeMatchCsvParts(exported) : JSON.stringify(exported, null, 2), format, "match");
+      download(format === "csv" ? completeMatchCsvParts(exported) : await completeMatchJsonBlob(exported, setExportProgress), format, "match");
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "Could not export all match data.");
     } finally {
