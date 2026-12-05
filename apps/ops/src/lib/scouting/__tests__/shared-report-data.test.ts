@@ -1,4 +1,5 @@
 import {beforeEach,expect,it,vi} from 'vitest'
+import {NextRequest} from 'next/server'
 const m=vi.hoisted(()=>({query:vi.fn(),send:vi.fn(),ready:vi.fn(),input:vi.fn(),published:vi.fn(),build:vi.fn(),reader:vi.fn()}))
 vi.mock('server-only',()=>({}))
 vi.mock('@/lib/db',()=>({pgPool:()=>({query:m.query})}))
@@ -23,6 +24,13 @@ const request=(path:string,options:{token?:string;cookie?:string;range?:string;q
  return new Request(`https://admin.padellabs.tech${sharedReportDataBase(t)}/${path}${options.query??''}`,{method:options.method??'GET',headers:{cookie:options.cookie??`${visitorCookie(shareTokenHash(t))}=${session}`,...(options.range?{range:options.range}:{})}})
 }
 const rows=(...values:unknown[])=>({rows:values})
+// Next wraps route requests with a proxy whose accessors use the real request.
+const routeRequest=(req:Request)=>new Proxy(new NextRequest(req),{
+ get(target,property){
+  const value=Reflect.get(target,property,target)
+  return typeof value==='function'?value.bind(target):value
+ },
+})
 beforeEach(()=>{
  vi.clearAllMocks();m.ready.mockReturnValue(true)
  m.query.mockImplementation(async(sql:string,args:unknown[])=>{
@@ -51,6 +59,18 @@ it('serves both report URL formats under their existing visitor-cookie path',()=
 it.each(['video','video/playback','analysis',`assets/${job}/000.json`,`shot-map/${job}`,'notes'])('requires verified visitor before reading %s',async path=>{
  expect((await GET(request(path,{cookie:''}),ctx(path))).status).toBe(401)
  expect(m.query).not.toHaveBeenCalled();expect(m.send).not.toHaveBeenCalled()
+})
+it('rejects anonymous proxied Next requests without accessing match data',async()=>{
+ const response=await GET(routeRequest(request('video',{cookie:''})),ctx('video'))
+ expect(response.status).toBe(401)
+ expect(m.query).not.toHaveBeenCalled();expect(m.send).not.toHaveBeenCalled()
+})
+it('reads the verified session from a proxied Next request and supports playback ranges',async()=>{
+ const path='video/playback'
+ const response=await GET(routeRequest(request(path,{query:`?video=${video}`,range:'bytes=10-19'})),ctx(path))
+ expect(response.status).toBe(206)
+ expect(m.query.mock.calls[0][1]).toEqual([shareTokenHash(token),shareTokenHash(session)])
+ expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([10,11,12,13,14,15,16,17,18,19])
 })
 it('rejects invalid tokens and another report cookie before querying the database',async()=>{
  expect((await GET(request('video'),ctx('video','bad'))).status).toBe(404)
