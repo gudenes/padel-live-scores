@@ -1,4 +1,6 @@
 import {loadMexicoWeek, mexicoWeekDate, mexicoWeekOffset, MEXICO_WEEK_START, MEXICO_WEEK_RESULT} from '@/lib/mexico-major-week'
+import { readWeeklyAwards } from '@/lib/weekly-awards'
+import { selectWeeklyAward } from '@/lib/play-weekly-award'
 import {shortLivedLoader} from '@/lib/short-lived-loader'
 import {parseMemberAppearance,type MemberAppearance} from '@/lib/member-appearance'
 // Leaderboard: realised net winnings from settled plays. Wallet spending is irrelevant.
@@ -198,10 +200,16 @@ export async function GET(req: Request) {
     isMe: entry.userId === userId,
   })
 
+  const weekProvisional = period === 'week' && isMexicoWeek && mexico.pending
+  const award = period === 'week' && weekOffset > 0 && !weekProvisional
+    ? selectWeeklyAward(await readWeeklyAwards(), weekOffset)
+    : null
+
   return Response.json({
     period,
     ...weekNavigation,
-    weekProvisional: period==='week' && isMexicoWeek && mexico.pending,
+    weekProvisional,
+    confirmedWinnerId: award?.winnerUserId ?? null,
     hasSimulation: simulations.length > 0,
     rows: ranked.map(toRow),
     // Social standings include inactive friends, without awarding global ranks.

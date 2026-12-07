@@ -2143,6 +2143,7 @@
       "findMe": "O meu lugar",
       "openPlayer": "Ver {name}, posição {rank}",
       "player": "Jogador",
+      "unranked": "Sem posição",
       "myProfile": "O meu perfil",
       "simulationNote": "Inclui jogadores simulados. Os saldos pertencem à simulação; não participam em prémios.",
       "humanRank": "#{rank} entre jogadores",

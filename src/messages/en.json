@@ -2175,6 +2175,7 @@
       "findMe": "Find me",
       "openPlayer": "View {name}, rank {rank}",
       "player": "Player",
+      "unranked": "Unranked",
       "myProfile": "My profile",
       "simulationNote": "Simulated players are included. Their totals belong to the simulation; they are excluded from prizes.",
       "humanRank": "#{rank} among players",

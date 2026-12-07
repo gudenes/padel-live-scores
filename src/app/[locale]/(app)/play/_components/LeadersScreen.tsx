@@ -91,6 +91,8 @@ export default function LeadersScreen({
   const ownRow = useRef<HTMLButtonElement>(null)
   const [selected, setSelected] = useState<PlayLeader | null>(null)
   const [expanded, setExpanded] = useState(false)
+  const rankedViewer = board?.me
+  const viewer = rankedViewer ?? board?.friendRows?.find(row => row.isMe)
   const rows = board?.rows ?? []
   const friendRows=useMemo(()=>{
     const ids=new Set(follows.ids)
@@ -148,6 +150,20 @@ export default function LeadersScreen({
         </div>}
       </div>}
 
+      <section className={styles.summary} aria-label={t('leaders.summaryTitle')}>
+        <div className={styles.summaryHead}>
+          {viewer && <LeaderAvatar leader={viewer} size={40}/>}
+          <strong>{viewer?.displayName || t('leaders.summaryTitle')}</strong>
+          <Press size="size-sm" intent="intent-ghost" onClick={() => router.push('/profile')}>{t('leaders.myProfile')}</Press>
+        </div>
+        {status === 'ready' && <div className={styles.summaryStats}>
+          <div><strong>{rankedViewer ? '#' + rankedViewer.rank : t('leaders.unranked')}</strong><span>{t('leaders.yourPosition')}</span></div>
+          <div><strong data-loss={(rankedViewer?.netWinnings ?? 0) < 0}>{formatGuacas(rankedViewer?.netWinnings ?? 0,locale)} <GuacaCoin size={18}/></strong><span>{t('leaders.netWinnings')}</span></div>
+          <div><strong>{available == null ? '—' : formatGuacas(available,locale)} <GuacaCoin size={18}/></strong><span>{t('leaders.available')}</span></div>
+        </div>}
+        {rankedViewer?.move != null && <Move move={rankedViewer.move}/>}
+      </section>
+
       {status === 'loading' && (
         <div style={{ paddingTop: 16 }}>
           <SkeletonList rows={6} height={48} />
@@ -179,19 +195,6 @@ export default function LeadersScreen({
         </section>
       )}
 
-      {status === 'ready' && board?.me && <section className={styles.summary} aria-label={t('leaders.summaryTitle')}>
-        <div className={styles.summaryHead}>
-          <LeaderAvatar leader={board.me} size={40}/>
-          <strong>{t('leaders.summaryTitle')}</strong>
-          <Press size="size-sm" intent="intent-ghost" onClick={() => router.push('/profile')}>{t('leaders.myProfile')}</Press>
-        </div>
-        <div className={styles.summaryStats}>
-          <div><strong>#{board.me.rank}</strong><span>{t('leaders.yourPosition')}</span></div>
-          <div><strong data-loss={board.me.netWinnings < 0}>{formatGuacas(board.me.netWinnings,locale)} <GuacaCoin size={18}/></strong><span>{t('leaders.netWinnings')}</span></div>
-          <div><strong>{available == null ? '—' : formatGuacas(available,locale)} <GuacaCoin size={18}/></strong><span>{t('leaders.available')}</span></div>
-        </div>
-        {board.me.move != null && <Move move={board.me.move}/>}
-      </section>}
       <div className={styles.scope}>
         <div className={`pl-per ${styles.audienceSelector}`} role="group" aria-label={t('leaders.audience')}>
           <button type="button" className={!followingOnly?'pl-on':undefined} aria-pressed={!followingOnly} onClick={()=>setFollowingOnly(false)}>{t('leaders.global')}</button>
@@ -223,7 +226,7 @@ export default function LeadersScreen({
             <button type="button" data-podium={l.rank <= 3 ? l.rank : undefined} data-tone={l.rank % 3} ref={l.isMe ? ownRow : undefined} className={`pl-lbr ${styles.row}${l.isMe ? ' pl-me' : ''}`} key={l.userId ?? `r${k}`} onClick={() => setSelected(l)} aria-label={t('leaders.openPlayer', { name: nameOf(l), rank: l.rank })}>
               <div className="pl-r">{l.rank || (k + 1)}</div>
               <span className={styles.rankedAvatar}>
-                {l.rank === 1 && <svg className={styles.crown} viewBox="0 0 24 18" aria-hidden="true"><path d="M2 4l5 4 5-7 5 7 5-4-3 12H5Z" fill="currentColor" stroke="#8a651c" strokeWidth="1.2" strokeLinejoin="round"/><path d="M6 13h12" stroke="#fff0ad" strokeWidth="1.5"/></svg>}
+                {period === 'week' && !!board?.confirmedWinnerId && l.userId === board.confirmedWinnerId && <svg className={styles.crown} viewBox="0 0 24 18" aria-hidden="true"><path d="M2 4l5 4 5-7 5 7 5-4-3 12H5Z" fill="currentColor" stroke="#8a651c" strokeWidth="1.2" strokeLinejoin="round"/><path d="M6 13h12" stroke="#fff0ad" strokeWidth="1.5"/></svg>}
                 <LeaderAvatar leader={l} size={28} />
               </span>
               <div className="pl-who2">
