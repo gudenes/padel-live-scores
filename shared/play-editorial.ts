@@ -1,4 +1,6 @@
 /** Shared, versioned authoring contract. Resolver parameters are derived, never raw UI JSON. */
+export const EDITORIAL_TOURNAMENT_LEVELS: readonly string[] = ['p1', 'p2', 'major', 'finals']
+
 export const EDITORIAL_FAMILIES = {
   champion: { label: 'Tournament champion', resolver: 'tournament.pair_champion_v1', horizon: 'tournament' },
   round: { label: 'Reach a round', resolver: 'tournament.pair_reaches_round_v1', horizon: 'tournament' },

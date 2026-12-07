@@ -1,7 +1,7 @@
 import { auth } from '@/lib/auth'
 import { serviceClient } from '@/lib/supabase'
 import { previewEditorial } from '@/lib/play-editorial-service'
-import { validateEditorialConfig } from '../../../../../../../shared/play-editorial'
+import { EDITORIAL_TOURNAMENT_LEVELS, validateEditorialConfig } from '../../../../../../../shared/play-editorial'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 const json = (value: unknown, status=200) => Response.json(value,{status,headers:{'Cache-Control':'no-store'}})
@@ -14,7 +14,7 @@ export async function GET() {
   const [drafts,players,tournaments] = await Promise.all([
     db.from('market_editorial_drafts').select('*').order('updated_at',{ascending:false}).limit(100),
     db.from('players').select('id,name,category,ranking').not('ranking','is',null).lte('ranking',200).order('ranking').limit(500),
-    db.from('tournaments').select('id,name,starts_at,ends_at,level').in('level',['p1','p2','major'])
+    db.from('tournaments').select('id,name,starts_at,ends_at,level').in('level',EDITORIAL_TOURNAMENT_LEVELS)
       .gte('starts_at',new Date(Date.now()-14*86400000).toISOString()).lte('starts_at',new Date(Date.now()+180*86400000).toISOString()).order('starts_at').limit(150),
   ])
   const error=[drafts,players,tournaments].find(r=>r.error)?.error
