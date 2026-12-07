@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { EDITORIAL_FAMILIES, validateEditorialConfig, editorialBindingErrors, editorialParams, editorialCopy } from '../../../../shared/play-editorial'
+import { EDITORIAL_TOURNAMENT_LEVELS, EDITORIAL_FAMILIES, validateEditorialConfig, editorialBindingErrors, editorialParams, editorialCopy } from '../../../../shared/play-editorial'
 import type { ResolverContext } from '../../../../padelgod/src/lib/market-resolvers/types'
 import { pairWinsTournament, pairReachesRound, otherPairWinsTournament, pairTitleCount, playerReachesRanking } from '../../../../padelgod/src/lib/market-resolvers/selected-beta'
 
@@ -28,7 +28,7 @@ export async function previewEditorial(db: SupabaseClient, raw: unknown, now = n
   for (const result of [playersResult,eventsResult,seasonResult,templateResult]) if (result.error) throw new Error(result.error.message)
   const players = (playersResult.data ?? []) as Row[], events = ((eventsResult.data ?? []) as Row[]).sort((a,b)=>String(a.id).localeCompare(String(b.id)))
   if (players.length !== c.playerIds.length || players.some(p => p.category !== c.category)) errors.push('Player records must exist and match the selected draw.')
-  if (events.length !== c.tournamentIds.length || events.some(t => !['p1','p2','major'].includes(String(t.level)))) errors.push('Choose verified Premier P1/P2/Major events.')
+  if (events.length !== c.tournamentIds.length || events.some(t => !EDITORIAL_TOURNAMENT_LEVELS.includes(String(t.level)))) errors.push('Choose a verified Premier Padel event (P1, P2, Major, or Finals).')
   const season = seasonResult.data
   if (!season || Date.parse(season.starts_at) > now.getTime() || Date.parse(c.voidAfter) >= Date.parse(season.ends_at)) errors.push('An active season must cover the full review window.')
   if (!templateResult.data?.enabled) errors.push('This template is disabled in Templates.')

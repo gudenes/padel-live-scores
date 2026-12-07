@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { EditorialConfig } from '../../../../shared/play-editorial'
+import { EDITORIAL_TOURNAMENT_LEVELS, type EditorialConfig } from '../../../../shared/play-editorial'
 import { previewEditorial, type EditorialPreview } from './play-editorial-service'
 
 export interface SuggestionEvent { id: string; name: string; starts_at: string; ends_at: string; level: string }
@@ -72,7 +72,7 @@ export function matchingTournamentMarket(config: EditorialConfig, markets: Exist
 export async function loadTournamentSuggestions(db: SupabaseClient, tournamentId: string | null, now = new Date(), locksAt = ''): Promise<TournamentSuggestions> {
   if (tournamentId && !UUID.test(tournamentId)) throw new Error('Invalid tournament ID.')
   const eventsResult = await db.from('tournaments').select('id,name,starts_at,ends_at,level')
-    .in('level',['p1','p2','major']).gte('ends_at', now.toISOString().slice(0,10))
+    .in('level',EDITORIAL_TOURNAMENT_LEVELS).gte('ends_at', now.toISOString().slice(0,10))
     .lte('starts_at', new Date(now.getTime() + 30 * DAY).toISOString()).order('starts_at').limit(100)
   if (eventsResult.error) throw new Error(eventsResult.error.message)
   const events = (eventsResult.data ?? []) as SuggestionEvent[]

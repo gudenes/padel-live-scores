@@ -51,6 +51,13 @@ describe('publication preview',()=>{
   expect(result.boundMatchId).toBeTruthy()
  })
 
+ it('accepts Premier Finals and excludes other circuits from tournament previews', async () => {
+  const tournament = {id:event, name:'Finals', starts_at:'2026-09-28', ends_at:'2026-10-04'}
+  const preview = (level:string) => previewEditorial(database({tournaments:[{...tournament, level}]}), config, now)
+  expect((await preview('finals')).errors).toEqual([])
+  expect((await preview('fip_promises')).errors).toContain('Choose a verified Premier Padel event (P1, P2, Major, or Finals).')
+ })
+
  it('binds the next match and current model instead of client supplied prices',async()=>{
   const p=await previewEditorial(database(),{...config,probability:.2},now)
   expect(p.errors).toEqual([]);expect(p.probability).toBe(.6);expect(p.locksAt).toBe('2026-09-29T15:00:00Z');expect(p.boundMatchId).toBeTruthy()
