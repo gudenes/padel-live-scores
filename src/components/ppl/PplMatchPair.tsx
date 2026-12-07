@@ -1,4 +1,6 @@
 'use client'
+import { needsLightPplCrest } from '@/lib/ppl-crest'
+import crestStyles from '@/components/ppl/PplCrest.module.css'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { resolvePplPairTeam, type PplTeamIdentity, type PplSeasonIdentity } from '@/lib/ppl-team-identity'
@@ -6,7 +8,7 @@ import { PplTeamTrigger } from './PplTeamDialog'
 import Avatar from '@/components/Avatar'
 
 /** Uses the recorded match and tie, never the players' current memberships. */
-export default function PplMatchPair({ matchId, pair }: { matchId: string; pair: 1 | 2 }) {
+export default function PplMatchPair({ matchId, pair, variant = 'inline' }: { matchId: string; pair: 1 | 2; variant?: 'inline' | 'champion' }) {
   const [result, setResult] = useState<{ matchId: string; pair: 1 | 2; selection: ReturnType<typeof resolvePplPairTeam> } | null>(null)
   const selection = result?.matchId === matchId && result.pair === pair ? result.selection : null
   useEffect(() => {
@@ -30,7 +32,7 @@ export default function PplMatchPair({ matchId, pair }: { matchId: string; pair:
     return () => { active = false }
   }, [matchId,pair])
   if (!selection) return null
-  return <PplTeamTrigger selection={{teamId:selection.team.id,seasonId:selection.season.id,level:selection.level,initialView:'matches'}} style={{display:'inline-flex',alignItems:'center',gap:5,minHeight:32,color:'#fff',fontSize:11,fontWeight:600,background:'transparent',border:0,cursor:'pointer'}}>
-    <Avatar src={selection.team.crest_url} alt={selection.team.name} size={16} unoptimized />{selection.team.name} <span aria-hidden="true">›</span>
+  return <PplTeamTrigger selection={{teamId:selection.team.id,seasonId:selection.season.id,level:selection.level,initialView:'matches'}} style={{display:'inline-flex',alignItems:'center',gap:variant === 'champion' ? 10 : 5,minHeight:variant === 'champion' ? 44 : 32,color:'#fff',fontSize:variant === 'champion' ? 20 : 11,fontWeight:variant === 'champion' ? 800 : 600,lineHeight:1.2,maxWidth:'100%',marginBottom:variant === 'champion' ? 8 : 0,background:'transparent',border:0,cursor:'pointer'}}>
+    <Avatar className={`${crestStyles.crest} ${needsLightPplCrest(selection.team.name) ? crestStyles.light : ''}`} src={selection.team.crest_url} alt="" size={variant === 'champion' ? 36 : 16} unoptimized /><span style={{overflowWrap:'anywhere'}}>{selection.team.name}</span> <span aria-hidden="true">›</span>
   </PplTeamTrigger>
 }

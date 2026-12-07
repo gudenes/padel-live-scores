@@ -1,4 +1,6 @@
 'use client'
+import { needsLightPplCrest } from '@/lib/ppl-crest'
+import crestStyles from '@/components/ppl/PplCrest.module.css'
 
 // The standings card that sits above the PPL event list.
 //
@@ -151,7 +153,7 @@ function Crest({ name, url, color }: { name: string; url: string | null; color: 
     // Plain <img>, not next/image: these crests are on
     // firebasestorage.googleapis.com, which is not in next.config's
     // remotePatterns. next/image would refuse the host outright.
-    <img
+    <img className={`${crestStyles.crest} ${needsLightPplCrest(name) ? crestStyles.light : ''}`}
       src={url} alt={name} onError={() => setErr(true)}
       style={{
         width: 22, height: 22, borderRadius: '50%', objectFit: 'contain',

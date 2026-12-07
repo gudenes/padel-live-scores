@@ -2837,6 +2837,10 @@
     "imageAlt": "Amigos a jogar padel com o cartão Amazon de 50 € do prémio semanal"
   },
   "competitionLabels": {
+    "groupStage": "Fase de grupos",
+    "preliminaryRound": "Ronda preliminar",
+    "thirdPlace": "Terceiro lugar",
+    "matchTiebreak": "Set decisivo: super tie-break",
     "back": "Voltar",
     "notFound": "Partida não encontrada",
     "winner": "Vencedor",
