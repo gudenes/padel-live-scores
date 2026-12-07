@@ -10,6 +10,7 @@ import type { Logger } from 'pino'
 import { bFromMaxLoss, seedShares } from '../lib/lmsr.js'
 import { applyCaps, FIXED_SEED_SOURCE, passesGates, type Candidate, type Gates } from '../lib/market-gates.js'
 import { matchRowToCandidate, seedSpecForTemplate, type MatchRow } from '../lib/market-candidates.js'
+import { isProbabilityLevel } from '../lib/probability-eligibility.js'
 import { isPremierTier } from './match-stats-fetcher.js'
 import {
   BAGEL_LINE_RESOLVER,
@@ -284,7 +285,7 @@ export async function runMarketGenerator(
     'tournaments',
   ) as { id: string; level: string | null; name: string | null }[]
 
-  const premierTours = tours.filter(t => isPremierTier(t.level))
+  const premierTours = tours.filter(t => isProbabilityLevel(t.level) || isPremierTier(t.level))
   const premierIds = premierTours.map(t => t.id)
   if (premierIds.length === 0) return finish()
 

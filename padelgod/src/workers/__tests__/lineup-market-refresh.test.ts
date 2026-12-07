@@ -10,9 +10,10 @@ function client(rows:unknown[],error:unknown=null){
 const opts={dryRun:false,generateMarkets:true,generatorDryRun:false}
 beforeEach(()=>{vi.clearAllMocks();snapshot.mockResolvedValue({failed:0,matchPredictionsWritten:1});generator.mockResolvedValue({created:1,errors:0,capDrops:[],gateDrops:[]})})
 describe('lineup recovery',()=>{
- it('includes Round of 64 in the recovery query',async()=>{
+ it('includes Premier Finals and Round of 64 in the recovery query',async()=>{
   const supabase=client([])
   await runLineupMarketRefresh({supabase,...opts})
+  expect(supabase.from().in).toHaveBeenCalledWith('tournament.level',expect.arrayContaining(['finals','fip_gold']))
   expect(supabase.from().in).toHaveBeenCalledWith('round_canonical',expect.arrayContaining(['R64']))
  })
  it('does not train or publish with no pending complete upcoming lineups',async()=>{
