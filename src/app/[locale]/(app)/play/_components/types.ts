@@ -226,6 +226,7 @@ export interface PlayLeader {
 }
 
 export interface PlayLeaderboard {
+  confirmedWinnerId?: string | null
   weekProvisional?: boolean
   friendRows?: PlayLeader[]
   weekOffset?: number
@@ -570,5 +571,5 @@ export function parseLeaderboard(payload: unknown): PlayLeaderboard {
     })
   }
   const friendRows=Array.isArray(r.friendRows)?r.friendRows.map((item,i)=>one(item,i+1,false)).filter((row):row is PlayLeader=>row!==null):undefined
-  return { weekProvisional: r.weekProvisional === true, friendRows, weekOffset: asNumber(r.weekOffset) ?? undefined, previousWeek: asNumber(r.previousWeek), nextWeek: asNumber(r.nextWeek), hasSimulation: r.hasSimulation === true, rows, me: one(pick(r, 'me'), rows.length + 1, true) }
+  return { confirmedWinnerId: asString(r.confirmedWinnerId) || null, weekProvisional: r.weekProvisional === true, friendRows, weekOffset: asNumber(r.weekOffset) ?? undefined, previousWeek: asNumber(r.previousWeek), nextWeek: asNumber(r.nextWeek), hasSimulation: r.hasSimulation === true, rows, me: one(pick(r, 'me'), rows.length + 1, true) }
 }

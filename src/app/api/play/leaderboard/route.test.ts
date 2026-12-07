@@ -1,5 +1,7 @@
 import {beforeEach,expect,it,vi} from 'vitest'
 const m=vi.hoisted(()=>({access:vi.fn(),from:vi.fn(),season:vi.fn(),sim:vi.fn(),mexico:vi.fn(),rows:{} as Record<string,unknown[]>,calls:[] as Array<[string,string,unknown[]]>}))
+const awards = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/weekly-awards', () => ({readWeeklyAwards: awards}))
 vi.mock('@/lib/play-access',()=>({requirePlayAccess:m.access}))
 vi.mock('../_shared',()=>({getActiveSeason:m.season,playNotFound:()=>Response.json({}, {status:404})}))
 vi.mock('@/lib/local-simulation-leaders',()=>({loadSimulationLeaderboard:async()=>({activityDates:[],leaders:m.sim})}))
@@ -7,7 +9,7 @@ vi.mock('@/lib/mexico-major-week',async(importOriginal)=>({...await importOrigin
 import {leaderboardWeek} from '@/lib/leaderboard-week'
 import {GET} from './route'
 beforeEach(()=>{
- vi.useRealTimers();vi.clearAllMocks();m.calls=[];m.mexico.mockResolvedValue({markets:[],pending:false})
+ vi.useRealTimers();vi.clearAllMocks();awards.mockResolvedValue([]);m.calls=[];m.mexico.mockResolvedValue({markets:[],pending:false})
  m.rows={markets:[],market_trades:[{user_id:'pending',created_at:new Date().toISOString()},{user_id:'pending',created_at:new Date().toISOString()}],profiles:[]}
  m.from.mockImplementation((table:string)=>{
   const q:Record<string,unknown>={then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({data:m.rows[table]??[],error:null}).then(resolve)}
@@ -102,4 +104,24 @@ it('returns to the current week when Mexico finishes without counting its final 
  expect(old).toMatchObject({weekOffset:1,weekProvisional:false})
  expect(m.calls).toContainEqual(['market_payouts','in',['market_id',['final']]])
  vi.useRealTimers()
+})
+
+it('returns a champion only for the selected, closed week with a confirmed award', async () => {
+ vi.useFakeTimers()
+ try {
+  vi.setSystemTime(new Date('2026-12-07T12:00:00Z'))
+  const winnerUserId = '11111111-1111-4111-8111-111111111111'
+  const award = {id:'award',status:'confirmed',weekStart:'2026-11-30',winnerUserId,prize:{en:'Prize'},winningReason:{en:'Result'}}
+  awards.mockResolvedValue([award])
+  m.rows.market_trades = [0,1,2].map(offset=>({user_id:winnerUserId,created_at:leaderboardWeek(offset).start}))
+  const winner = async (period:string,week:number) => (await (await GET(new Request('https://test/api/play/leaderboard?period='+period+'&week='+week))).json()).confirmedWinnerId
+  expect(await winner('week',0)).toBeNull()
+  expect(await winner('week',1)).toBe(winnerUserId)
+  expect(await winner('week',2)).toBeNull()
+  expect(await winner('season',1)).toBeNull()
+  awards.mockResolvedValue([{...award,status:'draft'}])
+  expect(await winner('week',1)).toBeNull()
+  awards.mockResolvedValue([{...award,closedAt:'2026-12-08T12:00:00Z'}])
+  expect(await winner('week',1)).toBeNull()
+ } finally { vi.useRealTimers() }
 })
