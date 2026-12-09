@@ -4,7 +4,8 @@ import {pgPool} from '@/lib/db'
 const headers = {'Cache-Control':'private, no-store'}
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const pageSize = 20
-const fields = 'id, coalesce(nullif(display_name,\'\'),name) AS name, name AS "fullName", country, ranking AS rank'
+const fields = `id, coalesce(nullif(display_name,''),name) AS name, name AS "fullName", country, ranking AS rank,
+  coalesce(nullif(btrim(avatar_url),''),nullif(btrim(photo_url),'')) AS avatar`
 const order = ' ORDER BY ranking ASC NULLS LAST, name ASC, id ASC'
 
 function error(status:number, message:string) {
