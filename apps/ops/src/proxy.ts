@@ -28,4 +28,4 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const handler = await authenticatedProxy as unknown as NextMiddleware
   return handler(request, event)
 }
-export const config = { matcher: ['/((?!api/(?:health|version)/?$|api/mcp(?:/|$)|mcp/authorize(?:/|$)|\\.well-known/|api/auth|api/provider/(?:player-summaries|match-review|roster-matches)/?$|api/provider/movement/?$|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|woff2?)$).*)'] }
+export const config = { matcher: ['/((?!api/(?:health|version)/?$|api/mcp(?:/|$)|mcp/authorize(?:/|$)|\\.well-known/|api/auth|api/provider/(?:player-summaries|match-review|roster-matches|player-directory)/?$|api/provider/movement/?$|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|woff2?)$).*)'] }
