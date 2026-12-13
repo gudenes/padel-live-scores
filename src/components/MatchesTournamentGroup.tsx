@@ -24,6 +24,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@/i18n/navigation'
 import { FlagImage } from '@/components/FlagImage'
+import { tournamentDisplayName } from '@/lib/tournament-display-name'
 import { MatchCard } from '@/components/MatchCard'
 import {
   levelLabel,
@@ -323,7 +324,7 @@ export default function MatchesTournamentGroup({ group }: { group: TournamentGro
                 maxWidth: '100%',
               }}
             >
-              {group.tournamentName}
+              {tournamentDisplayName(group.tournamentName, group.tournamentLevel)}
             </Link>
             {tournamentStatusPill && (
               <span

@@ -17,6 +17,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { localDayRangeUtc, isIsoDate, formatIsoInTz } from './locale-time'
 import { hydrateThinPlayers } from './thin-match-player'
 import { fetchMatchesHiddenTiers, tierExclusionFilter } from './tier-visibility'
+import { isCurrentLiveMatch } from './current-live-matches'
 import {
   isPremierLevel,
   levelTierWeight,
@@ -234,7 +235,7 @@ export async function fetchMatchesDay(
 
   const live = matches.filter(
     (m) =>
-      (m.status === 'live' || m.status === 'on_court') &&
+      isCurrentLiveMatch(m) &&
       (isToday || inWindow(m.scheduled_at)),
   )
   const upcoming = matches.filter(

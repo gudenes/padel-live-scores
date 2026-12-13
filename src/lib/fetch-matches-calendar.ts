@@ -31,6 +31,7 @@ import {
   getLocaleTodayIso,
 } from './locale-time'
 import { fetchMatchesHiddenTiers, tierExclusionFilter } from './tier-visibility'
+import { fetchCurrentLiveCount } from './current-live-matches'
 
 /** How far ahead we look for "next match" data. 30 days covers any
  *  realistic upcoming Premier event without pulling unbounded rows. */
@@ -82,10 +83,7 @@ export async function fetchMatchesCalendar(
   const horizonIso = addDaysIso(todayIso, LOOKAHEAD_DAYS, tz)
   const horizonStartUtc = dateAtTzMidnight(horizonIso, tz)
 
-  // Two queries in parallel: window scan for the picker + a cheap count
-  // of in-play matches for the LIVE pill's tap-or-toast decision. The
-  // count uses `head:true` so PostgREST returns only the row count, not
-  // the rows themselves.
+  // Window scan for the picker and the shared visible, current live count.
   // Operator-hidden tiers (tier_visibility.show_on_matches = false) must
   // not light up a day pill or the LIVE pill over a list that won't show
   // them. The inner join is only added when something is hidden.
@@ -100,18 +98,13 @@ export async function fetchMatchesCalendar(
     .not('scheduled_at', 'is', null)
     .gte('scheduled_at', todayStartUtc.toISOString())
     .lt('scheduled_at', horizonStartUtc.toISOString())
-  let liveQuery = supabase
-    .from('matches')
-    .select(`id${tierJoin}`, { count: 'exact', head: true })
-    .in('status', ['live', 'on_court'])
   if (tierFilter) {
     windowQuery = windowQuery.or(tierFilter, { referencedTable: 'tournament' })
-    liveQuery = liveQuery.or(tierFilter, { referencedTable: 'tournament' })
   }
 
   const [windowRes, liveRes] = await Promise.all([
     windowQuery.limit(SELECT_LIMIT),
-    liveQuery,
+    fetchCurrentLiveCount(supabase, now.getTime()).catch(() => 0),
   ])
 
   if (windowRes.error) {
@@ -134,7 +127,7 @@ export async function fetchMatchesCalendar(
 
   const sorted = Array.from(seen).sort()
   const maxScheduledIso = sorted.length > 0 ? sorted[sorted.length - 1] : null
-  const hasLiveNow = !liveRes.error && (liveRes.count ?? 0) > 0
+  const hasLiveNow = liveRes > 0
   return { daysWithMatches: sorted, maxScheduledIso, todayIso, hasLiveNow }
 }
 
