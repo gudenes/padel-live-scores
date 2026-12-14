@@ -1069,7 +1069,7 @@ body:has(.pl-root) .v3-nav-tab { flex:1; min-width:0; padding-left:4px !importan
 
 /* Native vertical browsing keeps every market and its actions in document order. */
 .pl-natural-feed { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:14px 14px 24px; display:flex; flex-direction:column; gap:16px; overscroll-behavior-y:contain; touch-action:pan-y; }
-.pl-natural-feed:focus-visible { outline:2px solid var(--lime); outline-offset:-3px; }
+
 .pl-natural-feed .pl-market-group > .pl-mcard { position:relative; inset:auto; flex:none; width:100%; min-height:370px; will-change:auto; transform:none; touch-action:pan-y; }
 .pl-natural-feed .pl-details-nudge { margin-top:auto; }
 @media(max-height:740px) { .pl-natural-feed { padding-top:10px; } .pl-natural-feed .pl-market-group > .pl-mcard { min-height:350px; } }

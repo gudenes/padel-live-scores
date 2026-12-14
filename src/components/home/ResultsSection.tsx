@@ -7,6 +7,7 @@ import { useFormatter } from 'next-intl'
 import { DATE_SHORT } from '@/lib/format-patterns'
 import { ResultCard } from '@/components/ResultCard'
 import { levelTierWeight } from '@/lib/tournament-labels'
+import { tournamentDisplayName } from '@/lib/tournament-display-name'
 import {
   GREEN, BG_CARD, MUTED, BORDER, CHUNKY,
   FlagImg, titleCase, countryName, hasPlayers,
@@ -145,7 +146,7 @@ function ResultsSectionInner({ matches }: { matches: Match[] }) {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <span style={{ fontSize: 12, fontWeight: 700, color: '#fff', lineHeight: 1.3 }}>
-                      {titleCase(group.tournament?.name ?? 'Unknown')}
+                      {tournamentDisplayName(titleCase(group.tournament?.name ?? 'Unknown'), group.tournament?.level)}
                     </span>
                     {stage && (
                       <span style={{

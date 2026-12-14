@@ -49,7 +49,7 @@ export default function MarketFeed({ markets, positions, onViewPositions, onChoo
     handled.current = completedTrade
     resume.current = null
   }, [completedTrade, positions, groups])
-  return <div ref={feed} className="pl-natural-feed" role="region" aria-label={t('subnav.markets')} tabIndex={0}>
+  return <div ref={feed} className="pl-natural-feed" role="region" aria-label={t('subnav.markets')}>
     {groups.map(group => {
       const market = group.questions[0]
       if (market.matchId && !market.editorial) return <div className="pl-market-group" data-feed-group={group.id} key={group.id}><MatchMarketCard markets={group.questions} positions={positions} onChoose={choose} onDetail={detail} onViewPositions={onViewPositions}/></div>

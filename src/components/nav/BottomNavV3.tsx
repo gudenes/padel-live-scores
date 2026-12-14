@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, Link } from '@/i18n/navigation'
 import { useTranslations } from 'next-intl'
 import { supabase } from '@/lib/supabase'
+import { fetchCurrentLiveCount } from '@/lib/current-live-matches'
 import { useFeedLastVisit } from '@/hooks/useFeedLastVisit'
 import { useRankingsLastVisit } from '@/hooks/useRankingsLastVisit'
 import { formatYearWeek } from '@/lib/iso-year-week'
@@ -234,7 +235,7 @@ export default function BottomNavV3() {
     async function fetchBadges() {
       try {
         const [liveRes, newsRes, rankingsRes] = await Promise.all([
-          supabase.from('matches').select('*', { count: 'exact', head: true }).eq('status', 'live'),
+          fetchCurrentLiveCount(supabase).catch(() => 0),
           PREDICT_LAUNCH_ENABLED ? Promise.resolve({count:0}) : supabase.from('articles').select('*', { count: 'exact', head: true })
             .eq('status', 'active')
             .gt('published_at', feedLastVisit),
@@ -252,7 +253,7 @@ export default function BottomNavV3() {
             .maybeSingle(),
         ])
         if (cancelled) return
-        setLiveCount(liveRes.count ?? 0)
+        setLiveCount(liveRes)
         setNewsCount(newsRes.count ?? 0)
         const row = rankingsRes.data as { ranking_date: string | null } | null
         setLatestRankingsWeek(formatYearWeek(row?.ranking_date))

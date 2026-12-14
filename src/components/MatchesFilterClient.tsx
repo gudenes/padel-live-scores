@@ -88,7 +88,10 @@ export default function MatchesFilterClient({
 
   const applyFilters = useCallback(() => {
     const root = document.getElementById(rootId)
-    if (!root) return
+    if (!root) {
+      setEmptyAfterFilter(false)
+      return
+    }
 
     let visibleMatches = 0
 
@@ -164,7 +167,7 @@ export default function MatchesFilterClient({
       if (visible) visibleMatches++
     })
 
-    setEmptyAfterFilter(visibleMatches === 0)
+    setEmptyAfterFilter(matchNodes.length > 0 && visibleMatches === 0)
   }, [filters, rootId])
 
   // Re-apply on every filter change, AFTER hydration. Pre-hydration we'd

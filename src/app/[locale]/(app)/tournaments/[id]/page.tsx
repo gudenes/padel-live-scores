@@ -2326,7 +2326,7 @@ function V3Overview({ tournament, allMatches, genderFilter, genderColor, availab
 
       {/* Defending Champion (from previous edition, if we can find it) */}
       {defendingChampion && previousEdition && (
-        <Link href={`/tournaments/${previousEdition.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
+        <Link href={`/tournaments/${previousEdition.id}?category=${genderFilter}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
           <ChampionTile
             label={tTournament('defendingChampion')}
             year={defendingChampion.year}
@@ -2342,7 +2342,7 @@ function V3Overview({ tournament, allMatches, genderFilter, genderColor, availab
       {/* Fallback: previous edition exists but no champion data.
           Still give the user a way to open it. */}
       {!defendingChampion && previousEdition && (
-        <Link href={`/tournaments/${previousEdition.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block', marginBottom: 10 }}>
+        <Link href={`/tournaments/${previousEdition.id}?category=${genderFilter}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block', marginBottom: 10 }}>
           <div style={{
             background: BG_CARD,
             clipPath: CHUNKY.card,

@@ -79,7 +79,7 @@ function makeFakeSupabase(scheduledAtRows: Array<string | null>, error: string |
       return builder
     },
     then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
-      Promise.resolve({ count: liveCount, error: null }).then(res, rej),
+      Promise.resolve({ data: Array.from({ length: liveCount }, () => ({ status: 'live', tournament: { ends_at: null } })), error: null }).then(res, rej),
     not: (col: string, op: string, val: unknown) => {
       captured.filters.push(['not', col, op, val])
       return builder
@@ -208,7 +208,7 @@ describe('fetchMatchesCalendar', () => {
 
     const selects = capturedQuery.filters.filter((f) => f[0] === 'select')
     expect(selects).toHaveLength(2)
-    for (const s of selects) expect(s[1]).toContain('tournament:tournaments!inner(level)')
+    for (const s of selects) expect(s[1]).toContain('tournament:tournaments!inner(')
 
     const ors = capturedQuery.filters.filter((f) => f[0] === 'or')
     expect(ors).toHaveLength(2)
@@ -218,11 +218,12 @@ describe('fetchMatchesCalendar', () => {
     }
   })
 
-  it('leaves both queries unjoined when nothing is hidden', async () => {
+  it('only requires a tournament for the live query when nothing is hidden', async () => {
     const { client, capturedQuery } = makeFakeSupabase([])
     await fetchMatchesCalendar(client, 'en', 'UTC', NOW)
     const selects = capturedQuery.filters.filter((f) => f[0] === 'select')
-    for (const s of selects) expect(s[1]).not.toContain('!inner')
+    expect(selects[0][1]).not.toContain('!inner')
+    expect(selects[1][1]).toContain('!inner')
     expect(capturedQuery.filters.filter((f) => f[0] === 'or')).toHaveLength(0)
   })
 
