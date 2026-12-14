@@ -235,7 +235,7 @@ export default function BottomNavV3() {
     async function fetchBadges() {
       try {
         const [liveRes, newsRes, rankingsRes] = await Promise.all([
-          fetchCurrentLiveCount(supabase),
+          fetchCurrentLiveCount(supabase).catch(() => 0),
           PREDICT_LAUNCH_ENABLED ? Promise.resolve({count:0}) : supabase.from('articles').select('*', { count: 'exact', head: true })
             .eq('status', 'active')
             .gt('published_at', feedLastVisit),

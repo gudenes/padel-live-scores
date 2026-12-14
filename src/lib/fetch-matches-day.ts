@@ -58,6 +58,7 @@ export interface MatchesDayMatch {
   status: string
   category: string | null
   scheduled_at: string | null
+  started_at: string | null
   finished_at: string | null
   duration: string | null
   round: string | null
@@ -125,7 +126,7 @@ const PLAYER_JOIN_FIELDS = `
 `
 
 const MATCH_SELECT = `
-  id, status, category, scheduled_at, finished_at, duration, round, court, court_order,
+  id, status, category, scheduled_at, started_at, finished_at, duration, round, court, court_order,
   schedule_label, winner_pair, late_hint, smart_schedule, pair1_seed, pair2_seed,
   pred_pair1_prob, pred_model_version, pred_computed_at,
   pair1_player1_name, pair1_player2_name, pair2_player1_name, pair2_player2_name,
