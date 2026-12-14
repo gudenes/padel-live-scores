@@ -59,7 +59,7 @@ export function AwardPopup({ award, viewerKey, onShown, onViewResults }: {
   const swipe = useSwipeDownToClose({ onClose: dismiss, scrollRef: sheet, disabled: !open })
   const date = (value: string) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${value}T12:00:00Z`))
   return <>
-    <dialog ref={dialog} className={styles.dialog} aria-label={`${t('champion')}: ${award.winnerName}`} onClick={event => { if (event.target === event.currentTarget) dismiss() }} onCancel={event => { event.preventDefault(); dismiss() }} onClose={() => { if (!dialog.current?.open) setOpen(false) }}>
+    <dialog ref={dialog} className={styles.dialog} aria-label={`${award.isWinner ? t('youWon') : award.firstChampion ? t('champion') : t('weekly')}: ${award.winnerName}`} onClick={event => { if (event.target === event.currentTarget) dismiss() }} onCancel={event => { event.preventDefault(); dismiss() }} onClose={() => { if (!dialog.current?.open) setOpen(false) }}>
       {open && <div ref={sheet} className={styles.sheet} {...swipe.bind} style={swipe.style}>
       <div className={styles.handle} aria-hidden="true" />
       <WeeklyCelebration viewerKey={viewerKey} isWinner={award.isWinner} onClose={dismiss} onViewResults={() => { dismiss(); onViewResults?.() }} closeLabel={t('close')} dismissLabel={t('dismiss')}
