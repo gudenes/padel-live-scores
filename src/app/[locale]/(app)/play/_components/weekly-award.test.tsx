@@ -107,3 +107,13 @@ it('opens standings only through the results action', () => {
   expect(navigate).toHaveBeenCalledOnce()
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+it('announces a new weekly champion to viewers who dismissed the first award', () => {
+  const view = show()
+  fireEvent.click(screen.getByRole('button', { name: messages.play.celebration.dismiss }))
+  view.unmount()
+  const next = { ...award, id: 'next-week', firstChampion: false, winnerName: 'New champion' }
+  show(<AwardPopup award={next} viewerKey="viewer" />)
+  expect(screen.getByRole('dialog', { name: `${messages.play.celebration.weekly}: New champion` })).toBeTruthy()
+  expect(screen.queryByText(messages.play.celebration.champion)).toBeNull()
+})

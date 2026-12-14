@@ -27,6 +27,8 @@ it('keeps the existing access gate and validates week input', async () => {
 })
 it('uses the saved member identity and personalizes only the authenticated winner', async () => {
   const response = await GET(request())
+  expect(table).toHaveBeenCalledWith('profiles')
+  expect(table).not.toHaveBeenCalledWith('play_access')
   expect(response.headers.get('Cache-Control')).toBe('private, no-store')
   expect(await response.json()).toMatchObject({ award: { winnerName: 'Actual member', isWinner: true, prize: award.prize, weekOffset: 1 } })
   access.mockResolvedValueOnce({ userId: 'other', supabase: { from: table } })
@@ -38,7 +40,7 @@ it('does not invent an award when configuration is absent or the week does not m
   expect((await (await GET(request('2'))).json()).award).toBeNull()
   expect(table).not.toHaveBeenCalled()
 })
-it('rejects nonmembers and returns a retryable error for invalid configuration', async () => {
+it('rejects missing profiles and returns a retryable error for invalid configuration', async () => {
   table.mockImplementation(() => { const query = { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }) }; query.select.mockReturnValue(query); query.eq.mockReturnValue(query); return query })
   expect((await (await GET(request())).json()).award).toBeNull()
   readAwards.mockRejectedValueOnce(new Error('invalid_json'))
