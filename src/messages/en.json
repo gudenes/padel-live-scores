@@ -2869,6 +2869,10 @@
     "imageAlt": "Friends playing padel with the weekly €50 Amazon gift card prize"
   },
   "competitionLabels": {
+    "groupStage": "Group stage",
+    "preliminaryRound": "Preliminary round",
+    "thirdPlace": "Third place",
+    "matchTiebreak": "Deciding set: match tiebreak",
     "back": "Back",
     "notFound": "Match not found",
     "winner": "Winner",

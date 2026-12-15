@@ -1,0 +1,10 @@
+/* Keep the original franchise colours and the complete crest artwork. */
+img.crest {
+  object-fit: contain;
+}
+
+img.light {
+  filter: brightness(0) invert(1);
+  background: transparent !important;
+  border-color: transparent !important;
+}

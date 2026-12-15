@@ -2837,6 +2837,10 @@
     "imageAlt": "Des amis jouent au padel avec la carte cadeau Amazon de 50 € du prix hebdomadaire"
   },
   "competitionLabels": {
+    "groupStage": "Phase de groupes",
+    "preliminaryRound": "Tour préliminaire",
+    "thirdPlace": "Troisième place",
+    "matchTiebreak": "Manche décisive : super tie-break",
     "back": "Retour",
     "notFound": "Match introuvable",
     "winner": "Vainqueur",

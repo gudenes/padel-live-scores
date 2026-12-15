@@ -1,4 +1,6 @@
 'use client'
+import { needsLightPplCrest } from '@/lib/ppl-crest'
+import crestStyles from '@/components/ppl/PplCrest.module.css'
 // src/app/[locale]/(app)/ppl/page.tsx
 // Pro Padel League hub — standings on two axes (division x scope) + events.
 //
@@ -399,7 +401,7 @@ function Crest({ name, url, color }: { name: string; url: string | null; color: 
     )
   }
   return (
-    <img
+    <img className={`${crestStyles.crest} ${needsLightPplCrest(name) ? crestStyles.light : ''}`}
       src={url} alt={name} onError={() => setErr(true)}
       style={{
         width: 40, height: 40, borderRadius: '50%', objectFit: 'contain',

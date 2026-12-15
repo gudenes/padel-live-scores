@@ -2837,6 +2837,10 @@
     "imageAlt": "Amici giocano a padel con il buono regalo Amazon da 50 € del premio settimanale"
   },
   "competitionLabels": {
+    "groupStage": "Fase a gironi",
+    "preliminaryRound": "Turno preliminare",
+    "thirdPlace": "Terzo posto",
+    "matchTiebreak": "Set decisivo: super tie-break",
     "back": "Indietro",
     "notFound": "Partita non trovata",
     "winner": "Vincitore",

@@ -43,6 +43,8 @@ import { getTierPill } from '@/lib/tournament-tier-style'
 import DrawTab from './DrawTab'
 import WorldCup from '@/components/world-cup/WorldCup'
 import WorldCupMatches from '@/components/world-cup/WorldCupMatches'
+import PplTournamentMatches from '@/components/ppl/PplTournamentMatches'
+import PplMatchPair from '@/components/ppl/PplMatchPair'
 import { WORLD_CUP } from '@/lib/world-cup'
 import ProjectionTab from './ProjectionTab'
 import { useHasEntries } from './useEntryList'
@@ -86,6 +88,8 @@ const FULL_COVERAGE_LEVELS = new Set(['major', 'p1', 'p2', 'finals', 'fip_platin
 // (Q1 first, Final last). Qualifying rounds always come before main
 // draw — they happen first chronologically.
 const ROUND_ORDER: Record<string, number> = {
+  'Group Stage': 11,
+  'Preliminary Round': 10,
   'Q1': 9,
   'Q2': 8,
   'Q3': 7,
@@ -94,6 +98,7 @@ const ROUND_ORDER: Record<string, number> = {
   'Round of 16': 4,
   'Quarterfinals': 3,
   'Semifinals': 2,
+  '3rd Place': 1.5,
   'Finals': 1,
 }
 
@@ -124,6 +129,9 @@ const ROUND_LABEL_TO_KEY: Record<string, string> = Object.fromEntries(
 function normalizeRoundFull(r: string): string {
   const key = r.toLowerCase().replace(/\s+/g, '')
   const map: Record<string, string> = {
+    'championship': 'Finals',
+    '3rdplace': '3rd Place',
+    'preliminaryround': 'Preliminary Round',
     'final': 'Finals',
     'finals': 'Finals',
     'f': 'Finals',
@@ -535,7 +543,8 @@ function TournamentDetail({ tournamentId }: { tournamentId: string }) {
       // fip-draw-populator inserts every bracket cell, including ones where
       // an opponent is still "winner of Q1 #N" — those belong in CUADRO,
       // not in the round chip strip on PARTIDAS.
-      if (!hasResolvedPair(m, 1) || !hasResolvedPair(m, 2)) continue
+      const isPpl = activeTournamentObj?.level === 'ppl' || activeTournamentObj?.level === 'ppl_ii'
+      if (!isPpl && (!hasResolvedPair(m, 1) || !hasResolvedPair(m, 2))) continue
       const r = m.round as string | null
       if (r) seen.add(normalizeRoundFull(r))
     }
@@ -574,11 +583,13 @@ function TournamentDetail({ tournamentId }: { tournamentId: string }) {
         if ((m as any).category !== genderFilter) continue
         if (normalizeRoundFull(m.round as string) !== round) continue
         const src = (m as any).scheduled_at ?? (m as any).started_at
-        if (src) dates.add(src.slice(0, 10))
+        if (src) dates.add(activeTournamentObj?.level === 'ppl' || activeTournamentObj?.level === 'ppl_ii'
+          ? new Intl.DateTimeFormat('en-CA', { timeZone: userTz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(src))
+          : src.slice(0, 10))
       }
       const sorted = [...dates].sort()
       if (sorted.length === 0) continue
-      const fmt = (iso: string) => format.dateTime(new Date(iso), DATE_SHORT)
+      const fmt = (iso: string) => format.dateTime(new Date(`${iso}T12:00:00Z`), { ...DATE_SHORT, timeZone: 'UTC' })
       map[round] = sorted.length === 1 ? fmt(sorted[0]) : `${fmt(sorted[0])} - ${fmt(sorted[sorted.length - 1])}`
     }
 
@@ -594,7 +605,7 @@ function TournamentDetail({ tournamentId }: { tournamentId: string }) {
     }
 
     return map
-  }, [allMatches, availableRounds, activeTournament, activeTournamentObj, genderFilter])
+  }, [allMatches, availableRounds, activeTournament, activeTournamentObj, genderFilter, userTz])
 
   // ── Auto-select round: live > today > most-advanced-finished > Q1 ──
   useEffect(() => {
@@ -1318,7 +1329,7 @@ function TournamentDetail({ tournamentId }: { tournamentId: string }) {
               )
               return (
                 <button
-                  key={competitionRoundLabel(round, labels)}
+                  key={round}
                   data-active={active ? 'true' : undefined}
                   onClick={() => setSelectedRound(round)}
                   style={{
@@ -1368,6 +1379,8 @@ function TournamentDetail({ tournamentId }: { tournamentId: string }) {
               Array.from({ length: 4 }).map((_, i) => (
                 <MatchCardSkeleton key={i} />
               ))
+            ) : activeTournamentObj?.level === 'ppl' || activeTournamentObj?.level === 'ppl_ii' ? (
+              <PplTournamentMatches tournamentId={tournamentId} matches={allMatches.filter(m => (m as any).category === genderFilter && (!selectedRound || normalizeRoundFull(m.round ?? '') === selectedRound))} category={genderFilter} genderColor={genderColor} locale={locale} userTz={userTz} level={activeTournamentObj.level} />
             ) : (
               <>
                 {liveMatches.length > 0 && (
@@ -1565,6 +1578,8 @@ function InfoRow({
 // ══════════════════════════════════════════════════════════════
 
 interface DefendingChampion {
+  matchId?: string
+  pair?: 1 | 2
   year: number
   names: string
   country1: string | null
@@ -1578,7 +1593,7 @@ interface DefendingChampion {
 // When `clickable` is true, an arrow appears on the right — the caller is
 // expected to wrap the tile in a Link / onClick handler.
 function ChampionTile({
-  label, year, names, country1, country2, accent, clickable = false,
+  label, year, names, country1, country2, accent, clickable = false, club,
 }: {
   label: string
   year: number
@@ -1587,6 +1602,7 @@ function ChampionTile({
   country2: string | null
   accent: string
   clickable?: boolean
+  club?: React.ReactNode
 }) {
   const labels = useTranslations('competitionLabels')
   // Convert any CSS color to rgba-ish tints for background + border.
@@ -1637,6 +1653,7 @@ function ChampionTile({
             <span style={{ fontSize: 9, color: accent, opacity: 0.7 }}>· {labels('viewEdition')}</span>
           )}
         </div>
+        {club}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           {/* Stacked overlapping flags — same pattern as latest results cards */}
           <div style={{ position: 'relative', width: 26, height: 20, flexShrink: 0 }}>
@@ -1704,7 +1721,7 @@ function V3Overview({ tournament, allMatches, genderFilter, genderColor, availab
     const country1 = winnerPlayers[0]?.country ?? null
     const country2 = winnerPlayers[1]?.country ?? null
     const year = tournament?.ends_at ? new Date(tournament.ends_at).getFullYear() : 0
-    return { year, names, country1, country2 }
+    return { year, names, country1, country2, matchId: finalMatch.id, pair: wp as 1 | 2 }
   }, [genderMatches, tournament?.ends_at])
 
   // ── Previous edition + defending champion lookup ──────────────
@@ -2316,6 +2333,7 @@ function V3Overview({ tournament, allMatches, genderFilter, genderColor, availab
       {currentChampion && (
         <ChampionTile
           label={tTournament('champion')}
+          club={(tournament?.level === 'ppl' || tournament?.level === 'ppl_ii') && currentChampion.matchId && currentChampion.pair ? <PplMatchPair matchId={currentChampion.matchId} pair={currentChampion.pair} variant="champion" /> : undefined}
           year={currentChampion.year}
           names={currentChampion.names}
           country1={currentChampion.country1}
@@ -2581,6 +2599,7 @@ function V3Story({ tournament, allMatches, genderFilter, genderColor, locale, us
               </div>
             </div>
 
+            {(tournament?.level === 'ppl' || tournament?.level === 'ppl_ii') && <PplMatchPair matchId={finalMatch.id} pair={winnerPair as 1 | 2} variant="champion" />}
             {/* Winner row */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
               <div style={{ display: 'flex', flexShrink: 0 }}>
