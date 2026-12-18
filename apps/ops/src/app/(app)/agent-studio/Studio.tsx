@@ -237,7 +237,7 @@ export default function Studio() {
   }
   const tools =
     Number(config.search && docs.some((d) => d.enabled && !d.pinned)) +
-    Number(config.evidence && !!context.trim())
+    Number(config.evidence === 'auto' && !!context.trim())
   const flow: [Tab, string, string, string, string][] = [
     ['Context', 'Message & access', 'users', labels[profile] + ' · Operator only', 'Message'],
     [
@@ -253,7 +253,11 @@ export default function Studio() {
       'grid',
       docs.filter((d) => d.enabled && d.pinned).length +
         ' pinned · ' +
-        (context.trim() && config.evidence ? 'Session available' : 'No session text'),
+        (context.trim() && config.evidence !== 'off'
+          ? config.evidence === 'always'
+            ? 'Session included'
+            : 'Session available'
+          : 'No session text'),
       'Context',
     ],
     [
@@ -564,11 +568,18 @@ export default function Studio() {
                   limit={2000}
                   onChange={(toolGuidance) => patch({ toolGuidance })}
                 />
-                <Switch
-                  label="Allow session lookup"
-                  value={config.evidence}
-                  update={(evidence) => patch({ evidence })}
-                />
+                <label className={css.field}>
+                  <b>Session context</b>
+                  <select
+                    className="ui-select"
+                    value={config.evidence}
+                    onChange={(e) => patch({ evidence: e.target.value as Settings['evidence'] })}
+                  >
+                    <option value="always">Always include when provided</option>
+                    <option value="auto">Let the model decide</option>
+                    <option value="off">Off</option>
+                  </select>
+                </label>
                 <Area
                   label="Current session only"
                   hint="Paste an approved sample report, score or observation…"
@@ -578,8 +589,8 @@ export default function Studio() {
                   onChange={setContext}
                 />
                 <p>
-                  Session text is available through the read_context tool. New session clears it. Add
-                  permanent context in Knowledge.
+                  Only the reply model receives session text. New session clears it. Add permanent context in
+                  Knowledge.
                 </p>
               </>
             )}

@@ -19,7 +19,7 @@ export function defaults(profile: Profile): Settings {
     history: 3,
     recall: true,
     search: true,
-    evidence: true,
+    evidence: profile === 'vision' ? 'always' : 'auto',
     citations: false,
     maxSources: 3,
     blocked: '',

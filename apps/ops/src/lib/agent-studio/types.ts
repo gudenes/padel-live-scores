@@ -21,7 +21,7 @@ export const settings = z
     history: z.number().int().min(0).max(8),
     recall: z.boolean(),
     search: z.boolean(),
-    evidence: z.boolean(),
+    evidence: z.enum(['off', 'auto', 'always']),
     citations: z.boolean(),
     maxSources: z.number().int().min(1).max(6),
     blocked: z.string().max(1200),

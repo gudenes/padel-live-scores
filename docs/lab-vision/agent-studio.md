@@ -6,7 +6,7 @@ Open [Agent Studio](https://admin.padellabs.tech/agent-studio) from Workspace wi
 
 1. Choose Vision and open Context. Paste a synthetic observation such as “Three of five criteria were visible. Contact was obscured.”
 2. Ask “How many criteria could you assess and what was missing?” Open Trace and check the tool decision, the passages returned, the input to the coach and the release check. Replay shows the recorded events. It incurs no additional model calls.
-3. Disable session lookup and select Rerun last. The last exchange is replaced. Prior turns can still supply context. Set recent turns to zero or start a new session for a fresh test.
+3. Change Session context from Always include to Off and select Rerun last. The last exchange is replaced. Prior turns can still supply context. Set recent turns to zero or start a new session for a fresh test.
 4. Under Knowledge, add a reference or import a UTF-8 text or Markdown file. Pin short references to include them in every reply. Search uses case- and accent-insensitive keyword overlap with titles and text. It can miss synonyms. Check retrieved excerpts before relying on the result.
 5. Under Guardrails, add a blocked phrase and try a matching message. It should stop with zero tokens. Turn on the citation requirement to block unsupported source IDs and answers with no citations. A valid ID confirms which passage was available. Review its meaning yourself.
 6. Save a version when satisfied. To roll back, open an earlier draft in Versions, test it and save a new version. A concurrent update requires reloading the latest configuration.
