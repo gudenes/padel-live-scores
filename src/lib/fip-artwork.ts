@@ -7,6 +7,8 @@ type Event = {
   cover_image_url?: string | null
 }
 
+export const CUPRA_2027 = '/images/tournaments/fip-2027.webp'
+
 export function tournamentArtwork(event: Event) {
   if (event.cover_image_url) return event.cover_image_url
   if (!event.starts_at?.startsWith('2027-')) return null
@@ -15,7 +17,7 @@ export function tournamentArtwork(event: Event) {
     case 'fip_silver':
     case 'fip_bronze':
     case 'fip_platinum':
-      return '/images/tournaments/fip-2027.webp'
+      return CUPRA_2027
     case 'fip_promises':
       return '/images/tournaments/fip-promises-2027.webp'
     case 'fip_beyond': {

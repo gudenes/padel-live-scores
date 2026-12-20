@@ -1,6 +1,6 @@
 'use client'
 
-import { tournamentArtwork } from '@/lib/fip-artwork'
+import { CUPRA_2027, tournamentArtwork } from '@/lib/fip-artwork'
 import TournamentCoverImage from '@/components/TournamentCoverImage'
 import { isLeagueLevel } from '@/lib/league-levels'
 import { useFormatter, useTranslations } from 'next-intl'
@@ -73,6 +73,7 @@ function TournamentCarouselCard({
   const tierLabel = level ? levelLabel(level) : ''
 
   const cover = tournamentArtwork(tournament)
+  const cupra = cover === CUPRA_2027
   const city = tournament.location ?? countryName(tournament.country)
 
   // Treatment decision: a tournament is "crowned" the moment both M+W
@@ -124,7 +125,13 @@ function TournamentCarouselCard({
         {/* Cover image — desaturated for the crowned treatment so the
             gold accent + champion names pop without competing with the
             tournament artwork. Filter is the only diff vs. live cards. */}
-        <div style={{ position: 'absolute', inset: 0, filter: isCrowned ? 'saturate(0.55) brightness(0.85)' : 'none' }}>
+        <div style={{
+          position: 'absolute',
+          // On the 196px card the Cupra wordmark occupies y=131–177.
+          // Frame it between the tier chips and the flag above the title.
+          inset: cupra ? '-94px 0 94px' : 0,
+          filter: isCrowned ? 'saturate(0.55) brightness(0.85)' : 'none',
+        }}>
           <TournamentCoverImage
             src={cover}
             alt=""
@@ -140,10 +147,10 @@ function TournamentCarouselCard({
           style={{
             position: 'absolute',
             inset: 0,
-            background: isCrowned
-              ? 'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.92) 60%, rgba(0,0,0,0.98) 100%)'
-              : cover && !tournament.cover_image_url
-                ? 'linear-gradient(180deg, transparent 34%, rgba(0,0,0,0.32) 57%, rgba(0,0,0,0.95) 83%)'
+            background: cupra
+              ? 'linear-gradient(180deg, transparent 27%, #101527 49%, #08090C 62%)'
+              : isCrowned
+                ? 'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.92) 60%, rgba(0,0,0,0.98) 100%)'
                 : 'linear-gradient(180deg, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0.85) 70%, rgba(0,0,0,0.95) 100%)',
             pointerEvents: 'none',
           }}
