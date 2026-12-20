@@ -1,6 +1,6 @@
 // Closed topic vocabulary for news article classification.
-// Passed to Claude as part of the enrichment system prompt; any
-// topic Claude returns outside this list is silently dropped.
+// Passed to OpenAI as part of the enrichment system prompt; any
+// topic OpenAI returns outside this list is silently dropped.
 
 export const ARTICLE_TOPICS = [
   'transfer-news',

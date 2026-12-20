@@ -7,14 +7,14 @@
 // Flow:
 //   1. Read article (id, snippet, language, snippet_translations)
 //   2. If no snippet OR source language === target locale → return
-//      `{ snippet, translated: false }` and skip Claude entirely
+//      `{ snippet, translated: false }` and skip OpenAI entirely
 //   3. If snippet_translations[locale] is cached → return cached
 //      with `fromCache: true`
-//   4. Otherwise call Claude Haiku, write back to JSONB, return
+//   4. Otherwise call OpenAI, write back to JSONB, return
 //      `fromCache: false`. Concurrent expansions of the same article
-//      may both pay the Claude cost; second writer wins, no corruption
+//      may both pay the OpenAI cost; second writer wins, no corruption
 //      (last-writer-wins jsonb_set is fine because translations of the
-//      same snippet by Haiku are deterministic enough — both writers
+//      same snippet by OpenAI are deterministic enough — both writers
 //      end up with semantically identical strings).
 //
 // Auth: public. Article snippets are already public content (rendered
@@ -34,7 +34,7 @@ import {
 } from '@/lib/snippet-translator'
 
 export const runtime = 'nodejs'
-export const maxDuration = 30 // Haiku translation typically <2s, generous buffer
+export const maxDuration = 30 // OpenAI translation typically <2s, generous buffer
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -125,7 +125,7 @@ export async function GET(
     })
   }
 
-  // 4. Cache miss — call Claude, write back, return.
+  // 4. Cache miss — call OpenAI, write back, return.
   let translation: string
   try {
     const result = await translateSnippet({
@@ -136,7 +136,7 @@ export async function GET(
     translation = result.translation
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    console.warn(`[translate-snippet] Claude call failed for article ${articleId}: ${msg}`)
+    console.warn(`[translate-snippet] OpenAI call failed for article ${articleId}: ${msg}`)
     // Graceful degradation — return source. UI can decide to surface
     // a "translation unavailable" hint based on `translated: false`.
     return jsonResponse({

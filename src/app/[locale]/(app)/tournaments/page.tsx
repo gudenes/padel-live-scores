@@ -12,9 +12,26 @@
 // the chrome matches the home page; TournamentsView's internal back-
 // arrow header is hidden via showInternalHeader={false}.
 
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { BG_BASE, PAGE_STYLES } from '@/components/home/shared'
 import GlobalHeader from '@/components/nav/GlobalHeader'
 import TournamentsView from '@/components/home/TournamentsView'
+
+function Calendar() {
+  const params = useSearchParams()
+  const circuit = params.get('circuit')
+  const year = params.get('year') ?? ''
+  return (
+    <TournamentsView
+      key={`${circuit}-${year}`}
+      initialTab={circuit === 'fip' || circuit === 'ppl' ? circuit : 'premier'}
+      initialYear={/^20\d{2}$/.test(year) ? Number(year) : undefined}
+      onBack={() => {}}
+      showInternalHeader={false}
+    />
+  )
+}
 
 export default function TournamentsPage() {
   return (
@@ -24,7 +41,7 @@ export default function TournamentsPage() {
       {/* `onBack` is now a no-op — the GlobalHeader replaces the
           back-arrow chrome, so the deep-link "go home" affordance comes
           from the bottom-tab Home button instead. */}
-      <TournamentsView onBack={() => {}} showInternalHeader={false} />
+      <Suspense fallback={null}><Calendar /></Suspense>
     </div>
   )
 }

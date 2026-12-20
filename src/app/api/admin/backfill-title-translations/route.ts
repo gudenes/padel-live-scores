@@ -3,7 +3,7 @@
 // One-shot backfill for articles that exist in the DB but didn't get
 // title translations on ingest (because the article pre-dates the
 // title-translation feature, OR because a previous sync run failed
-// the Claude call and left title_translations as `{}`).
+// the OpenAI call and left title_translations as `{}`).
 //
 // Run after deploying the title-translations feature:
 //

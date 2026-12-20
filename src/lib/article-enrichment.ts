@@ -1,12 +1,10 @@
-import Anthropic from '@anthropic-ai/sdk'
+import { objectSchema, requestNewsText, translationSchema } from './news-openai'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { extract } from '@extractus/article-extractor'
 import GoogleNewsDecoder from 'google-news-decoder'
 import { ARTICLE_TOPICS, isValidTopic, type ArticleTopic } from './article-topics'
 import { resolveEntity, type EntityType } from './entity-resolver'
 
-const SONNET_MODEL = 'claude-sonnet-4-5'
-const HAIKU_MODEL  = 'claude-haiku-4-5'
 const MIN_BODY_CHARS = 500
 const MAX_INPUT_TOKENS_APPROX = 8000
 const TARGET_LOCALES = ['es', 'pt', 'it', 'fr'] as const
@@ -16,6 +14,7 @@ Return a single JSON object matching this schema (no prose, no markdown fences):
 
 {
   "summary_md": "A single paragraph of 60-80 words summarising the article. Bold key terms with **markdown bold**. No bullets, no line breaks.",
+  "summary_translations": {"es":"...", "pt":"...", "it":"...", "fr":"..."},
   "entities": [{ "type": "player|tournament|brand", "mention": "verbatim string", "confidence": 0.0-1.0 }],
   "topics": [{ "topic": "${ARTICLE_TOPICS.join('|')}", "confidence": 0.0-1.0 }]
 }
@@ -23,7 +22,7 @@ Return a single JSON object matching this schema (no prose, no markdown fences):
 Rules for summary_md:
 - ONE paragraph. No bullets ("•"), no line breaks ("\\n").
 - 60-80 words. Tight, declarative. Lead with the news, follow with context.
-- English (the canonical; translations to other locales happen in a separate Haiku call).
+- Write summary_md in English. Translate it into Spanish, Portuguese, Italian and French in summary_translations. Preserve markdown, names and scores.
 - **Bold** the key player names, tournament names, and scorelines.
 - No clichés ("a thrilling match"). No author voice ("I think", "we see").
 
@@ -39,7 +38,7 @@ export interface FetchedBody {
 }
 
 /** Strip HTML tags to get plain text. The extractor returns content as HTML
- *  (preserving paragraph structure); Claude works better with plain text. */
+ *  (preserving paragraph structure). */
 function htmlToText(html: string): string {
   return html
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ' ')
@@ -89,7 +88,7 @@ export async function fetchArticleBody(url: string, timeoutMs = 15000, sourceBod
   return { text, title: article.title ?? null }
 }
 
-// ── Claude call ────────────────────────────────────────────────────────
+// ── News analysis ────────────────────────────────────────────────────────
 
 export interface EnrichmentResult {
   summary_md: string
@@ -97,28 +96,35 @@ export interface EnrichmentResult {
   topics: Array<{ topic: ArticleTopic; confidence: number }>
 }
 
-export async function callSonnetForEnrichment(
-  client: Anthropic,
-  headline: string,
-  body: string,
-): Promise<EnrichmentResult> {
-  const truncated = truncateToApproxTokens(body, MAX_INPUT_TOKENS_APPROX)
-  const userPrompt = `HEADLINE: ${headline}\n\nBODY:\n${truncated}`
+const confidence = { type: 'number', minimum: 0, maximum: 1 }
+const newsSchema = objectSchema({
+  summary_md: { type: 'string' },
+  summary_translations: translationSchema(TARGET_LOCALES),
+  entities: { type: 'array', items: objectSchema({
+    type: { type: 'string', enum: ['player', 'tournament', 'brand'] },
+    mention: { type: 'string' }, confidence,
+  }) },
+  topics: { type: 'array', items: objectSchema({
+    topic: { type: 'string', enum: ARTICLE_TOPICS }, confidence,
+  }) },
+})
 
-  const res = await client.messages.create({
-    model: SONNET_MODEL,
-    max_tokens: 1024,
-    system: SYSTEM_PROMPT,
-    messages: [{ role: 'user', content: userPrompt }],
-  })
-  const block = res.content.find(c => c.type === 'text')
-  if (!block || block.type !== 'text') throw new Error('claude: no text block in response')
-  const parsed = parseClaudeResponse(block.text)
-  validateEnrichmentShape(parsed)
-  return parsed
+export async function enrichArticle(headline: string, body: string) {
+  const { text } = await requestNewsText(SYSTEM_PROMPT, JSON.stringify({
+    headline, body: truncateToApproxTokens(body, MAX_INPUT_TOKENS_APPROX),
+  }), 3000, newsSchema)
+  const result = parseEnrichmentResponse(text) as EnrichmentResult & {
+    summary_translations: Record<typeof TARGET_LOCALES[number], string>
+  }
+  validateEnrichmentShape(result)
+  for (const locale of TARGET_LOCALES) {
+    const value = result.summary_translations?.[locale]
+    if (typeof value !== 'string' || !value.trim()) throw new Error(`translation missing for ${locale}`)
+  }
+  return result
 }
 
-export function parseClaudeResponse(raw: string): EnrichmentResult {
+export function parseEnrichmentResponse(raw: string): EnrichmentResult {
   let str = raw.trim()
   // Tolerate ```json ... ``` fenced output even though we asked for raw JSON.
   if (str.startsWith('```')) {
@@ -130,7 +136,7 @@ export function parseClaudeResponse(raw: string): EnrichmentResult {
 export function validateEnrichmentShape(obj: unknown): asserts obj is EnrichmentResult {
   if (typeof obj !== 'object' || obj === null) throw new Error('not an object')
   const o = obj as Record<string, unknown>
-  if (typeof o.summary_md !== 'string') throw new Error('summary_md must be string')
+  if (typeof o.summary_md !== 'string' || !o.summary_md.trim()) throw new Error('summary_md must be string')
   if (!Array.isArray(o.entities)) throw new Error('entities must be array')
   if (!Array.isArray(o.topics)) throw new Error('topics must be array')
   for (const e of o.entities as Array<Record<string, unknown>>) {
@@ -140,7 +146,7 @@ export function validateEnrichmentShape(obj: unknown): asserts obj is Enrichment
   }
   // Topics: silently drop unknown values (matches the comment in article-topics.ts).
   // Hard-throwing here was the cause of ~30 "unknown topic: tournament" enrichment
-  // failures — Claude returns sensible-but-off-vocab topics often enough that we
+  // failures — Models return sensible-but-off-vocab topics often enough that we
   // shouldn't reject the whole article over a single bad entry. Confidence
   // out-of-range still fails since that signals a malformed response.
   const validTopics: Array<{ topic: ArticleTopic; confidence: number }> = []
@@ -155,32 +161,6 @@ export function validateEnrichmentShape(obj: unknown): asserts obj is Enrichment
     }
   }
   o.topics = validTopics
-}
-
-// ── Translation ────────────────────────────────────────────────────────
-
-export async function translateSummary(
-  client: Anthropic,
-  summaryMd: string,
-): Promise<Record<typeof TARGET_LOCALES[number], string>> {
-  const res = await client.messages.create({
-    model: HAIKU_MODEL,
-    max_tokens: 1500,
-    system: 'You translate padel news bullet summaries. Preserve "• " bullets, bold markdown, line breaks. Return a single JSON object keyed by locale code. No prose, no fences.',
-    messages: [{
-      role: 'user',
-      content: `Translate the following English summary to: ${TARGET_LOCALES.join(', ')}.\n\nReturn shape: {"es": "...", "pt": "...", "it": "...", "fr": "..."}\n\nSummary:\n${summaryMd}`,
-    }],
-  })
-  const block = res.content.find(c => c.type === 'text')
-  if (!block || block.type !== 'text') throw new Error('claude: no text block in translation response')
-  let raw = block.text.trim()
-  if (raw.startsWith('```')) raw = raw.replace(/^```(?:json)?\s*/, '').replace(/```\s*$/, '').trim()
-  const parsed = JSON.parse(raw)
-  for (const locale of TARGET_LOCALES) {
-    if (typeof parsed[locale] !== 'string') throw new Error(`translation missing for ${locale}`)
-  }
-  return parsed
 }
 
 // ── Linking (write to DB) ──────────────────────────────────────────────

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { parseClaudeResponse, validateEnrichmentShape } from '../article-enrichment'
+import { parseEnrichmentResponse, validateEnrichmentShape } from '../article-enrichment'
 
-describe('parseClaudeResponse', () => {
+describe('parseEnrichmentResponse', () => {
   it('parses a well-formed response', () => {
     const raw = JSON.stringify({
       summary_md: '• First bullet\n• Second bullet\n• Third bullet',
@@ -12,19 +12,19 @@ describe('parseClaudeResponse', () => {
         { topic: 'result-recap', confidence: 0.85 },
       ],
     })
-    const parsed = parseClaudeResponse(raw)
+    const parsed = parseEnrichmentResponse(raw)
     expect(parsed.summary_md).toContain('First bullet')
     expect(parsed.entities).toHaveLength(1)
     expect(parsed.topics[0].topic).toBe('result-recap')
   })
 
   it('throws on malformed JSON', () => {
-    expect(() => parseClaudeResponse('not json')).toThrow()
+    expect(() => parseEnrichmentResponse('not json')).toThrow()
   })
 
-  it('strips fenced markdown if Claude includes it', () => {
+  it('strips fenced markdown if the model includes it', () => {
     const raw = '```json\n{"summary_md":"x","entities":[],"topics":[]}\n```'
-    const parsed = parseClaudeResponse(raw)
+    const parsed = parseEnrichmentResponse(raw)
     expect(parsed.summary_md).toBe('x')
   })
 })
