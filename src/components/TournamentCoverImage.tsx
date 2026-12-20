@@ -9,6 +9,7 @@
 // their existing tier-gradient fallback underneath this component.
 
 import Image from 'next/image'
+import { CUPRA_2027 } from '@/lib/fip-artwork'
 import { useState } from 'react'
 
 interface Props {
@@ -53,7 +54,10 @@ export default function TournamentCoverImage({
   // Milan's tall poster has a sponsor strip above the players. Move the
   // hero crop down so all five faces sit above the title overlay.
   const milanHero = variant === 'hero' && /\/2025\/12\/MILANO-P1\.jpeg(?:[?#]|$)/.test(src)
-  const position = focal === 'center' ? 'center' : milanHero ? 'center 25%' : 'center top'
+  // Keep the federation mark above the tournament title in wide headers.
+  const position = variant === 'hero' && src === CUPRA_2027
+    ? 'center 18%'
+    : focal === 'center' ? 'center' : milanHero ? 'center 25%' : 'center top'
   return (
     <Image
       src={src}
