@@ -1,6 +1,6 @@
 // src/app/api/cron/quality-scores/route.ts
 // Hourly cron: recomputes quality_score for articles from the last 7 days.
-// Runs at :07 past every hour via Vercel cron.
+// Runs at :07 past every hour.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
@@ -11,7 +11,7 @@ export const maxDuration = 60
 export async function GET(req: NextRequest) {
   const authHeader = req.headers.get('authorization')
   if (
-    process.env.CRON_SECRET &&
+    !process.env.CRON_SECRET ||
     authHeader !== `Bearer ${process.env.CRON_SECRET}`
   ) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -68,23 +68,19 @@ export async function GET(req: NextRequest) {
     )
 
     const oldScore = article.quality_score ?? 0
-    if (Math.abs(newScore - oldScore) > 0.01) {
+    if (article.quality_score == null || Math.abs(newScore - oldScore) > 0.01) {
       updates.push({ id: article.id, quality_score: newScore })
     }
   }
 
-  // Apply updates in batches of 100
   let updatedCount = 0
-  const BATCH_SIZE = 100
-  for (let i = 0; i < updates.length; i += BATCH_SIZE) {
-    const batch = updates.slice(i, i + BATCH_SIZE)
-    for (const update of batch) {
-      const { error } = await supabase
-        .from('articles')
-        .update({ quality_score: update.quality_score })
-        .eq('id', update.id)
-      if (!error) updatedCount++
+  if (updates.length) {
+    const { data, error } = await supabase.rpc('apply_article_scores', { scores: updates })
+    if (error) {
+      console.error('Quality update failed', error.code)
+      return NextResponse.json({ error: 'Score update failed' }, { status: 500 })
     }
+    updatedCount = data
   }
 
   return NextResponse.json({

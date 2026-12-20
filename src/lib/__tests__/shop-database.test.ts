@@ -13,11 +13,13 @@ beforeAll(async()=>{
  CREATE TABLE market_positions(user_id uuid,market_id uuid,cost_basis integer);
  CREATE TABLE market_payouts(user_id uuid,market_id uuid,revision integer,yes_paid integer,no_paid integer);
  CREATE TABLE storage.objects(bucket_id text,name text);
- INSERT INTO profiles VALUES('${u}');INSERT INTO market_seasons VALUES('${season}');INSERT INTO play_access VALUES('${u}');INSERT INTO user_guaca_balance VALUES('${u}','${season}',1000,now());`)
+ INSERT INTO profiles VALUES('${u}');INSERT INTO market_seasons VALUES('${season}');INSERT INTO user_guaca_balance VALUES('${u}','${season}',1000,now());`)
  await db.exec(readFileSync('supabase/migrations/20260929120000_play_cosmetic_shop.sql','utf8'))
+ await db.exec(readFileSync('supabase/migrations/20261003160000_play_wallet_seen.sql','utf8'))
+ await db.exec(readFileSync('supabase/migrations/20261220163200_predict_profile_access.sql','utf8'))
 },30000)
 afterAll(()=>db.close())
-it('rejects callers outside the whitelist',async()=>{await expect(call('read',null,null,season)).rejects.toThrow('not_found')})
+it('rejects missing profiles',async()=>{await expect(call('read',null,null,season)).rejects.toThrow('not_found')})
 it('debits once and persists the owned and equipped item on retry',async()=>{
  const first=await call('buy','hat-club');expect(first.balance).toBe(650);expect(first.equipped.hat).toBe('hat-club')
  expect((await call('buy','hat-club')).balance).toBe(650)
@@ -40,4 +42,17 @@ it('counts only profitable settled results with matching revisions',async()=>{
  expect((await call('read')).wins).toBe(0)
  await db.exec('UPDATE market_payouts SET revision=2')
  expect((await call('read')).wins).toBe(1)
+})
+
+it('allows a profile without a beta invitation and keeps both functions server-only', async () => {
+  expect((await db.query('select * from play_access')).rows).toHaveLength(0)
+  await db.query('select play_wallet_changes($1,$2)', [u,season])
+  await expect(db.query('select play_wallet_changes($1,$2)', [season,season])).rejects.toThrow('not_found')
+  for (const role of ['anon','authenticated']) {
+    await db.exec('set role ' + role)
+    try {
+      await expect(call('read')).rejects.toThrow(/permission denied/)
+      await expect(db.query('select play_wallet_changes($1,$2)', [u,season])).rejects.toThrow(/permission denied/)
+    } finally { await db.exec('reset role') }
+  }
 })

@@ -12,7 +12,7 @@ vi.mock('@/components/play-invite/useInvitePrompt', () => ({useInvitePrompt: () 
 vi.mock('@/components/play-invite/InviteDrawer', () => ({default: () => null}))
 vi.mock('@/components/play-results/SettlementResults', () => ({default: () => null}))
 vi.mock('next-intl', () => ({useLocale: () => 'en', useTranslations: () => (key: string) => key}))
-vi.mock('./_components/usePlayData', () => ({useApiResource: (url: string) => { requests.urls.push(url); return url.includes('/markets') ? resources.markets : {status: 'ready', data: null, reload: vi.fn()} }}))
+vi.mock('./_components/usePlayData', () => ({useApiResource: (url: string | null) => { if (url) requests.urls.push(url); return url?.includes('/markets') ? resources.markets : {status: 'ready', data: null, reload: vi.fn()} }}))
 vi.mock('./_components/SubNav', () => ({default: ({active, onSelect, availableCount}: {availableCount?:number; active: string; onSelect: (key: 'markets' | 'mine') => void}) => <nav aria-label={active} data-count={availableCount}><button onClick={() => onSelect('markets')}>Markets</button><button onClick={() => onSelect('mine')}>Mine</button></nav>}))
 let PlayPage: typeof import('./page').default
 beforeAll(async () => {
