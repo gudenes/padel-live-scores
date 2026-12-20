@@ -1,4 +1,5 @@
 'use client'
+import { tournamentArtwork } from '@/lib/fip-artwork'
 import { DRAW_TIERS } from '@/lib/draw-tiers'
 import { competitionRoundLabel } from '@/lib/competition-display'
 // src/app/(app)/tournaments/[id]/page.tsx
@@ -491,6 +492,7 @@ function TournamentDetail({ tournamentId }: { tournamentId: string }) {
   useEffect(() => { setActiveTournament(tournamentId) }, [tournamentId])
 
   const activeTournamentObj = tournaments.find(t => t.id === activeTournament) ?? null
+  const activeCover = activeTournamentObj && tournamentArtwork(activeTournamentObj)
 
   // Default tab to 'story' when the tournament is finished and no explicit
   // tab was requested via URL. Runs once per tournament load.
@@ -920,10 +922,10 @@ function TournamentDetail({ tournamentId }: { tournamentId: string }) {
           overflow: 'hidden',
           background: `rgba(10, 10, 10, ${navbarLayerOpacity})`,
         }}>
-          {activeTournamentObj?.cover_image_url ? (
+          {activeCover ? (
             <>
               <Image
-                src={activeTournamentObj.cover_image_url}
+                src={activeCover}
                 alt=""
                 aria-hidden
                 fill
@@ -1085,10 +1087,10 @@ function TournamentDetail({ tournamentId }: { tournamentId: string }) {
           overflow: 'hidden',
           background: '#0A0A0A',
         }}>
-          {activeTournamentObj?.cover_image_url ? (
+          {activeCover ? (
             <>
               <TournamentCoverImage
-                src={activeTournamentObj.cover_image_url}
+                src={activeCover}
                 alt={activeTournamentObj.name}
                 variant="hero"
                 focal={isLeagueLevel(activeTournamentObj.level) ? 'center' : 'top'}

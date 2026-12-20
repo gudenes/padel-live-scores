@@ -1,3 +1,4 @@
+import { runFipCalendar } from './workers/fip-calendar.js';
 import { runIngestionSummaryWriter } from './workers/ingestion-summary-writer.js';
 import { runTournamentSourceValidation } from './workers/tournament-source-validation.js';
 import { runScheduledWorldCupReconciler } from './workers/world-cup-reconciler.js';
@@ -216,6 +217,7 @@ export interface SchedulerDeps {
 }
 
 export type WorkerName =
+  | 'fip-calendar'
   | 'tournament-discovery'
   | 'fip-event-page-enricher'
   | 'widget-code-lookup'
@@ -267,6 +269,7 @@ export type WorkerRunner = (deps: SchedulerDeps) => Promise<unknown>;
 
 export const ALL_WORKERS: WorkerName[] = [
   'tournament-source-validation',
+  'fip-calendar',
   'tournament-discovery',
   'fip-event-page-enricher',
   'widget-code-lookup',
@@ -317,6 +320,7 @@ export const ALL_WORKERS: WorkerName[] = [
 export function getWorkerRunner(name: string): WorkerRunner | null {
   switch (name) {
     case 'tournament-source-validation': return (deps) => runTournamentSourceValidation({ ...deps, dryRun: true });
+    case 'fip-calendar': return runFipCalendar;
     case 'tournament-discovery':     return (deps) => runTournamentDiscovery(deps);
     case 'fip-event-page-enricher':  return (deps) => runFipEventPageEnricher(deps);
     case 'widget-code-lookup':       return (deps) => runWidgetCodeLookup(deps);
@@ -565,6 +569,7 @@ function parseExcludeLevels(raw: string): Set<string> | undefined {
 export function buildSchedule(flags: SchedulerFlags): ScheduleEntry[] {
   const entries: ScheduleEntry[] = [];
   if (flags.enableTournamentDiscovery) {
+    entries.push({ name: 'fip-calendar', cron: '25 5,17 * * *', run: runFipCalendar });
     entries.push({
       name: 'tournament-discovery',
       cron: '0 * * * *', // hourly at :00
