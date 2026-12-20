@@ -31,6 +31,8 @@ export interface ClusteredArticle {
 
 export interface FetchNewsOptions {
   limit?: number
+  /** Home can link directly to the publisher while enrichment is unavailable. */
+  includeHeadlines?: boolean
   /** Article UUID to put at the top of the result. Used by deep-link overlay. */
   pinnedFirst?: string
   /** Default true. Pass false to bypass dedup (used by admin triage UIs). */
@@ -63,13 +65,14 @@ export async function fetchClusteredNews(
   // Same filter the legacy home page used before the V2 alignment. About
   // half the enriched corpus has an image today; a future backfill could
   // extract og:image from source pages to raise that ratio.
-  const { data, error } = await supabase
+  const query = supabase
     .from('articles')
     .select(SELECT_FIELDS)
-    .eq('enrichment_status', 'enriched')
     .eq('status', 'active')
     .not('image_url', 'is', null)
-    .order('published_at', { ascending: false })
+  if (!opts.includeHeadlines) query.eq('enrichment_status', 'enriched')
+  const { data, error } = await query
+    .order('published_at', { ascending: false, nullsFirst: false })
     .limit(limit)
 
   if (error || !data) {
@@ -80,6 +83,10 @@ export async function fetchClusteredNews(
   // tournament_level isn't fetched (column doesn't exist on articles);
   // hard-code null so the shape matches ForYouArticle for downstream consumers.
   let rows: ArticleRow[] = (data as unknown as Omit<ArticleRow, 'tournament_level'>[])
+    .filter(r => {
+      try { return ['http:', 'https:'].includes(new URL(r.source_url).protocol) }
+      catch { return false }
+    })
     .map(r => ({ ...r, tournament_level: null }))
 
   // Pinned-first reordering (client-side — small N so cost is negligible).

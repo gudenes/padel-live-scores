@@ -1,5 +1,6 @@
 'use client'
 
+import { carouselWindow, PREVIEW_DAYS, withoutFipAliases } from '@/lib/upcoming-season'
 import { levelTierWeight } from '@/lib/tournament-labels'
 // src/app/(app)/home/page.tsx
 // V3 Home — thin orchestrator. Sections extracted to src/components/home/.
@@ -310,20 +311,20 @@ function V3HomePageInner() {
         wrap(supabase.from('players').select('id, name, display_name, country, ranking, points, avatar_url, category, ranking_move').eq('category', 'women').not('ranking', 'is', null).order('ranking', { ascending: true }).limit(10) as any, 'home:topWomen'),
         wrap(supabase.from('matches').select(MATCH_SELECT_LEAN).in('status', ['finished', 'retired', 'walkover']).not('finished_at', 'is', null).order('finished_at', { ascending: false }).limit(60) as any, 'home:recent'),
         wrap(supabase.from('highlights').select('id, youtube_id, title, channel_name, thumbnail_url, duration, view_count, published_at, category, allowed_countries, blocked_countries').eq('status', 'active').gte('view_count', 500).order('published_at', { ascending: false }).limit(10) as any, 'home:highlights'),
-        wrap(PREDICT_LAUNCH_ENABLED ? Promise.resolve([]) : fetchClusteredNews(supabase, { limit: 20 }), 'home:articles'),
+        wrap(fetchClusteredNews(supabase, { limit: 20, includeHeadlines: true }), 'home:articles'),
         // Tournaments carousel — 3 queries: window of tournaments, per-
         // tournament match count for today, and finals matches finished
         // in the last 48h so we can attach champion treatment to crowned
         // cards. Window covers three buckets the card renders distinctly:
         //   - LIVE: starts_at <= now AND ends_at >= now-48h
-        //   - UPCOMING: now < starts_at <= now+7d
+        //   - UPCOMING: next 7 days, extending to 45 during breaks
         //   - CROWNED: tournament with finals decided in the back-window
         wrap(
           supabase
             .from('tournaments')
             .select('id, name, starts_at, ends_at, country, location, level, logo_url, cover_image_url, prize_money')
-            // Forward 7 days for upcoming events.
-            .lte('starts_at', new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString())
+            // Fetch enough for the offseason fallback in carouselWindow.
+            .lte('starts_at', new Date(Date.now() + PREVIEW_DAYS * 24 * 60 * 60 * 1000).toISOString())
             // Back-window: 48h before midnight-of-today so a tournament
             // whose final finished yesterday or the day before still
             // surfaces with its champion treatment.
@@ -428,7 +429,10 @@ function V3HomePageInner() {
       setLatestNews(newsResult.status === 'fulfilled' ? (newsResult.value as ClusteredArticle[]) ?? [] : [])
 
       // ── Carousel transform ─────────────────────────────────────
-      const carouselLiveRows: any[] = dataOf(7).filter((r: Tournament) => !isHiddenLevel(r?.level))
+      const carouselNow = Date.now()
+      const carouselLiveRows = carouselWindow(withoutFipAliases(
+        (dataOf(7) as Tournament[]).filter(r => !isHiddenLevel(r.level)),
+      ), carouselNow)
       const carouselMatchRows: any[] = dataOf(8)
       const recentFinalsRows: any[] = dataOf(10)
       const matchInfo = buildMatchInfoMap(carouselMatchRows)
@@ -496,11 +500,12 @@ function V3HomePageInner() {
             const aBucket = bucketOf(a)
             const bBucket = bucketOf(b)
             if (aBucket !== bBucket) return aBucket - bBucket
+            if (aBucket === 1 && Date.parse(a.starts_at) > carouselNow + 7 * 86_400_000) {
+              return Date.parse(a.starts_at) - Date.parse(b.starts_at) || compareTournamentsForCarousel(a, b)
+            }
             return compareTournamentsForCarousel(a, b)
           })
-          // Cap the rail at 10 cards. The window can pull up to 40 rows
-          // (back-48h + today + forward-7d); the slice keeps the rail
-          // scannable on small screens.
+          // Cap the rail at 10 cards.
           .slice(0, 10)
       // Operator-curated managed events — merged into the rail by bucket +
       // start date (NOT pinned first), so a live Premier event still leads
@@ -694,7 +699,7 @@ function V3HomePageInner() {
           live on the dedicated /feed page. Home now leads with the
           peek-style news carousel; users who want videos tap into
           the Feed bottom-nav tab. */}
-      {!PREDICT_LAUNCH_ENABLED && latestNews.length > 0 && (
+      {latestNews.length > 0 && (
         <>
           <SectionTitle action={tHome('seeAll')} href="/feed">{tHome('latestNews')}</SectionTitle>
           <HighlightsPreview highlights={[]} news={latestNews} />

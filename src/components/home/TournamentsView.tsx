@@ -1,12 +1,13 @@
 'use client'
 
+import { withoutFipAliases } from '@/lib/upcoming-season'
 import { dedupePremierTournaments } from '@/lib/premier-editions'
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { isLeagueLevel } from '@/lib/league-levels'
 import Avatar from '@/components/Avatar'
 import TournamentCoverImage from '@/components/TournamentCoverImage'
 import { Link } from '@/i18n/navigation'
-import { useFormatter, useTranslations } from 'next-intl'
+import { useFormatter, useLocale, useTranslations } from 'next-intl'
 import { DATE_SHORT } from '@/lib/format-patterns'
 import { supabase } from '@/lib/supabase'
 import { PPL_LEVELS } from '@/lib/ppl-hub'
@@ -15,13 +16,15 @@ import PplStandingsWidget from '@/components/home/PplStandingsWidget'
 import {
   GREEN, GREEN_DIM, ORANGE, LIVE_RED, BG_BASE, BG_CARD, MUTED, BORDER, CHUNKY,
   MEN_BLUE, WOMEN_PURPLE,
-  Tournament, FlagImg, titleCase, countryName, daysUntil, formatDateRange, levelLabel,
+  Tournament, FlagImg, titleCase, daysUntil, formatDateRange, levelLabel,
   SectionTitle, isHiddenLevel,
 } from './shared'
-import TournamentsFilterSheet, {
-  DEFAULT_FILTERS, activeFilterCount,
-  type TournamentFilters,
-} from './TournamentsFilterSheet'
+import TournamentSelect from './TournamentSelect'
+import TournamentsFilterSheet, { getCountryDisplayName } from './TournamentsFilterSheet'
+import {
+  DEFAULT_FILTERS, activeFilterCount, clearTournamentFilters, seasonCountries, type TournamentFilters,
+} from '@/lib/tournament-filters'
+import styles from './TournamentFilters.module.css'
 import { getActiveManagedEvents } from '@/lib/managed-events-server'
 import type { ManagedEvent } from '@/lib/managed-events'
 
@@ -140,6 +143,8 @@ const pillStyle: React.CSSProperties = {
 // ── Tournaments View ──────────────────────────────────────────
 
 interface TournamentsViewProps {
+  initialTab?: TournamentTab
+  initialYear?: number
   /** Called when the user taps the back-arrow in the internal header.
    *  Ignored when `showInternalHeader` is false (no back-arrow rendered). */
   onBack: () => void
@@ -153,8 +158,11 @@ interface TournamentsViewProps {
 export default function TournamentsView({
   onBack,
   showInternalHeader = true,
+  initialTab = 'premier',
+  initialYear = DEFAULT_FILTERS.year,
 }: TournamentsViewProps) {
   const format = useFormatter()
+  const locale = useLocale()
   const tHome = useTranslations('home')
   const tTournament = useTranslations('tournament')
   const tList = useTranslations('home.tournamentList')
@@ -164,7 +172,7 @@ export default function TournamentsView({
   const tFilterSheet = useTranslations('home.filterSheet')
   const tCommon = useTranslations('common')
   const tEvents = useTranslations('events')
-  const [tab, setTab] = useState<TournamentTab>('premier')
+  const [tab, setTab] = useState<TournamentTab>(initialTab)
   const [tournaments, setTournaments] = useState<TournamentWithWinners[]>([])
   const [liveIds, setLiveIds] = useState<Set<string>>(new Set())
   const [ongoingIds, setOngoingIds] = useState<Set<string>>(new Set())
@@ -190,13 +198,18 @@ export default function TournamentsView({
   //   pendingInSheet — what the user is fiddling with inside the open
   //                    sheet, used to compute the live "Apply (N events)"
   //                    count without affecting the page yet.
-  const [filters, setFilters] = useState<TournamentFilters>(DEFAULT_FILTERS)
-  const [pendingInSheet, setPendingInSheet] = useState<TournamentFilters>(DEFAULT_FILTERS)
-  const [sheetOpen, setSheetOpen] = useState(false)
+  const [byCircuit, setByCircuit] = useState<Record<TournamentTab, TournamentFilters>>({
+    premier: DEFAULT_FILTERS, fip: DEFAULT_FILTERS, ppl: DEFAULT_FILTERS,
+    [initialTab]: { ...DEFAULT_FILTERS, year: initialYear },
+  })
+  const filters = byCircuit[tab]
+  const setFilters = (next: TournamentFilters) => setByCircuit(prev => ({ ...prev, [tab]: next }))
+  const [pendingInSheet, setPendingInSheet] = useState<TournamentFilters | null>(null)
   const [managedEvents, setManagedEvents] = useState<ManagedEvent[]>([])
 
   useEffect(() => {
-    (async () => {
+    let cancelled = false
+    ;(async () => {
       setLoading(true)
       // Narrow the level set when the user picks a FIP sub-tier. 'all'
       // keeps the legacy "every FIP level" query.
@@ -226,8 +239,9 @@ export default function TournamentsView({
         .order('starts_at', { ascending: false })
         .limit(500)
 
-      if (!fetchedTournaments) { setLoading(false); return }
-      const tournamentsData = dedupePremierTournaments(fetchedTournaments)
+      if (cancelled) return
+      if (!fetchedTournaments) { setTournaments([]); setLoading(false); return }
+      const tournamentsData = withoutFipAliases(dedupePremierTournaments(fetchedTournaments))
 
       const now = new Date()
 
@@ -316,10 +330,6 @@ export default function TournamentsView({
         }
       }
 
-      setLiveIds(confirmedLiveIds)
-      setOngoingIds(confirmedOngoingIds)
-      setDoneIds(confirmedDoneIds)
-
       // Step 2: Fetch winners for completed tournaments
       const completedIds = tournamentsData
         .filter(t => {
@@ -362,9 +372,14 @@ export default function TournamentsView({
         }
       }
 
+      if (cancelled) return
+      setLiveIds(confirmedLiveIds)
+      setOngoingIds(confirmedOngoingIds)
+      setDoneIds(confirmedDoneIds)
       setTournaments(tournamentsData.map(t => ({ ...t, winners: winnersMap[t.id] ?? [] })))
       setLoading(false)
     })()
+    return () => { cancelled = true }
   }, [tab, fipSubTier])
 
   // Active managed events (operator-curated, tab-independent). Rendered as
@@ -381,28 +396,21 @@ export default function TournamentsView({
     })()
   }, [])
 
-  // ── Available countries (drives the sheet's país picker — only
-  //    shows countries with at least one tournament in the loaded set).
   const availableCountries = useMemo(() => {
-    const s = new Set<string>()
-    for (const t of tournaments) {
-      if (t.country) s.add(t.country.toUpperCase())
-    }
-    return s
-  }, [tournaments])
+    const countries = seasonCountries(tournaments, filters.year)
+    // Keep previously selected countries removable after a season or tier change.
+    for (const code of filters.countries) countries.add(code)
+    return countries
+  }, [tournaments, filters.year, filters.countries])
 
-  // ── Available years for the Temporada section. Always includes the
-  //    current year so the radio set isn't empty in early-season state
-  //    where the DB has no 2026 events yet. Sorted descending so the
-  //    most recent year shows first.
   const availableYears = useMemo(() => {
-    const ys = new Set<number>([new Date().getFullYear()])
+    const ys = new Set([DEFAULT_FILTERS.year, filters.year])
     for (const t of tournaments) {
       const y = new Date(t.starts_at).getFullYear()
       if (Number.isFinite(y)) ys.add(y)
     }
     return [...ys].sort((a, b) => b - a)
-  }, [tournaments])
+  }, [tournaments, filters.year])
 
   // ── Filter predicate: applies (year, countries, when) to a tournament.
   //    Status (live/ongoing/upcoming/completed) is decided elsewhere;
@@ -489,6 +497,7 @@ export default function TournamentsView({
 
   // ── Pending-state count (for the "Aplicar (N eventos)" button).
   const pendingCount = useMemo(() => {
+    if (!pendingInSheet) return 0
     const visible = tournaments.filter(t => matchesNonStatus(t, pendingInSheet))
     let n = 0
     if (pendingInSheet.estado.live) {
@@ -512,6 +521,15 @@ export default function TournamentsView({
   }, [tournaments, liveIds, ongoingIds, doneIds, pendingInSheet])
 
   const filterCount = activeFilterCount(filters)
+  const total = live.length + ongoing.length + upcoming.length + currentSeasonCompleted.length
+  const tiers = (['platinum', 'gold', 'silver', 'bronze', 'beyond', 'promises'] as const)
+    .filter(tier => !isHiddenLevel(`fip_${tier}`))
+  const selectedTier = tiers.find(tier => `fip_${tier}` === fipSubTier)
+  const statusLabels = [
+    filters.estado.live && tFilterSheet('statusLive'),
+    filters.estado.upcoming && tFilterSheet('statusUpcoming'),
+    filters.estado.completed && tFilterSheet('statusCompleted'),
+  ].filter(Boolean)
 
   // Hero picks the closest-by-date event in each bucket. Matches the
   // home page's spotlight logic (`tournaments[0]` after sort-by-starts_at).
@@ -554,196 +572,105 @@ export default function TournamentsView({
         </div>
       )}
 
-      {/* Tab switcher — left-aligned. Top padding gives the row room to
-          breathe under the GlobalHeader; the legacy back-arrow header
-          (when showInternalHeader=true) supplies its own bottom padding,
-          so no double-spacing in that mode. */}
-      <div style={{ display: 'flex', gap: 8, padding: showInternalHeader ? '0 16px 10px' : '14px 16px 10px' }}>
-        {(['premier', 'fip', 'ppl'] as TournamentTab[]).map(t => (
-          <button key={t} onClick={() => setTab(t)} style={{
-            background: tab === t ? GREEN : 'rgba(255,255,255,0.06)',
-            color: tab === t ? '#000' : MUTED,
-            border: 'none', cursor: 'pointer',
-            padding: '8px 24px', fontWeight: 800, fontSize: 12,
-            clipPath: CHUNKY.badge, textTransform: 'uppercase',
-            letterSpacing: 0.5,
-            fontFamily: 'inherit',
-          }}>
-            {tTabs(t)}
-          </button>
-        ))}
-      </div>
-
-      {/* Standings card — only on the PPL tab. The Events tab made PPL's
-          events reachable while its standings stayed orphaned at /ppl with
-          nothing linking to them; this is that link, carrying the top three
-          so it earns the space instead of being a bare button. */}
-      {tab === 'ppl' && <PplStandingsWidget />}
-
-      {/* FIP sub-tier chips — only when FIP Tour is active.
-          Smaller than the main tabs; chunky for visual consistency.
-          Default chip "Todas" returns to the all-FIP-levels query. */}
-      {tab === 'fip' && (
-        <div
-          className="v3-scroll-hide"
-          style={{
-            display: 'flex', gap: 6, padding: '0 16px 10px',
-            overflowX: 'auto', WebkitOverflowScrolling: 'touch',
-          }}
-        >
-          {([
-            { value: 'all', label: tTier('all') },
-            { value: 'fip_platinum', label: tTier('platinum') },
-            { value: 'fip_gold', label: tTier('gold') },
-            { value: 'fip_silver', label: tTier('silver') },
-            { value: 'fip_bronze', label: tTier('bronze') },
-            { value: 'fip_beyond', label: tTier('beyond') },
-            { value: 'fip_promises', label: tTier('promises') },
-          ] as Array<{ value: 'all' | string; label: string }>)
-            .filter(({ value }) => !isHiddenLevel(value))
-            .map(({ value, label }) => {
-            const active = fipSubTier === value
-            return (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setFipSubTier(value)}
-                style={{
-                  flexShrink: 0,
-                  padding: '5px 12px',
-                  background: active ? GREEN : 'rgba(255,255,255,0.04)',
-                  border: `1px solid ${active ? GREEN : BORDER}`,
-                  color: active ? '#0A0A0A' : '#B5B5B5',
-                  fontSize: 10, fontWeight: active ? 800 : 700,
-                  letterSpacing: '0.04em',
-                  textTransform: 'uppercase',
-                  clipPath: CHUNKY.badge,
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
-                }}
-              >
-                {label}
-              </button>
-            )
-          })}
+      <div className={styles.controls}>
+        <div className={styles.heading}>
+          <h2>{tFilterSheet('calendar')}</h2>
+          <span className={styles.count} role="status">
+            {!loading && tHome('eventsCount', { count: total })}
+          </span>
         </div>
-      )}
 
-      {/* Filtros button + active-filter strip ──────────────────── */}
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '0 16px 6px', gap: 10,
-      }}>
-        <button
-          type="button"
-          onClick={() => { setPendingInSheet(filters); setSheetOpen(true) }}
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: 7,
-            padding: '7px 16px',
-            background: filterCount > 0 ? 'rgba(126,211,33,0.08)' : BG_CARD,
-            border: `1px solid ${filterCount > 0 ? GREEN : BORDER}`,
-            color: filterCount > 0 ? GREEN : MUTED,
-            fontSize: 11, fontWeight: 700,
-            letterSpacing: '0.02em',
-            clipPath: CHUNKY.button,
-            cursor: 'pointer',
-            fontFamily: 'inherit',
-          }}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-          </svg>
-          {tHome('filtersButton')}
-          {filterCount > 0 && (
-            <span style={{
-              background: GREEN, color: '#0A0A0A',
-              fontFamily: 'var(--font-mono, "SF Mono", monospace)',
-              fontSize: 9, fontWeight: 800,
-              padding: '1px 7px',
-              clipPath: CHUNKY.badge,
-              marginLeft: 2,
-            }}>
-              {filterCount}
-            </span>
-          )}
-        </button>
-        <span style={{
-          fontFamily: 'var(--font-mono, "SF Mono", monospace)',
-          fontSize: 10, color: MUTED, letterSpacing: '0.04em',
-        }}>
-          {(() => {
-            const prevTotal = Object.values(prevByYear).reduce((s, arr) => s + arr.length, 0)
-            const total = live.length + ongoing.length + upcoming.length + currentSeasonCompleted.length + prevTotal
-            return tHome('eventsCount', { count: total })
-          })()}
-        </span>
-      </div>
-
-      {/* Active filter pills — only when something is applied */}
-      {filterCount > 0 && (
-        <div style={{
-          display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center',
-          padding: '4px 16px 12px',
-        }}>
-          {filters.year !== new Date().getFullYear() && (
-            <ActiveFilterPill
-              label={`📅 ${filters.year}`}
-              onRemove={() => setFilters(prev => ({ ...prev, year: new Date().getFullYear() }))}
-            />
-          )}
-          {filters.eventName.trim().length > 0 && (
-            <ActiveFilterPill
-              label={`🔎 "${filters.eventName.trim()}"`}
-              onRemove={() => setFilters(prev => ({ ...prev, eventName: '' }))}
-            />
-          )}
-          {[...filters.countries].map(code => (
-            <ActiveFilterPill
-              key={`c-${code}`}
-              label={`🌍 ${code}`}
-              onRemove={() => setFilters(prev => {
-                const next = new Set(prev.countries); next.delete(code)
-                return { ...prev, countries: next }
-              })}
-            />
+        <div className={styles.circuits} role="group" aria-label={tTournament('events')}>
+          {(['premier', 'fip', 'ppl'] as const).map(circuit => (
+            <button type="button" key={circuit} aria-pressed={tab === circuit}
+              className={`pn-press shape-chunky-tilted size-sm ${tab === circuit ? 'intent-primary' : 'intent-neutral'}`}
+              onClick={() => {
+                if (tab === circuit) return
+                setTab(circuit)
+                setLoading(true)
+              }}>
+              <span className="pn-press-skirt" />
+              <span className="pn-press-face">{tTabs(circuit)}</span>
+            </button>
           ))}
-          {filters.when !== 'all' && (
-            <ActiveFilterPill
-              label={
-                filters.when === 'this_month' ? `🗓 ${tWhenChip('thisMonth')}`
-                  : filters.when === 'next_30' ? `🗓 ${tWhenChip('next30')}`
-                  : `🗓 ${tWhenChip('next90')}`
+        </div>
+
+        <div className={`${styles.tools} ${tab === 'fip' ? styles.fip : ''}`}>
+          <TournamentSelect
+            label={tFilterSheet('season')}
+            value={filters.year}
+            disabled={loading}
+            onChange={year => setFilters({ ...filters, year })}
+            options={availableYears.map(year => ({ value: year, label: String(year) }))}
+          />
+          {tab === 'fip' && (
+            <TournamentSelect
+              label={tFilterSheet('tier')}
+              value={fipSubTier}
+              onChange={tier => { setFipSubTier(tier); setLoading(true) }}
+              icon={
+                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+                  <path d="M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5" />
+                </svg>
               }
-              onRemove={() => setFilters(prev => ({ ...prev, when: 'all' }))}
+              options={[
+                { value: 'all', label: tFilterSheet('allTiers') },
+                ...tiers.map(tier => ({ value: `fip_${tier}`, label: tTier(tier) })),
+              ]}
             />
           )}
-          {(!filters.estado.live || !filters.estado.upcoming || !filters.estado.completed) && (
-            <ActiveFilterPill
-              label={`🏆 ${tFilterSheet('statusFilterLabel')}`}
-              onRemove={() => setFilters(prev => ({
-                ...prev, estado: { live: true, upcoming: true, completed: true },
-              }))}
-            />
-          )}
-          <button
-            type="button"
-            onClick={() => setFilters(DEFAULT_FILTERS)}
-            style={{
-              fontFamily: 'var(--font-mono, "SF Mono", monospace)',
-              fontSize: 10, fontWeight: 700,
-              letterSpacing: '0.06em',
-              color: MUTED,
-              textTransform: 'uppercase',
-              background: 'none', border: 'none',
-              cursor: 'pointer', padding: '4px 8px',
-              marginLeft: 'auto',
-            }}
-          >
-            {tCommon('clear')}
+          <button type="button" className="pn-press shape-chunky-tilted intent-neutral size-sm"
+            aria-haspopup="dialog" aria-expanded={!!pendingInSheet} disabled={loading}
+            onClick={() => setPendingInSheet(filters)}>
+            <span className="pn-press-skirt" />
+            <span className="pn-press-face">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39A.998.998 0 0 0 18.95 4H5.04c-.83 0-1.3.95-.79 1.61z" />
+              </svg>
+              {tHome('filtersButton')}
+            </span>
+            {filterCount > 0 && <span className={styles.badge}>{filterCount}</span>}
           </button>
         </div>
-      )}
+
+        {filterCount > 0 && (
+          <div className={styles.active}>
+            <div className={styles.chips}>
+              {filters.eventName.trim() && (
+                <ActiveFilterPill label={filters.eventName.trim()}
+                  onRemove={() => setFilters({ ...filters, eventName: '' })} />
+              )}
+              {[...filters.countries].map(code => (
+                <ActiveFilterPill key={code} label={getCountryDisplayName(code, locale)}
+                  onRemove={() => {
+                    const countries = new Set(filters.countries)
+                    countries.delete(code)
+                    setFilters({ ...filters, countries })
+                  }} />
+              ))}
+              {filters.when !== 'all' && (
+                <ActiveFilterPill
+                  label={filters.when === 'this_month' ? tWhenChip('thisMonth')
+                    : filters.when === 'next_30' ? tWhenChip('next30') : tWhenChip('next90')}
+                  onRemove={() => setFilters({ ...filters, when: 'all' })} />
+              )}
+              {statusLabels.length < 3 && (
+                <ActiveFilterPill label={statusLabels.join(' + ') || tFilterSheet('statusFilterLabel')}
+                  onRemove={() => setFilters({ ...filters, estado: DEFAULT_FILTERS.estado })} />
+              )}
+            </div>
+            <button type="button" className="pn-press shape-chunky-tilted intent-neutral size-sm"
+              onClick={() => setFilters(clearTournamentFilters(filters))}>
+              <span className="pn-press-skirt" />
+              <span className="pn-press-face">{tCommon('clear')}</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {tab === 'ppl' && <PplStandingsWidget />}
+      {!loading && total === 0 && <p className={styles.empty}>{tFilterSheet('empty')}</p>}
 
       {loading ? (
         <TournamentsViewSkeleton />
@@ -898,23 +825,17 @@ export default function TournamentsView({
       {/* Bottom spacing */}
       <div style={{ height: 100 }} />
 
-      {/* Filters sheet — rendered last so it overlays everything */}
-      <TournamentsFilterSheet
-        open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        availableCountries={availableCountries}
-        availableYears={availableYears}
-        current={filters}
-        pendingCount={pendingCount}
-        onPendingChange={setPendingInSheet}
-        onApply={(next) => {
-          setFilters({ ...next, countries: new Set(next.countries) })
-          setSheetOpen(false)
-        }}
-        onClear={() => {
-          setPendingInSheet(DEFAULT_FILTERS)
-        }}
-      />
+      {pendingInSheet && (
+        <TournamentsFilterSheet
+          context={[tTabs(tab), tab === 'fip' && selectedTier && tTier(selectedTier), filters.year].filter(Boolean).join(' · ')}
+          availableCountries={availableCountries}
+          pending={pendingInSheet}
+          pendingCount={pendingCount}
+          onChange={setPendingInSheet}
+          onApply={() => { setFilters(pendingInSheet); setPendingInSheet(null) }}
+          onClose={() => setPendingInSheet(null)}
+        />
+      )}
     </div>
   )
 }
@@ -1174,31 +1095,11 @@ function ChampionLine({
 function ActiveFilterPill({ label, onRemove }: { label: string; onRemove: () => void }) {
   const tList = useTranslations('home.tournamentList')
   return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 6,
-      padding: '4px 12px',
-      background: 'rgba(126,211,33,0.08)',
-      border: `1px solid ${GREEN}`,
-      color: GREEN,
-      fontSize: 11, fontWeight: 700,
-      clipPath: CHUNKY.badge,
-    }}>
-      {label}
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={tList('removeFilter', { label })}
-        style={{
-          background: 'none', border: 'none',
-          color: GREEN, opacity: 0.7,
-          fontWeight: 800, cursor: 'pointer',
-          marginLeft: 2, padding: 0,
-          fontFamily: 'inherit', fontSize: 11,
-        }}
-      >
-        ✕
-      </button>
-    </span>
+    <button type="button" className="pn-press shape-chunky-tilted intent-ghost size-sm"
+      onClick={onRemove} aria-label={tList('removeFilter', { label })}>
+      <span className="pn-press-skirt" />
+      <span className="pn-press-face"><span>{label}</span> ×</span>
+    </button>
   )
 }
 

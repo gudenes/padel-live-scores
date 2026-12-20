@@ -20,7 +20,11 @@
 // the parent server page composes those around it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useFormatter, useTranslations } from 'next-intl'
+import { calendarLink, PREVIEW_DAYS } from '@/lib/upcoming-season'
+import Image from 'next/image'
+import { HIDDEN_TOURNAMENT_LEVELS, CHUNKY, FlagImg, titleCase } from '@/components/home/shared'
+import warmUp from './MatchesWarmUp.module.css'
 import { Link } from '@/i18n/navigation'
 import WorldCupDaily, { useDailyCupTies } from '@/components/world-cup/WorldCupDaily'
 import EmptyState from '@/components/EmptyState'
@@ -511,6 +515,8 @@ export default function MatchesDayShell({
                 }
               />
             </div>
+          ) : isOnToday && !suggestedNextIso && !showOfflineBanner && groups.length === 0 && cupTies.length === 0 ? (
+            <WarmUpCard today={activeIso} />
           ) : groups.length === 0 && cupTies.length === 0 ? (
             <div style={{ padding: '8px 16px 24px' }}>
               <EmptyState
@@ -649,15 +655,86 @@ function BackToTodayButton({ label, onClick }: { label: string; onClick: () => v
   )
 }
 
+function WarmUpCard({ today }: { today: string }) {
+  const t = useTranslations('daily')
+  const events = useTranslations('home.liveTournaments')
+  const list = useTranslations('home.tournamentList')
+  const format = useFormatter()
+  const [next, setNext] = useState<{ name: string; starts_at: string; level: string; country: string | null } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    const through = new Date(Date.parse(today) + PREVIEW_DAYS * 86_400_000).toISOString()
+    supabase.from('tournaments').select('name, starts_at, level, country')
+      .gt('starts_at', today).lte('starts_at', through)
+      .not('level', 'in', `(${HIDDEN_TOURNAMENT_LEVELS.join(',')})`)
+      .order('starts_at').order('id').limit(1).maybeSingle()
+      .then(({ data }) => { if (!cancelled) setNext(data) })
+    return () => { cancelled = true }
+  }, [today])
+
+  if (!next) return (
+    <EmptyState title={t('noMatchesTitle')} subtitle={t('noMatchesSub')}
+      action={<ExploreTournamentsButton label={t('exploreTournaments')} />} />
+  )
+  const date = format.dateTime(new Date(next.starts_at), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const days = Math.round((Date.parse(next.starts_at.slice(0, 10)) - Date.parse(today)) / 86_400_000)
+  return (
+    <section className={warmUp.card} style={{ clipPath: CHUNKY.card }}>
+      <div className={warmUp.poster}>
+        <h2 className={warmUp.title}>
+          {t.rich('warmingUp', { accent: text => <strong>{text}</strong> })}
+        </h2>
+        <Image className={warmUp.paddle} src="/padel-nachos-paddle.png.png" width={500} height={500} alt="" unoptimized />
+        <svg aria-hidden="true" className={warmUp.glints} viewBox="0 0 348 120" fill="#fff9cc">
+          <path d="M229 9q1 10 8 11-7 1-8 11-1-10-8-11 7-1 8-11M320 75q1 8 7 9-6 1-7 9-1-8-7-9 6-1 7-9" />
+          <path fill="#c6ef42" d="m205 28 10 2-10 2-2 7-1-7-8-2 8-2 1-7z" />
+        </svg>
+      </div>
+      <div className={warmUp.details}>
+        <div className={warmUp.event}>
+          <div className={warmUp.kicker}>
+            {next.country && <FlagImg country={next.country} size={18} />}
+            {events('upcomingChip')}
+          </div>
+          <h3>{titleCase(next.name)}</h3>
+          <p className={warmUp.date}>
+            <time dateTime={next.starts_at.slice(0, 10)}>{date}</time>
+            {days <= 1 && <> · {days === 1 ? events('startsTomorrow') : events('startsToday')}</>}
+          </p>
+        </div>
+        {days > 1 && (
+          <div className={warmUp.countdown} style={{ clipPath: CHUNKY.badge }}>
+            <span className="sr-only">{events('startsInDays', { count: days })}</span>
+            <b aria-hidden="true">{days}</b>
+            <span aria-hidden="true">{list('daysLabel')}</span>
+          </div>
+        )}
+      </div>
+      <div className={warmUp.action}>
+        <Link href={calendarLink(next)} className="pn-press shape-chunky-tilted intent-primary size-md">
+          <span className="pn-press-skirt" />
+          <span className="pn-press-face">
+            {t('exploreTournaments')}
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <path d="M1 10h16m-7-7 7 7-7 7" />
+            </svg>
+          </span>
+        </Link>
+      </div>
+    </section>
+  )
+}
+
 // Dead-end CTA on the empty-state for today when the lookahead found
 // no upcoming days with matches. Routes the user to /tournaments so the
 // action area never collapses to a bare card. Gold accent (vs the lime
 // of NextMatchesJumpButton) signals "sideways navigation" rather than
 // "stay on this surface".
-function ExploreTournamentsButton({ label }: { label: string }) {
+function ExploreTournamentsButton({ label, href = '/tournaments' }: { label: string; href?: string }) {
   return (
     <Link
-      href="/tournaments"
+      href={href}
       style={{
         background: '#0A0A0A',
         color: '#FFD23F',

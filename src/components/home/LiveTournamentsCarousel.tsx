@@ -14,6 +14,7 @@ import {
   levelLabel,
 } from '@/components/home/shared'
 import { getTierGradient, getTierPill } from '@/lib/tournament-tier-style'
+import { calendarLink } from '@/lib/upcoming-season'
 import { hasStarted, daysUntilStart } from '@/lib/live-tournaments-carousel'
 import PressButton, { PRESS_PRESETS } from '@/components/PressButton'
 
@@ -62,6 +63,7 @@ function TournamentCarouselCard({
   tournament: TournamentWithMatchInfo
 }) {
   const t = useTranslations('home.liveTournaments')
+  const tList = useTranslations('home.tournamentList')
   const format = useFormatter()
 
   const level = tournament.level ?? ''
@@ -104,7 +106,7 @@ function TournamentCarouselCard({
 
   return (
     <Link
-      href={tournament.managedEvent ? `/events/${tournament.managedEvent.slug}` : `/tournaments/${tournament.id}?tab=matches&intent=matches`}
+      href={tournament.managedEvent ? `/events/${tournament.managedEvent.slug}` : isUpcoming ? `/tournaments/${tournament.id}` : `/tournaments/${tournament.id}?tab=matches&intent=matches`}
       aria-label={ariaLabel}
       style={{ textDecoration: 'none', color: '#fff' }}
     >
@@ -271,6 +273,9 @@ function TournamentCarouselCard({
             marginTop: 2,
             textTransform: isCrowned ? 'capitalize' : 'none',
           }}>
+            {isUpcoming && <div style={{ color: '#fff', marginBottom: 3 }}>
+              {format.dateTime(new Date(tournament.starts_at), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+            </div>}
             {statusLine}
           </div>
           <PressButton
@@ -285,7 +290,7 @@ function TournamentCarouselCard({
               textTransform: 'uppercase',
             }}
           >
-            {isCrowned ? t('viewRecap') : t('viewMatches')}
+            {isCrowned ? t('viewRecap') : isUpcoming ? tList('viewEvent') : t('viewMatches')}
           </PressButton>
         </div>
       </div>
@@ -298,11 +303,13 @@ export default function LiveTournamentsCarousel({ liveToday }: Props) {
   const tHome = useTranslations('home')
 
   if (liveToday.length === 0) return null
+  const next = liveToday.find(item => !item.managedEvent && !hasStarted(item.starts_at))
+  const preview = next && liveToday.every(item => !hasStarted(item.starts_at)) ? next : undefined
 
   return (
     <section aria-label={t('title')}>
-      <SectionTitle action={tHome('fullEvents')} href="/tournaments">
-        {t('title')}
+      <SectionTitle action={tHome('fullEvents')} href={calendarLink(preview)}>
+        {t('title')}{preview && ` · ${preview.starts_at.slice(0, 4)}`}
       </SectionTitle>
 
       <div

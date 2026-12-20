@@ -5,6 +5,7 @@ function makeSupabaseMock(rows: ArticleRow[]) {
   const builder = {
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
+    not: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
     limit: vi.fn().mockResolvedValue({ data: rows, error: null }),
   }
@@ -40,12 +41,31 @@ describe('fetchClusteredNews', () => {
       from: vi.fn().mockReturnValue({
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
+        not: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnThis(),
         limit: vi.fn().mockResolvedValue({ data: null, error: { message: 'boom' } }),
       }),
     } as never
     const result = await fetchClusteredNews(supabase, {})
     expect(result).toEqual([])
+  })
+
+  it('only relaxes enrichment on Home, preserving active and image filters', async () => {
+    const db = makeSupabaseMock(FIXTURE)
+    const builder = (db as { from: () => { eq: ReturnType<typeof vi.fn>; not: ReturnType<typeof vi.fn> } }).from()
+    await fetchClusteredNews(db, { includeHeadlines: true })
+    expect(builder.eq).toHaveBeenCalledWith('status', 'active')
+    expect(builder.not).toHaveBeenCalledWith('image_url', 'is', null)
+    expect(builder.eq).not.toHaveBeenCalledWith('enrichment_status', 'enriched')
+    await fetchClusteredNews(db)
+    expect(builder.eq).toHaveBeenCalledWith('enrichment_status', 'enriched')
+  })
+
+  it('rejects malformed or non-web publisher links before rendering cards', async () => {
+    const db = makeSupabaseMock(['bad url', 'javascript:void(0)', 'https://example.com/news']
+      .map(source_url => ({ ...FIXTURE[0], source_url })))
+    const rows = await fetchClusteredNews(db, { includeHeadlines: true, applyDedup: false })
+    expect(rows.map(row => row.primary.source_url)).toEqual(['https://example.com/news'])
   })
 
   it('respects limit option (default 50)', async () => {

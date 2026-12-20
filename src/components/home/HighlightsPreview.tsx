@@ -25,6 +25,7 @@ function HighlightsPreviewInner({ highlights, news }: { highlights: Highlight[];
   const [immersiveEnabled, setImmersiveEnabled] = useState(false)
   const isExpanded = (clusterId: string) => expandedClusterId === clusterId
   const toggleExpand = (e: React.MouseEvent, clusterId: string) => {
+    e.preventDefault()
     e.stopPropagation()
     setExpandedClusterId(prev => prev === clusterId ? null : clusterId)
   }
@@ -158,6 +159,9 @@ function HighlightsPreviewInner({ highlights, news }: { highlights: Highlight[];
                 rel="noopener noreferrer"
                 onClick={(e) => {
                   if (e.metaKey || e.ctrlKey || e.shiftKey || (e as React.MouseEvent).button === 1) return
+                  // The immersive feed only indexes enriched articles.
+                  // Let a headline without a summary open its publisher instead.
+                  if (!article.summary_md?.trim()) return
                   e.preventDefault()
                   if (immersiveEnabled) {
                     openForYou(cluster.primary.id, {
@@ -330,7 +334,12 @@ function HighlightsPreviewInner({ highlights, news }: { highlights: Highlight[];
                           key={sib.id}
                           type="button"
                           onClick={e => {
+                            e.preventDefault()
                             e.stopPropagation()
+                            if (!sib.summary_md?.trim()) {
+                              window.open(sib.source_url, '_blank', 'noopener,noreferrer')
+                              return
+                            }
                             if (immersiveEnabled) {
                               openForYou(sib.id, {
                                 origin: 'foryou_sibling',

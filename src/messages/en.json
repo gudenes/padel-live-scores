@@ -477,6 +477,10 @@
       "_removeFilter_context": "aria-label on the X button of an active-filter chip. {label} is the filter name (e.g. \"2025\", country code)."
     },
     "filterSheet": {
+      "calendar": "Tournament calendar",
+      "tier": "FIP tier",
+      "allTiers": "All tiers",
+      "empty": "No events match these filters.",
       "title": "Filters",
       "season": "Season",
       "currentBadge": "current",
@@ -1427,6 +1431,7 @@
     "courtSection": "Court",
     "courtUnknown": "Court not assigned",
     "liveCount": "LIVE",
+    "warmingUp": "We’re <accent>warming up!</accent>",
     "noMatchesTitle": "Schedule's still warming up",
     "noMatchesSub": "Try another day or browse this week's tournaments using the picker above.",
     "jumpToNextMatches": "Next matches: {date}",

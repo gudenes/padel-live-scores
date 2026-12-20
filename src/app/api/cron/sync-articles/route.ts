@@ -12,7 +12,7 @@ import { translateTitleBundle } from '@/lib/snippet-translator'
 import { fetchPtPadel } from '@/lib/ptpadel-source'
 
 // Bumped from 60→120s to absorb title-translation calls. Each new
-// article costs one Claude Haiku call (~2s); typical hourly run has
+// article costs one OpenAI call (~2s); typical hourly run has
 // 10-30 new articles, so worst case ~60s of translations on top of
 // the ~20s fetch+enrich path.
 export const maxDuration = 120
@@ -477,13 +477,13 @@ export async function GET(req: NextRequest) {
 // ────────────────────────────────────────────────────────────────────
 // Title translation helper
 //
-// For each article needing translations, makes ONE Claude Haiku call
+// For each article needing translations, makes ONE OpenAI call
 // that returns a JSON object with translations into all 4 non-source
 // app locales. Run with concurrency 5 so a 30-article batch finishes
 // in ~12s instead of 60s (which would fight the 120s function budget
 // against the cron's other work).
 //
-// Failures are isolated per article — one Claude error doesn't
+// Failures are isolated per article — one OpenAI error doesn't
 // poison the whole batch. The article just keeps its empty
 // title_translations and the home page falls back to article.title
 // for that user's locale.
@@ -505,7 +505,7 @@ async function translateTitlesForArticles(
           title: article.title,
           sourceLocale: (article.language ?? 'en').slice(0, 2).toLowerCase(),
         })
-        // Skip the DB write if Claude returned nothing usable — saves
+        // Skip the DB write if OpenAI returned nothing usable — saves
         // an empty round trip and keeps title_translations as `{}` so
         // a future sync run will retry.
         if (Object.keys(result.translations).length === 0) continue

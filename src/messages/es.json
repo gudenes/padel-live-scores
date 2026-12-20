@@ -455,6 +455,10 @@
       "removeFilter": "Quitar {label}"
     },
     "filterSheet": {
+      "calendar": "Calendario de torneos",
+      "tier": "Categoría FIP",
+      "allTiers": "Todas",
+      "empty": "No hay eventos con estos filtros.",
       "title": "Filtros",
       "season": "Temporada",
       "currentBadge": "actual",
@@ -1395,6 +1399,7 @@
     "courtSection": "Pista",
     "courtUnknown": "Pista sin asignar",
     "liveCount": "EN VIVO",
+    "warmingUp": "¡Estamos <accent>calentando!</accent>",
     "noMatchesTitle": "El calendario aún está calentando",
     "noMatchesSub": "Prueba con otro día o consulta los torneos de la semana usando el selector superior.",
     "jumpToNextMatches": "Próximos partidos: {date}",

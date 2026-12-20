@@ -1,0 +1,112 @@
+.card {
+  container-type: inline-size;
+  margin: 16px 8px;
+  overflow: hidden;
+  color: #fff;
+  background: #101010;
+}
+
+/* The slashes and halftone behind the paddle echo the app icon. */
+.poster {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  aspect-ratio: 2.9;
+  background: radial-gradient(ellipse at 92% 20%, #577411, transparent 62%), #17220d;
+  clip-path: polygon(0 0, 100% 0, 100% 95%, 0 100%);
+}
+.poster::before, .poster::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.poster::before {
+  background: #bde730;
+  clip-path: polygon(92% 0, 100% 0, 100% 100%, 53% 100%, 78% 53%, 63% 70%);
+}
+.poster::after {
+  background-image: radial-gradient(#0b1407 1.15px, transparent 1.35px);
+  background-size: 5px 5px;
+  mask-image: linear-gradient(110deg, #0006, #0000 44%, #0009);
+}
+.title {
+  margin: 0 0 0 5%;
+  transform: rotate(-4deg) skewX(-12deg) scaleX(.82);
+  transform-origin: left center;
+  font: 1000 9.5cqw/.98 'Arial Black', system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -.055em;
+  white-space: nowrap;
+  color: #fffcf0;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 1.15cqw #080b05;
+  filter: drop-shadow(0 1cqw 0 #070904);
+}
+.title strong {
+  display: block;
+  font-weight: inherit;
+  font-size: 8.6cqw;
+  color: #ffb421;
+  background: linear-gradient(#ffe44a 10%, #ffad1b 55%, #ff7023 90%);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0;
+  filter: drop-shadow(0 .55cqw 0 #080b05) drop-shadow(.4cqw 0 0 #080b05) drop-shadow(-.4cqw 0 0 #080b05);
+}
+.paddle {
+  position: absolute;
+  width: 43%;
+  height: auto;
+  right: -1%;
+  top: -10%;
+  transform: rotate(9deg);
+  filter: drop-shadow(2px 4px 0 #10170899);
+}
+.glints { position: absolute; inset: 0; width: 100%; height: 100%; }
+.details {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 5% 16px;
+}
+.event { min-width: 0; }
+.kicker {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: #a4df60;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.event h3 {
+  margin: 6px 0 4px;
+  font-size: clamp(17px, 5cqw, 22px);
+  font-weight: 850;
+  line-height: 1.13;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.date { margin: 0; color: #c7c7c7; font-size: 13px; font-weight: 550; }
+.countdown {
+  display: grid;
+  justify-items: center;
+  flex: none;
+  padding: 8px 10px 9px;
+  min-width: 16cqw;
+  background: #bce83b;
+  color: #0a0a0a;
+  transform: rotate(3deg);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .06em;
+}
+.countdown b { font-size: clamp(26px, 8cqw, 36px); font-weight: 950; line-height: 1; letter-spacing: -.05em; }
+.action { padding: 0 5% 20px; }
+.action a { width: 100%; text-decoration: none; }
+.action svg { margin-left: 4px; }

@@ -1,16 +1,15 @@
 // src/app/api/cron/enrich-articles/route.ts
 // Runs every 15 minutes. Picks up to 20 articles where enrichment_status='pending',
-// oldest first. Sonnet summary + entity tagging + topic insert + Haiku translation.
+// newest first. One OpenAI request per article includes all translations.
 
-import Anthropic from '@anthropic-ai/sdk'
+import { NEWS_MODEL, NewsProviderUnavailable } from '@/lib/news-openai'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { logOpsEvent } from '@/lib/ops-logger'
 import { fetchFeatureFlag, FLAG_KEYS, resolveFlag } from '@/lib/feature-flags'
 import {
   fetchArticleBody,
-  callSonnetForEnrichment,
-  translateSummary,
+  enrichArticle,
   linkEntitiesToArticle,
   insertArticleTopics,
 } from '@/lib/article-enrichment'
@@ -24,7 +23,7 @@ const MAX_RETRIES = 2
 /**
  * Sliding window: by default we only enrich articles published in the last
  * `ENRICHMENT_WINDOW_DAYS` days (default 7). Older articles stay pending
- * indefinitely so we don't drain Sonnet budget on stale content. Widen the
+ * indefinitely so we don't drain API budget on stale content. Widen the
  * env var (or set ENRICHMENT_WINDOW_DAYS=36500 for "all-time") once we've
  * validated the pipeline on recent articles.
  *
@@ -69,14 +68,16 @@ export async function GET(req: NextRequest) {
       return { processed: 0, enriched: 0, failed: 0 }
     }
 
-    const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
+    if (!process.env.OPENAI_API_KEY) throw new NewsProviderUnavailable('OPENAI_API_KEY is not configured')
 
     let enriched = 0, failed = 0
     for (const article of candidates) {
       try {
-        await enrichOne(supabase, anthropic, article)
+        await enrichOne(supabase, article)
         enriched++
       } catch (err) {
+        // A provider outage should not exhaust retries for the entire queue.
+        if (err instanceof NewsProviderUnavailable) throw err
         const reason = (err as Error).message
         const nextRetry = (article.enrichment_retry_count ?? 0) + 1
         const isFinal = nextRetry >= MAX_RETRIES
@@ -94,19 +95,19 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(meta)
   } catch (e) {
-    // TEMP diagnostic — surface handler crash as JSON.
+    if (e instanceof NewsProviderUnavailable) {
+      return NextResponse.json({ error: e.message }, { status: 503 })
+    }
     return NextResponse.json({
       error: 'handler_crashed',
       message: (e as Error).message,
       name: (e as Error).name,
-      stack: (e as Error).stack?.split('\n').slice(0, 14).join('\n'),
     }, { status: 500 })
   }
 }
 
 async function enrichOne(
   supabase: ReturnType<typeof createServerClient>,
-  anthropic: Anthropic,
   article: { id: string; source_url: string; title: string; source_body: string | null; enrichment_retry_count: number | null },
 ) {
   // 1. Fetch body (via @extractus/article-extractor — replaces jsdom + Readability,
@@ -114,23 +115,20 @@ async function enrichOne(
   const { text: body, title: extractedTitle } = await fetchArticleBody(article.source_url, 15000, article.source_body)
   const headline = extractedTitle ?? article.title
 
-  // 2. Sonnet
-  const enrichedResult = await callSonnetForEnrichment(anthropic, headline, body)
+  const enrichedResult = await enrichArticle(headline, body)
 
-  // 3. Translate
-  const translations = await translateSummary(anthropic, enrichedResult.summary_md)
-
-  // 4. Insert junctions
+  // Insert junctions
   await linkEntitiesToArticle(supabase, article.id, enrichedResult.entities)
   await insertArticleTopics(supabase, article.id, enrichedResult.topics)
 
-  // 5. Mark enriched
+  // Mark enriched
   const { error } = await supabase.from('articles').update({
     summary_md: enrichedResult.summary_md,
-    summary_translations: translations,
+    summary_translations: enrichedResult.summary_translations,
     enrichment_status: 'enriched',
     enriched_at: new Date().toISOString(),
-    enrichment_model: 'claude-sonnet-4-5',
+    enrichment_model: NEWS_MODEL,
+    enrichment_error: null,
   }).eq('id', article.id)
   if (error) throw new Error(`db_update: ${error.message}`)
 }
