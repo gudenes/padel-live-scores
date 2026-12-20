@@ -36,6 +36,9 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 })
 
+// Reuse the server pool for session-scoped profile queries.
+export { pool as authPool }
+
 // Apple Sign In requires a JWT (not a static string) as `clientSecret`.
 // Build it at module init via top-level await. Top-level await is
 // supported in Next.js 16 ES modules and only fires once per function

@@ -27,7 +27,7 @@ export function InviteWelcomeBanner() {
   const tCommon = useTranslations('common')
   const refCode = searchParams.get('ref')
 
-  const [inviter, setInviter] = useState<{ id: string; display_name: string | null; avatar_url: string | null } | null>(null)
+  const [inviter, setInviter] = useState<{ display_name: string | null; avatar_url: string | null } | null>(null)
   const [dismissed, setDismissed] = useState(false)
 
   // Read initial dismissal state from sessionStorage
@@ -62,12 +62,13 @@ export function InviteWelcomeBanner() {
               inviterName: data.display_name,
               inviterAvatar: data.avatar_url,
             }))
+            window.dispatchEvent(new Event('pn:invite-ready'))
           } catch { /* quota / private browsing — ignore */ }
         }
       }
     })
     return () => { cancelled = true }
-  }, [refCode])
+  }, [refCode, user?.id])
 
   const handleDismiss = () => {
     if (refCode && typeof window !== 'undefined') {
@@ -82,7 +83,6 @@ export function InviteWelcomeBanner() {
   // - User already dismissed this code
   // - The logged-in user IS the inviter (self-referral)
   if (!refCode || !inviter || dismissed) return null
-  if (user && user.id === inviter.id) return null
 
   const firstName = (inviter.display_name?.trim() || 'Someone').split(' ')[0]
 

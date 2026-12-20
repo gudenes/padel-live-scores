@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/components/AuthProvider'
-import { ensureReferralCode, countReferralsByUser } from '@/lib/referral'
+import { accountSummary, accountAction } from '@/lib/account-summary'
 import { tierForCount, AmbassadorTierSpec } from '@/lib/ambassador'
 import { logActivity } from '@/lib/activity-log'
 import { Capacitor } from '@capacitor/core'
@@ -28,45 +28,27 @@ export interface UseInviteResult {
 
 export function useInvite(): UseInviteResult {
   const { user, loading: authLoading } = useAuth()
-  const [code, setCode] = useState<string | null>(null)
-  const [inviteCount, setInviteCount] = useState<number>(0)
-  const [loading, setLoading] = useState<boolean>(true)
+  const [invite, setInvite] = useState<{ id: string; code: string | null; count: number } | null>(null)
 
-  // Load code + count whenever the user changes
   useEffect(() => {
-    async function load() {
-      if (authLoading) return
-
-      if (!user) {
-        setCode(null)
-        setInviteCount(0)
-        setLoading(false)
-        return
-      }
-
-      setLoading(true)
-      // Fix 4: Don't let referral lookup block the page. If it times out
-      // (e.g. on tab wakeup when network is slow), still unblock loading
-      // so the profile page and header render. The referral data will
-      // arrive on the next successful load.
-      try {
-        const [c, n] = await Promise.all([
-          ensureReferralCode(user.id),
-          countReferralsByUser(user.id),
-        ])
-        setCode(c)
-        setInviteCount(n)
-      } catch (e) {
-        console.warn('[useInvite] load failed (will retry next mount):', (e as Error)?.message)
-      }
-      setLoading(false)
-    }
-
-    void load()
-
-    return () => {}
+    let alive = true
+    if (authLoading || !user) return
+    const id = user.id
+    void accountSummary(id)
+      .then(data => data.referralCode ? data : accountAction(id, 'ensure-referral'))
+      .then(data => {
+        if (alive) setInvite({ id, code: data.referralCode, count: data.counts.referralCount })
+      })
+      .catch(() => {
+        if (alive) setInvite({ id, code: null, count: 0 })
+      })
+    return () => { alive = false }
   }, [user, authLoading])
 
+  const current = invite?.id === user?.id ? invite : null
+  const loading = authLoading || (!!user && !current)
+  const inviteCount = current?.count ?? 0
+  const code = current?.code
   const inviteUrl = typeof window !== 'undefined'
     ? code
       ? `${window.location.origin}/home?ref=${code}`

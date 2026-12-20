@@ -930,11 +930,13 @@ export function buildSchedule(flags: SchedulerFlags): ScheduleEntry[] {
       // rows older than the retention window; DB-only, no external calls.
       cron: '0 3 * * *',
       run: async (deps) => {
-        return runRawPayloadsPrune({
+        const result = await runRawPayloadsPrune({
           supabase: deps.supabase,
           logger: deps.logger,
           dryRun: flags.rawPayloadsPruneDryRun,
         });
+        if (result.abortedEarly) throw new Error('Raw payload retention failed, see worker log');
+        return result;
       },
     });
   }

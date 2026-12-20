@@ -1,163 +1,88 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { runRawPayloadsPrune } from '../../workers/raw-payloads-prune.js';
 
-/**
- * Stub supabase for the time-window prune.
- *
- * The old stub accepted `.in(col, ids)` happily, which is exactly why the
- * 10,000-id URL bug shipped: the tests never built a real request. This one
- * THROWS on `.in()` so the id-batching shape can't come back unnoticed, and
- * it records every delete's `lt` bound so window advancement is assertable.
- *
- * `rows` is a set of captured_at timestamps standing in for the table; the
- * stub deletes from it for real, so the loop's termination is exercised
- * rather than mocked.
- */
-function fakeSupabase(rows: string[], opts: { deleteError?: string; probeError?: string } = {}) {
-  const remaining = [...rows].sort();
-  const deleteBounds: string[] = [];
+vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn(async () => {}) }));
 
-  return {
-    remaining,
-    deleteBounds,
-    schema: (_s: string) => ({
-      from: (_t: string) => {
-        const state: any = { op: null, head: false, lt: null };
-        const builder: any = {
-          select: (_c: string, o?: any) => {
-            state.op = 'select';
-            if (o?.head) state.head = true;
-            return builder;
-          },
-          delete: (_o?: any) => { state.op = 'delete'; return builder; },
-          lt: (_c: string, v: string) => { state.lt = v; return builder; },
-          order: () => builder,
-          limit: () => builder,
-          in: () => {
-            throw new Error(
-              '.in() must never be used here — ids in the URL are what broke this worker',
-            );
-          },
-          then: (resolve: any) => {
-            if (state.op === 'select' && state.head) {
-              return resolve({ count: remaining.filter((r) => r < state.lt).length, error: null });
-            }
-            if (state.op === 'select') {
-              if (opts.probeError) return resolve({ data: null, error: { message: opts.probeError } });
-              const oldest = remaining.filter((r) => r < state.lt)[0];
-              return resolve({ data: oldest ? [{ captured_at: oldest }] : [], error: null });
-            }
-            if (state.op === 'delete') {
-              if (opts.deleteError) return resolve({ count: null, error: { message: opts.deleteError } });
-              deleteBounds.push(state.lt);
-              const doomed = remaining.filter((r) => r < state.lt);
-              for (const d of doomed) remaining.splice(remaining.indexOf(d), 1);
-              return resolve({ count: doomed.length, error: null });
-            }
-            return resolve({ data: null, error: null });
-          },
-        };
-        return builder;
-      },
-    }),
-  };
+function fixture(count: number, codes: string[] = []) {
+  let remaining = count;
+  const rpc = vi.fn(async (_name: string, args: { p_cutoff: string; p_limit: number }) => {
+    const code = codes.shift();
+    if (code) return { error: { code }, data: null };
+    const data = Math.min(remaining, args.p_limit);
+    remaining -= data;
+    return { data, error: null };
+  });
+  const limit = vi.fn(() => ({ data: remaining ? [{ captured_at: '2025-01-01' }] : [], error: null }));
+  const lt = vi.fn(() => ({ count: remaining, error: null, order: () => ({ limit }) }));
+  const select = vi.fn(() => ({ lt }));
+  const supabase = { rpc, schema: () => ({ from: () => ({ select }) }) };
+  return { deps: { supabase: supabase as any, dryRun: false }, rpc, select, lt, limit };
 }
 
-const daysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString();
-
-describe('runRawPayloadsPrune', () => {
-  it('deletes everything past the cutoff, walking one window at a time', async () => {
-    // 40, 39, 38 days old — all well past the 14-day cutoff.
-    const sb = fakeSupabase([daysAgo(40), daysAgo(39), daysAgo(38)]);
-    const res = await runRawPayloadsPrune({ supabase: sb as any, dryRun: false });
-
-    expect(res.rowsDeleted).toBe(3);
-    expect(sb.remaining).toEqual([]);
-    // One 24h window per batch, so each row falls in its own delete.
-    expect(res.batchesRun).toBe(3);
-    expect(res.abortedEarly).toBe(false);
+describe('bounded retention', () => {
+  it('resumes across commits with a fixed cutoff and no URL id list', async () => {
+    const { deps, rpc } = fixture(601);
+    const result = await runRawPayloadsPrune(deps);
+    expect(result).toMatchObject({ rowsDeleted: 601, batchesRun: 3, abortedEarly: false });
+    expect(rpc).toHaveBeenCalledTimes(4);
+    for (const [name,args] of rpc.mock.calls) {
+      expect(name).toBe('prune_expired_raw_payloads');
+      expect(args).toEqual({ p_cutoff: result.cutoffIso, p_limit: 250 });
+    }
   });
 
-  it('keeps rows inside the retention window', async () => {
-    const fresh = daysAgo(3);
-    const sb = fakeSupabase([daysAgo(40), fresh]);
-    const res = await runRawPayloadsPrune({ supabase: sb as any, dryRun: false });
-
-    expect(res.rowsDeleted).toBe(1);
-    expect(sb.remaining).toEqual([fresh]);
+  it('never sends a delete in dry-run mode', async () => {
+    const { deps, rpc, select, lt } = fixture(15);
+    const result = await runRawPayloadsPrune({ ...deps, dryRun: true });
+    expect(result).toMatchObject({ candidateCount: 15, rowsDeleted: 0 });
+    expect(select).toHaveBeenCalledWith('id', { count:'exact', head:true });
+    expect(lt).toHaveBeenCalledWith('captured_at',result.cutoffIso);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('never widens a delete past the cutoff', async () => {
-    const sb = fakeSupabase([daysAgo(40), daysAgo(3)]);
-    await runRawPayloadsPrune({ supabase: sb as any, dryRun: false, retentionDays: 14 });
-
-    const cutoff = daysAgo(14);
-    for (const bound of sb.deleteBounds) expect(bound <= cutoff).toBe(true);
+  it('refuses invalid bounds before any RPC', async () => {
+    const { deps, rpc } = fixture(1);
+    for (const invalid of [{ retentionDays: 13 }, { batchSize: 501 }, { batchSize: 0 }, { maxBatches: -1 }]) {
+      await expect(runRawPayloadsPrune({ ...deps, ...invalid })).rejects.toThrow('bounds');
+    }
+    expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('clears a large backlog without ever passing ids to .in()', async () => {
-    // 300 rows spread a day apart — the shape that used to abort on batch 1.
-    // The stub throws if .in() is touched, so reaching 0 proves the fix.
-    const backlog = Array.from({ length: 300 }, (_, i) => daysAgo(20 + i));
-    const sb = fakeSupabase(backlog);
-    const res = await runRawPayloadsPrune({ supabase: sb as any, dryRun: false });
-
-    expect(res.rowsDeleted).toBe(300);
-    expect(sb.remaining).toEqual([]);
+  it('reports the backlog without treating an exactly drained batch as incomplete', async () => {
+    const { deps } = fixture(500);
+    expect(await runRawPayloadsPrune({ ...deps, maxBatches: 1 })).toMatchObject({ rowsDeleted:250, hitMaxBatches:true });
+    expect(await runRawPayloadsPrune({ ...deps, maxBatches: 1 })).toMatchObject({ rowsDeleted:250, hitMaxBatches:false });
+    expect(await runRawPayloadsPrune(deps)).toMatchObject({ rowsDeleted:0, batchesRun:0 });
   });
 
-  it('collapses a whole backlog into one delete at a wide window', async () => {
-    const sb = fakeSupabase([daysAgo(40), daysAgo(39), daysAgo(38)]);
-    const res = await runRawPayloadsPrune({
-      supabase: sb as any, dryRun: false, windowHours: 24 * 365,
-    });
-
-    expect(res.rowsDeleted).toBe(3);
-    expect(res.batchesRun).toBe(1);   // window clamps to the cutoff
+  it('reduces pressure after a timeout and stops retrying after three retries', async () => {
+    const { deps, rpc } = fixture(120,['57014']);
+    expect(await runRawPayloadsPrune(deps)).toMatchObject({ retries:1, rowsDeleted:120 });
+    expect(rpc.mock.calls.map(call => call[1].p_limit)).toEqual([250,125,125]);
+    const busy = fixture(100,Array(6).fill('57014'));
+    expect(await runRawPayloadsPrune(busy.deps)).toMatchObject({ abortedEarly:true, retries:3, rowsDeleted:0 });
+    expect(busy.rpc).toHaveBeenCalledTimes(4);
   });
 
-  it('does nothing when no rows are older than cutoff', async () => {
-    const sb = fakeSupabase([daysAgo(2)]);
-    const res = await runRawPayloadsPrune({ supabase: sb as any, dryRun: false });
-
-    expect(res.rowsDeleted).toBe(0);
-    expect(res.batchesRun).toBe(0);
-    expect(sb.deleteBounds).toEqual([]);
+  it.each(['55P03','PGRST202','42501','network'])('stops on %s without falling back to unbounded deletion', async code => {
+    const { deps, rpc } = fixture(73,[code]);
+    expect(await runRawPayloadsPrune(deps)).toMatchObject({ abortedEarly:true, rowsDeleted:0 });
+    expect(rpc).toHaveBeenCalledTimes(1);
   });
 
-  it('dry-run reports candidate count and deletes nothing', async () => {
-    const sb = fakeSupabase([daysAgo(40), daysAgo(39)]);
-    const res = await runRawPayloadsPrune({ supabase: sb as any, dryRun: true });
-
-    expect(res.candidateCount).toBe(2);
-    expect(res.rowsDeleted).toBe(0);
-    expect(sb.remaining).toHaveLength(2);
+  it('stops on an invalid reply', async () => {
+    const { deps, rpc } = fixture(1);
+    rpc.mockResolvedValueOnce({ data:501, error:null });
+    expect((await runRawPayloadsPrune(deps)).abortedEarly).toBe(true);
   });
 
-  it('stops at maxBatches and flags it', async () => {
-    const sb = fakeSupabase([daysAgo(40), daysAgo(39), daysAgo(38)]);
-    const res = await runRawPayloadsPrune({
-      supabase: sb as any, dryRun: false, maxBatches: 2,
-    });
-
-    expect(res.batchesRun).toBe(2);
-    expect(res.hitMaxBatches).toBe(true);
-    expect(sb.remaining).toHaveLength(1);   // leftovers wait for the next run
-  });
-
-  it('aborts early and flags it when a delete errors', async () => {
-    const sb = fakeSupabase([daysAgo(40)], { deleteError: 'delete boom' });
-    const res = await runRawPayloadsPrune({ supabase: sb as any, dryRun: false });
-
-    expect(res.abortedEarly).toBe(true);
-    expect(res.rowsDeleted).toBe(0);
-  });
-
-  it('aborts early when the oldest-row probe errors', async () => {
-    const sb = fakeSupabase([daysAgo(40)], { probeError: 'probe boom' });
-    const res = await runRawPayloadsPrune({ supabase: sb as any, dryRun: false });
-
-    expect(res.abortedEarly).toBe(true);
-    expect(res.rowsDeleted).toBe(0);
+  it('stops at its elapsed budget and checks for remaining rows', async () => {
+    const { deps, rpc, limit } = fixture(600);
+    const clock = vi.spyOn(Date,'now').mockReturnValueOnce(1000).mockReturnValueOnce(1000).mockReturnValue(2001);
+    try {
+      expect(await runRawPayloadsPrune({ ...deps, budgetMs:1000 })).toMatchObject({ hitTimeLimit:true, rowsDeleted:250 });
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(limit).toHaveBeenCalledWith(1);
+    } finally { clock.mockRestore() }
   });
 });

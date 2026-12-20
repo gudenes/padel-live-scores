@@ -11,25 +11,22 @@ function fakeSupabase(opts: { latestRow?: any; payloadInsertError?: string } = {
     inserted, updated, payloads, upserts,
     schema: (_s: string) => ({
       from: (table: string) => ({
-        insert: (row: any) => ({
-          select: () => ({
+        insert: (row: any) => {
+          if (table === 'raw_payloads') {
+            if (opts.payloadInsertError) return { error: { message: opts.payloadInsertError } };
+            inserted.push({ table, row });
+            payloads.push({ table, row });
+            // No .select() on the body. The insert should return minimal data.
+            return { data: null, error: null };
+          }
+          return { select: () => ({
             single: async () => {
-              if (table === 'scrape_jobs') {
-                inserted.push({ table, row });
-                return { data: { id: 'job-uuid', ...row }, error: null };
-              }
-              if (table === 'raw_payloads') {
-                if (opts.payloadInsertError) {
-                  return { data: null, error: { message: opts.payloadInsertError } };
-                }
-                inserted.push({ table, row });
-                payloads.push({ table, row });
-                return { data: { id: 'payload-uuid', ...row }, error: null };
-              }
-              return { data: null, error: { message: 'unexpected' } };
+              if (table !== 'scrape_jobs') throw new Error('unexpected insert');
+              inserted.push({ table, row });
+              return { data: { id: 'job-uuid', ...row }, error: null };
             },
-          }),
-        }),
+          }) };
+        },
         update: (changes: any) => ({
           eq: (col: string, val: any) => {
             updated.push({ table, changes, where: { [col]: val } });
