@@ -1,5 +1,6 @@
 'use client'
 
+import { tournamentArtwork } from '@/lib/fip-artwork'
 import { withoutFipAliases } from '@/lib/upcoming-season'
 import { dedupePremierTournaments } from '@/lib/premier-editions'
 import React, { useState, useEffect, useMemo, useRef } from 'react'
@@ -17,7 +18,7 @@ import {
   GREEN, GREEN_DIM, ORANGE, LIVE_RED, BG_BASE, BG_CARD, MUTED, BORDER, CHUNKY,
   MEN_BLUE, WOMEN_PURPLE,
   Tournament, FlagImg, titleCase, daysUntil, formatDateRange, levelLabel,
-  SectionTitle, isHiddenLevel,
+  SectionTitle,
 } from './shared'
 import TournamentSelect from './TournamentSelect'
 import TournamentsFilterSheet, { getCountryDisplayName } from './TournamentsFilterSheet'
@@ -205,6 +206,28 @@ export default function TournamentsView({
   const filters = byCircuit[tab]
   const setFilters = (next: TournamentFilters) => setByCircuit(prev => ({ ...prev, [tab]: next }))
   const [pendingInSheet, setPendingInSheet] = useState<TournamentFilters | null>(null)
+  const [fipYears, setFipYears] = useState<number[]>([])
+  // The full circuit spans more than 500 events. Fetch just the dates for
+  // the year menu, then load one season of cards at a time.
+  useEffect(() => {
+    if (tab !== 'fip' || fipYears.length) return
+    let cancelled = false
+    ;(async () => {
+      const years = new Set<number>()
+      for (let offset = 0; ; offset += 1000) {
+        const { data } = await supabase.from('tournaments').select('starts_at')
+          .in('level', FIP_LEVELS).not('starts_at', 'is', null)
+          .order('starts_at').order('id').range(offset, offset + 999)
+        if (!data || cancelled) return
+        for (const row of data) years.add(Number(row.starts_at.slice(0, 4)))
+        if (data.length < 1000) break
+      }
+      if (years.size) setFipYears([...years])
+    })()
+    return () => { cancelled = true }
+  }, [tab, fipYears.length])
+  const fipYear = tab === 'fip' ? filters.year : null
+
   const [managedEvents, setManagedEvents] = useState<ManagedEvent[]>([])
 
   useEffect(() => {
@@ -227,17 +250,18 @@ export default function TournamentsView({
           : tab === 'premier'
             ? PREMIER_LEVELS
             : fipSubTier === 'all'
-              ? FIP_LEVELS.filter((l) => !isHiddenLevel(l))
+              ? FIP_LEVELS
               : [fipSubTier]
 
-      // Fetch all tournaments for this circuit
-      const { data: fetchedTournaments } = await supabase
+      const query = supabase
         .from('tournaments')
         .select('id, name, starts_at, ends_at, country, level, location, prize_money, logo_url, cover_image_url, status')
         .in('level', levels)
         .not('level', 'is', null)
         .order('starts_at', { ascending: false })
-        .limit(500)
+        .order('id')
+      if (fipYear) query.gte('starts_at', `${fipYear}-01-01`).lt('starts_at', `${fipYear + 1}-01-01`)
+      const { data: fetchedTournaments } = await query.limit(fipYear ? 1000 : 500)
 
       if (cancelled) return
       if (!fetchedTournaments) { setTournaments([]); setLoading(false); return }
@@ -340,7 +364,8 @@ export default function TournamentsView({
         .map(t => t.id)
 
       let winnersMap: Record<string, Winner[]> = {}
-      if (completedIds.length > 0) {
+      for (let offset = 0; offset < completedIds.length; offset += 100) {
+        if (cancelled) return
         const { data: finals } = await supabase
           .from('matches')
           .select(`
@@ -351,7 +376,7 @@ export default function TournamentsView({
             pair2_player1:players!matches_pair2_player1_id_fkey(name, display_name, avatar_url),
             pair2_player2:players!matches_pair2_player2_id_fkey(name, display_name, avatar_url)
           `)
-          .in('tournament.id', completedIds)
+          .in('tournament.id', completedIds.slice(offset, offset + 100))
           .in('round', ['Finals', 'Final', 'FINAL', 'finals', 'final', 'F'])
           .eq('status', 'finished')
           .not('winner_pair', 'is', null)
@@ -380,7 +405,7 @@ export default function TournamentsView({
       setLoading(false)
     })()
     return () => { cancelled = true }
-  }, [tab, fipSubTier])
+  }, [tab, fipSubTier, fipYear])
 
   // Active managed events (operator-curated, tab-independent). Rendered as
   // a "Special events" section at the top of the listing, linking to
@@ -404,13 +429,13 @@ export default function TournamentsView({
   }, [tournaments, filters.year, filters.countries])
 
   const availableYears = useMemo(() => {
-    const ys = new Set([DEFAULT_FILTERS.year, filters.year])
+    const ys = new Set([DEFAULT_FILTERS.year, filters.year, ...(tab === 'fip' ? fipYears : [])])
     for (const t of tournaments) {
       const y = new Date(t.starts_at).getFullYear()
       if (Number.isFinite(y)) ys.add(y)
     }
     return [...ys].sort((a, b) => b - a)
-  }, [tournaments, filters.year])
+  }, [tournaments, filters.year, tab, fipYears])
 
   // ── Filter predicate: applies (year, countries, when) to a tournament.
   //    Status (live/ongoing/upcoming/completed) is decided elsewhere;
@@ -522,8 +547,7 @@ export default function TournamentsView({
 
   const filterCount = activeFilterCount(filters)
   const total = live.length + ongoing.length + upcoming.length + currentSeasonCompleted.length
-  const tiers = (['platinum', 'gold', 'silver', 'bronze', 'beyond', 'promises'] as const)
-    .filter(tier => !isHiddenLevel(`fip_${tier}`))
+  const tiers = ['platinum', 'gold', 'silver', 'bronze', 'beyond', 'promises'] as const
   const selectedTier = tiers.find(tier => `fip_${tier}` === fipSubTier)
   const statusLabels = [
     filters.estado.live && tFilterSheet('statusLive'),
@@ -770,14 +794,20 @@ export default function TournamentsView({
             }}>
               {restUpcoming.map(t => {
                 const d = daysUntil(t.starts_at)
+                const poster = tab === 'fip' ? tournamentArtwork(t) : null
                 const dateLabel = format.dateTime(new Date(t.starts_at), DATE_SHORT).toUpperCase()
                 return (
                   <Link key={t.id} href={`/tournaments/${t.id}`} style={{ textDecoration: 'none', color: 'inherit', flexShrink: 0 }}>
                     <div style={{
-                      padding: '10px 14px', clipPath: CHUNKY.card,
+                      position: 'relative', padding: poster ? '10px 14px 10px 65px' : '10px 14px', clipPath: CHUNKY.card,
                       background: BG_CARD, border: `1px solid ${BORDER}`,
                       minWidth: 160,
                     }}>
+                      {poster && (
+                        <div style={{ position: 'absolute', inset: '0 auto 0 0', width: 54 }}>
+                          <TournamentCoverImage src={poster} variant="tile-portrait" alt="" sizes="54px" />
+                        </div>
+                      )}
                       <div style={{ fontSize: 9, color: MUTED, fontWeight: 600, marginBottom: 4 }}>
                         {dateLabel}
                       </div>
@@ -1128,7 +1158,8 @@ function BigTournamentCard({
   const isLive = state === 'live'
   const isOngoing = state === 'ongoing'
   const isUpcoming = !isLive && !isOngoing
-  const hasCover = Boolean(tournament.cover_image_url)
+  const cover = tournamentArtwork(tournament)
+  const hasCover = Boolean(cover)
   const stateColor = isLive ? LIVE_RED : isOngoing ? ORANGE : GREEN
   const stateTint = isLive ? 'rgba(255,70,85,0.15)' : isOngoing ? 'rgba(245,166,35,0.15)' : GREEN_DIM
   const stateGlow = isLive ? 'rgba(255,70,85,0.4)' : isOngoing ? 'rgba(245,166,35,0.4)' : 'rgba(126,211,33,0.4)'
@@ -1143,10 +1174,10 @@ function BigTournamentCard({
         border: `1.5px solid ${isLive ? 'rgba(255,70,85,0.25)' : isOngoing ? 'rgba(245,166,35,0.2)' : 'rgba(126,211,33,0.2)'}`,
       }}>
         {/* Cover image + legibility scrims */}
-        {tournament.cover_image_url && (
+        {cover && (
           <>
             <TournamentCoverImage
-              src={tournament.cover_image_url}
+              src={cover}
               alt={tournament.name}
               variant="hero"
               focal={isLeagueLevel(tournament.level) ? 'center' : 'top'}

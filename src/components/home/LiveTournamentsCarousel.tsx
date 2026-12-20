@@ -1,5 +1,6 @@
 'use client'
 
+import { tournamentArtwork } from '@/lib/fip-artwork'
 import TournamentCoverImage from '@/components/TournamentCoverImage'
 import { isLeagueLevel } from '@/lib/league-levels'
 import { useFormatter, useTranslations } from 'next-intl'
@@ -71,7 +72,7 @@ function TournamentCarouselCard({
   const pillStyle = getTierPill(level)
   const tierLabel = level ? levelLabel(level) : ''
 
-  const cover = tournament.cover_image_url ?? null
+  const cover = tournamentArtwork(tournament)
   const city = tournament.location ?? countryName(tournament.country)
 
   // Treatment decision: a tournament is "crowned" the moment both M+W
@@ -141,7 +142,9 @@ function TournamentCarouselCard({
             inset: 0,
             background: isCrowned
               ? 'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.92) 60%, rgba(0,0,0,0.98) 100%)'
-              : 'linear-gradient(180deg, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0.85) 70%, rgba(0,0,0,0.95) 100%)',
+              : cover && !tournament.cover_image_url
+                ? 'linear-gradient(180deg, transparent 34%, rgba(0,0,0,0.32) 57%, rgba(0,0,0,0.95) 83%)'
+                : 'linear-gradient(180deg, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0.85) 70%, rgba(0,0,0,0.95) 100%)',
             pointerEvents: 'none',
           }}
         />

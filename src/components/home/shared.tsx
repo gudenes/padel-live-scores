@@ -323,9 +323,8 @@ export const PREMIER_LEVELS = ['finals', 'major', 'p1', 'p2']
 // Levels shown as individual live match cards on Home; PPL stays in its tournament.
 export const LIVE_SCORE_LEVELS = [...PREMIER_LEVELS, 'fip_platinum']
 
-// Levels temporarily hidden from user-facing tournament/event surfaces.
-// Empty this array to re-enable them everywhere. Display-only — ingestion
-// (padelgod) is unaffected.
+// Home and Matches focus on professional play. The full FIP calendar
+// also includes the Promises and Beyond circuits.
 export const HIDDEN_TOURNAMENT_LEVELS = ['fip_promises', 'fip_beyond']
 export const isHiddenLevel = (level?: string | null) =>
   !!level && HIDDEN_TOURNAMENT_LEVELS.includes(level)
