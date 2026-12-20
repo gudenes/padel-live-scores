@@ -11,10 +11,9 @@ import {
 
 // ── Test fixtures ────────────────────────────────────────────────────────
 //
-// The fake supabase below is deliberately small — it speaks only the two
+// The fake supabase below is deliberately small — it speaks only the
 // queries the worker actually issues:
-//   1. supabase.schema('padelgod').from('entry_list_snapshots').select(...)
-//        .gte(...).order(...).order(...).range(start, end)   (paginated)
+//   1. supabase.rpc('worker_latest_entry_list', { p_since })
 //   2. supabase.from('players').select(...).in('fip_id', [...])   (chunked)
 //   3. supabase.from('players').insert(...) | .update(...).eq('id', ...)
 //
@@ -49,8 +48,6 @@ interface Options {
   existingPlayers?: ExistingPlayerSeed[];
   /** Pre-existing tournament_entries row counts, keyed `${tid}::${cat}`. */
   existingEntryCounts?: Record<string, number>;
-  /** Simulated PostgREST db_max_rows: a `.range()` page never returns more. */
-  maxRowsPerRequest?: number;
   /** tournaments.starts_at by id. Missing id → row absent (unknown start). */
   tournamentStarts?: Record<string, string | null>;
   /** Make the tournaments starts_at read return an error. */
@@ -69,10 +66,9 @@ function fakeSupabase(opts: Options) {
   // Claim ledger for notification_events_sent — persists across runs that
   // reuse this same fake, mirroring the real once-ever-per-key behaviour.
   const claimedKeys = new Set<string>();
-  // Query-shape telemetry for the pagination / chunking tests.
-  const snapshotRanges: Array<[number, number]> = [];
+  // Query-shape telemetry for the snapshot / chunking tests.
+  const snapshotCalls: string[] = [];
   const playerInSizes: number[] = [];
-  const maxRowsPerRequest = opts.maxRowsPerRequest ?? Infinity;
   const entryCounts = { ...(opts.existingEntryCounts ?? {}) };
 
   // claimNotificationEvent does: .upsert({event_key,category},{ignoreDuplicates})
@@ -90,43 +86,15 @@ function fakeSupabase(opts: Options) {
     }),
   });
 
-  const entryListSnapshotsTable = () => ({
-    select: (_cols: string) => ({
-      gte: (col: string, val: string) => {
-        if (col !== 'captured_at') {
-          throw new Error(`unexpected entry_list_snapshots filter: ${col}`);
-        }
-        const all = snapshots
-          .filter((s) => s.captured_at >= val)
-          .sort((a, b) => (a.captured_at < b.captured_at ? -1 : a.captured_at > b.captured_at ? 1 : 0))
-          .map((s) => ({
-            tournament_id: s.tournament_id,
-            category: s.category,
-            fip_id: s.fip_id,
-            name: s.name,
-            country: s.country,
-            captured_at: s.captured_at,
-            seed: s.seed ?? null,
-            partner_fip_id: s.partner_fip_id ?? null,
-            partner_name: s.partner_name ?? null,
-            draw_type: s.draw_type ?? null,
-          }));
-        const builder = {
-          // Unranged read (the pre-fix shape): PostgREST silently returns
-          // only the first db_max_rows rows — oldest first, like prod.
-          then: (resolve: (v: unknown) => unknown) =>
-            resolve({ data: all.slice(0, maxRowsPerRequest), error: null }),
-          order: (_c: string, _o?: unknown) => builder,
-          range: (start: number, end: number) => {
-            snapshotRanges.push([start, end]);
-            const cappedEnd = Math.min(end, start + maxRowsPerRequest - 1);
-            return Promise.resolve({ data: all.slice(start, cappedEnd + 1), error: null });
-          },
-        };
-        return builder;
-      },
-    }),
-  });
+  const rpc = async (name: string, { p_since }: { p_since: string }) => {
+    if (name !== 'worker_latest_entry_list') throw new Error(name);
+    snapshotCalls.push(p_since);
+    const rows = snapshots.filter(s => s.captured_at >= p_since)
+      .sort((a, b) => a.captured_at.localeCompare(b.captured_at))
+      .map(s => ({ ...s, seed: s.seed ?? null, partner_fip_id: s.partner_fip_id ?? null,
+        partner_name: s.partner_name ?? null, draw_type: s.draw_type ?? null }));
+    return { data: { count: rows.length, rows }, error: null };
+  };
 
   const playersTable = () => ({
     select: (_cols: string) => ({
@@ -205,14 +173,14 @@ function fakeSupabase(opts: Options) {
     updated,
     entryDeletes,
     entryInserts,
-    snapshotRanges,
+    rpc,
+    snapshotCalls,
     playerInSizes,
     schema: (name: string) => ({
       from: (t: string) => {
         if (name !== 'padelgod') {
           throw new Error(`unexpected schema: ${name}`);
         }
-        if (t === 'entry_list_snapshots') return entryListSnapshotsTable();
         if (t === 'draw_snapshots') {
           const query = { select: () => query, eq: () => query, order: () => query,
             range: () => Promise.resolve({ data: opts.drawSnapshots ?? [], error: null }) };
@@ -811,7 +779,16 @@ describe('runFipEntryListPopulator', () => {
   // ── Regression: Mexico Major 2026-11-21 ─────────────────────────────────
   // The snapshot window (~50k rows) exceeded PostgREST's 10k cap; the
   // unranged read was truncated to an old partial slice and the Entries tab
-  // was replace-written with 2 of 73 pairs. These pin the paginated read.
+  // was replace-written with 2 of 73 pairs. These pin the complete read.
+
+  it('rejects partial snapshot responses before replacing entries', async () => {
+    const { supabase, entryDeletes, entryInserts } = fakeSupabase({});
+    const db = { ...supabase, rpc: async () => ({ data: { rows: [], count: 10 }, error: null }) };
+    await expect(runFipEntryListPopulator({ supabase: db as any, dryRun: false }))
+      .rejects.toThrow('incomplete response');
+    expect(entryDeletes).toHaveLength(0);
+    expect(entryInserts).toHaveLength(0);
+  });
 
   function pairRows(tid: string, n: number, capturedAt: string, prefix: string) {
     const rows: SnapshotSeed[] = [];
@@ -826,15 +803,14 @@ describe('runFipEntryListPopulator', () => {
     return rows;
   }
 
-  it('reads every page past the row cap — the latest capture is not truncated', async () => {
+  it('reads a single RPC envelope past the row cap — the latest capture is not truncated', async () => {
     const old = pairRows('t-old', 800, DAY_AGO, 'O'); // 1600 older rows fill page 1+
     const latest = pairRows('t-mx', 73, NOW, 'M'); // the capture that used to be cut off
-    const { supabase, entryInserts, snapshotRanges } = fakeSupabase({
+    const { supabase, entryInserts, snapshotCalls } = fakeSupabase({
       snapshots: [...old, ...latest],
-      maxRowsPerRequest: 1000,
     });
     await runFipEntryListPopulator({ supabase: supabase as any, dryRun: false });
-    expect(snapshotRanges.length).toBeGreaterThan(1);
+    expect(snapshotCalls).toHaveLength(1);
     const mx = entryInserts.filter((r) => r.tournament_id === 't-mx');
     expect(mx).toHaveLength(73);
   });

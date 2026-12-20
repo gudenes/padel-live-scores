@@ -1,3 +1,4 @@
+import { latestSnapshots } from '../lib/latest-snapshots.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Logger } from 'pino';
 import {
@@ -35,21 +36,6 @@ export interface StaticReconcilerResult {
 
 const SNAPSHOT_LOOKBACK_DAYS = 14;
 
-/**
- * Page through a Supabase query in 1000-row chunks until exhausted.
- *
- * PostgREST caps a single response at 1000 rows by default. The reconciler's
- * snapshot reads (entry_list_snapshots, draw_snapshots, oop_snapshots,
- * results_snapshots) routinely have far more rows than that within the
- * 14-day window — at the time of this fix, FIP Bronze Aquahobby alone had
- * 3473 results-snapshot rows, of which only the first 1000 (Day 1 R32)
- * were ever returned. Day 2/3 captures (R16, QF, SF, Final) silently
- * disappeared and never reached findOrCreateMatch.
- *
- * Each call site supplies a `buildQuery(from, to)` that re-issues the
- * same select with an updated `.range()` so the pager can stitch every
- * page back together.
- */
 /**
  * Run a `.in(col, values)` query in chunks. Supabase routes through PostgREST
  * via Cloudflare which caps URLs around 16KB; an IN list of 1000+ fip_ids
@@ -163,10 +149,12 @@ export async function runStaticReconciler(
     Date.now() - SNAPSHOT_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
   ).toISOString();
 
-  const entryListResult = await reconcileEntryLists(deps, cutoff);
-  const drawResult = await reconcileDraws(deps, cutoff);
-  const oopResult = await reconcileOOP(deps, cutoff);
-  const resultsResult = await reconcileResults(deps, cutoff);
+  // Share one immutable set of entries across all four phases.
+  const entries = await latestSnapshots<EntryListDictRow>(deps.supabase, 'entry_list', cutoff);
+  const entryListResult = await reconcileEntryLists(deps, entries);
+  const drawResult = await reconcileDraws(deps, cutoff, entries);
+  const oopResult = await reconcileOOP(deps, cutoff, entries);
+  const resultsResult = await reconcileResults(deps, cutoff, entries);
 
   deps.logger?.info(
     { ...entryListResult, ...drawResult, ...oopResult, ...resultsResult },
@@ -196,45 +184,13 @@ export async function runStaticReconciler(
  */
 async function reconcileEntryLists(
   deps: StaticReconcilerDeps,
-  cutoff: string
+  latestRows: EntryListDictRow[]
 ): Promise<{
   tournamentsProcessed: number;
   playersUpserted: number;
   playersSkipped: number;
 }> {
   const { supabase, logger } = deps;
-
-  const rows = await loadAllPaginated<EntryListSnapshotRow>(
-    (from, to) =>
-      supabase
-        .schema('padelgod')
-        .from('entry_list_snapshots')
-        .select('tournament_id, category, fip_id, name, country, captured_at')
-        .gte('captured_at', cutoff)
-        .range(from, to),
-    'entry_list_snapshots read failed',
-  );
-
-  // Group by (tournament_id, category) and keep only rows from the latest
-  // captured_at per group.
-  const groups = new Map<string, EntryListSnapshotRow[]>();
-  for (const row of rows) {
-    const key = `${row.tournament_id}::${row.category}`;
-    const arr = groups.get(key);
-    if (arr) arr.push(row);
-    else groups.set(key, [row]);
-  }
-
-  const latestRows: EntryListSnapshotRow[] = [];
-  for (const groupRows of groups.values()) {
-    let maxCapturedAt = '';
-    for (const r of groupRows) {
-      if (r.captured_at > maxCapturedAt) maxCapturedAt = r.captured_at;
-    }
-    for (const r of groupRows) {
-      if (r.captured_at === maxCapturedAt) latestRows.push(r);
-    }
-  }
 
   const tournamentsProcessed = new Set(latestRows.map((r) => r.tournament_id))
     .size;
@@ -405,7 +361,8 @@ interface EntryListDictRow {
  */
 async function reconcileDraws(
   deps: StaticReconcilerDeps,
-  cutoff: string
+  cutoff: string,
+  entries: EntryListDictRow[]
 ): Promise<{
   drawMatchesWritten: number;
   drawTeamsWritten: number;
@@ -518,34 +475,7 @@ async function reconcileDraws(
       'men' | 'women',
     ];
     tournamentIds.add(tournamentId);
-    const rows = await loadAllPaginated<EntryListDictRow>(
-      (from, to) =>
-        supabase
-          .schema('padelgod')
-          .from('entry_list_snapshots')
-          .select(
-            'tournament_id, category, fip_id, name, country, partner_fip_id, partner_name, captured_at'
-          )
-          .eq('tournament_id', tournamentId)
-          .eq('category', category)
-          .gte('captured_at', cutoff)
-          .range(from, to),
-      `entry_list_snapshots read failed for dict build (tournament=${tournamentId}, category=${category})`,
-    );
-    if (rows.length === 0) {
-      // No entry list for this (tournament, category) — dict is empty.
-      // Every draw row for this pair will be flagged unresolved.
-      dictionaries.set(key, buildTournamentDictionary([]));
-      continue;
-    }
-
-    // Latest captured_at filter.
-    let maxAt = '';
-    for (const r of rows) {
-      if (r.captured_at > maxAt) maxAt = r.captured_at;
-    }
-    const latest = rows.filter((r) => r.captured_at === maxAt);
-
+    const latest = entries.filter(r => r.tournament_id === tournamentId && r.category === category);
     const dictPlayers: DictionaryPlayer[] = [];
     const seenFipIds = new Set<string>();
     for (const r of latest) {
@@ -848,34 +778,12 @@ async function reconcileDraws(
  * yet — callers must decide how to handle that (OOP/results currently skip
  * rows that can't be resolved, same as the draw phase).
  */
-async function buildDictForTournamentCategory(
-  supabase: SupabaseClient,
+function buildDictForTournamentCategory(
+  entries: EntryListDictRow[],
   tournamentId: string,
   category: 'men' | 'women',
-  cutoff: string
-): Promise<ReturnType<typeof buildTournamentDictionary>> {
-  const rows = await loadAllPaginated<EntryListDictRow>(
-    (from, to) =>
-      supabase
-        .schema('padelgod')
-        .from('entry_list_snapshots')
-        .select(
-          'tournament_id, category, fip_id, name, country, partner_fip_id, partner_name, captured_at'
-        )
-        .eq('tournament_id', tournamentId)
-        .eq('category', category)
-        .gte('captured_at', cutoff)
-        .range(from, to),
-    `entry_list_snapshots read failed for dict build (tournament=${tournamentId}, category=${category})`,
-  );
-  if (rows.length === 0) return buildTournamentDictionary([]);
-
-  let maxAt = '';
-  for (const r of rows) {
-    if (r.captured_at > maxAt) maxAt = r.captured_at;
-  }
-  const latest = rows.filter((r) => r.captured_at === maxAt);
-
+): ReturnType<typeof buildTournamentDictionary> {
+  const latest = entries.filter(r => r.tournament_id === tournamentId && r.category === category);
   const dictPlayers: DictionaryPlayer[] = [];
   const seenFipIds = new Set<string>();
   for (const r of latest) {
@@ -1109,25 +1017,12 @@ interface OopSnapshotRow {
  */
 async function reconcileOOP(
   deps: StaticReconcilerDeps,
-  cutoff: string
+  cutoff: string,
+  entries: EntryListDictRow[]
 ): Promise<{ oopMatchesUpdated: number; oopUnresolved: number }> {
   const { supabase, logger } = deps;
 
-  const oopRows = await loadAllPaginated<OopSnapshotRow>(
-    (from, to) =>
-      supabase
-        .schema('padelgod')
-        .from('oop_snapshots')
-        .select(
-          'id, tournament_id, category, day_number, round_label, court, court_position, ' +
-            'scheduled_label, team1_player1_name, team1_player2_name, team2_player1_name, ' +
-            'team2_player2_name, match_widget_id, status, captured_at'
-        )
-        .gte('captured_at', cutoff)
-        .range(from, to),
-    'oop_snapshots read failed',
-  );
-
+  const oopRows = await latestSnapshots<OopSnapshotRow>(supabase, 'oop', cutoff);
   const rows = oopRows.filter(
     (r) => r.match_widget_id != null
   );
@@ -1157,7 +1052,7 @@ async function reconcileOOP(
   for (const key of tourCatPairs) {
     const [tid, cat] = key.split('::') as [string, 'men' | 'women'];
     if (!dictionaries.has(key)) {
-      dictionaries.set(key, await buildDictForTournamentCategory(supabase, tid, cat, cutoff));
+      dictionaries.set(key, buildDictForTournamentCategory(entries, tid, cat));
     }
     if (!widgetIdByTournament.has(tid)) {
       widgetIdByTournament.set(tid, await getActiveWidgetId(supabase, tid));
@@ -1300,7 +1195,8 @@ interface ResultsSnapshotRow {
  */
 async function reconcileResults(
   deps: StaticReconcilerDeps,
-  cutoff: string
+  cutoff: string,
+  entries: EntryListDictRow[]
 ): Promise<{
   resultsMatchesUpdated: number;
   setsWritten: number;
@@ -1308,21 +1204,7 @@ async function reconcileResults(
 }> {
   const { supabase, logger } = deps;
 
-  const resultsRows = await loadAllPaginated<ResultsSnapshotRow>(
-    (from, to) =>
-      supabase
-        .schema('padelgod')
-        .from('results_snapshots')
-        .select(
-          'id, tournament_id, category, day_number, round_label, court, match_widget_id, ' +
-            'team1_player1_name, team1_player2_name, team2_player1_name, team2_player2_name, ' +
-            'set_scores, winner_team, status, captured_at'
-        )
-        .gte('captured_at', cutoff)
-        .range(from, to),
-    'results_snapshots read failed',
-  );
-
+  const resultsRows = await latestSnapshots<ResultsSnapshotRow>(supabase, 'results', cutoff);
   const rows = resultsRows.filter(
     (r) => r.match_widget_id != null
   );
@@ -1351,7 +1233,7 @@ async function reconcileResults(
   for (const key of tourCatPairs) {
     const [tid, cat] = key.split('::') as [string, 'men' | 'women'];
     if (!dictionaries.has(key)) {
-      dictionaries.set(key, await buildDictForTournamentCategory(supabase, tid, cat, cutoff));
+      dictionaries.set(key, buildDictForTournamentCategory(entries, tid, cat));
     }
     if (!widgetIdByTournament.has(tid)) {
       widgetIdByTournament.set(tid, await getActiveWidgetId(supabase, tid));

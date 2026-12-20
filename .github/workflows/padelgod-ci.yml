@@ -57,4 +57,4 @@ jobs:
           npm ci --prefix scripts/stats-sql-tests --no-audit --no-fund
           ln -s scripts/stats-sql-tests/node_modules node_modules
       - name: Test stats, account policies and retention safeguards
-        run: ./node_modules/.bin/vitest run src/lib/__tests__/stats-materialization.test.ts src/lib/__tests__/stats-ingestion-guardrails.test.ts src/lib/__tests__/account-retention-db.test.ts
+        run: ./node_modules/.bin/vitest run src/lib/__tests__/stats-snapshot-efficiency.test.ts src/lib/__tests__/stats-materialization.test.ts src/lib/__tests__/stats-ingestion-guardrails.test.ts src/lib/__tests__/account-retention-db.test.ts

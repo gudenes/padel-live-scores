@@ -1,3 +1,4 @@
+import { latestSnapshots } from '../lib/latest-snapshots.js';
 import { attachFipIdToDrawProfile } from '../lib/fip-draw-player.js';
 // padelgod/src/workers/fip-entry-list-populator.ts
 //
@@ -56,11 +57,6 @@ import { reconcileMainDrawEntries, type EntryDrawSnapshot } from '../lib/entry-d
 import { paginatedSelect } from '../lib/db-paginate.js';
 
 const SNAPSHOT_LOOKBACK_DAYS = 14;
-
-/** Page size for the snapshot scan. Kept at 1000 (≤ any plausible
- *  `db_max_rows`) because paginatedSelect treats a short page as the last
- *  one — a page size above the server cap would stop after page 1. */
-const SNAPSHOT_PAGE_SIZE = 1000;
 
 /** fip_ids per `players.in('fip_id', …)` request. 1.4k ids in one GET is a
  *  ~13KB URL; chunking keeps every request well under proxy limits. */
@@ -217,33 +213,13 @@ export async function runFipEntryListPopulator(
   //    the legacy reconciler. Tournaments with no fresh snapshots in
   //    that window are silently dropped.
   //
-  //    MUST paginate: the window holds ~50k rows (every tournament × an
-  //    hourly capture). An unranged select was silently truncated at the
-  //    10k db_max_rows cap, so "latest captured_at per bucket" was computed
-  //    over a partial, mostly-old slice and tournament_entries was
-  //    replace-written with 1–5 pairs per event (Mexico Major 2026-11-21
-  //    showed 2 of 73 men's pairs). Ordered by (captured_at, id) so offset
-  //    pages are stable while the fetcher appends new rows.
+  //    The RPC returns the whole latest batch, including tied rows, in
+  //    one counted JSON value. A short response aborts before any writes.
   const cutoff = new Date(
     Date.now() - SNAPSHOT_LOOKBACK_DAYS * 24 * 60 * 60 * 1000,
   ).toISOString();
 
-  //    A failed page throws and aborts the run — never continue on a
-  //    partial read.
-  const allRows = await paginatedSelect<EntryListSnapshotRow>(
-    (start, end) =>
-      supabase
-        .schema('padelgod')
-        .from('entry_list_snapshots')
-        .select(
-          'tournament_id, category, fip_id, name, country, captured_at, seed, partner_fip_id, partner_name, draw_type',
-        )
-        .gte('captured_at', cutoff)
-        .order('captured_at', { ascending: true })
-        .order('id', { ascending: true })
-        .range(start, end),
-    { what: 'entry_list_snapshots', pageSize: SNAPSHOT_PAGE_SIZE, maxRows: 500_000 },
-  );
+  const allRows = await latestSnapshots<EntryListSnapshotRow>(supabase, 'entry_list', cutoff);
 
   const rows = deps.onlyTournamentIds && deps.onlyTournamentIds.size > 0
     ? allRows.filter((r) => deps.onlyTournamentIds!.has(r.tournament_id))

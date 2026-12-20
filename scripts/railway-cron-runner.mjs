@@ -1,17 +1,12 @@
-// HTTP cron shim. Keep JOBS in sync with vercel.json until Vercel is retired.
-//
-// Deliberate exception: /api/cron/reconcile-match-category is Railway-only.
-// The old Vercel deployment is still serving, so anything added to BOTH
-// lists fires twice. New jobs land here only — vercel.json stays frozen
-// until that deployment is torn down.
+// Railway owns the web schedule. Do not register these paths on Vercel.
 import { CronJob } from 'cron'
 
 const BASE = (process.env.CRON_BASE_URL || process.env.AUTH_URL || '').replace(/\/$/, '')
 const SECRET = process.env.CRON_SECRET
 
 // Second origin: the admin app (apps/ops). Jobs marked `target: 'admin'` call it
-// instead of the web app. Point ADMIN_BASE_URL at the *.up.railway.app host, not
-// admin.padelnachos.com, so cron traffic skips Cloudflare (100s origin cap).
+// instead of the web app. Set ADMIN_BASE_URL to https://admin.padelnachos.com.
+// The production admin rejects requests to the raw Railway domain.
 const ADMIN_BASE = (process.env.ADMIN_BASE_URL || '').replace(/\/$/, '')
 const baseFor = job => (job.target === 'admin' ? ADMIN_BASE : BASE)
 
@@ -75,6 +70,7 @@ for (const job of JOBS) {
   CronJob.from({
     cronTime: job.cron,
     onTick: () => fire(job.path, base),
+    waitForCompletion: true, // Avoid a second invocation while this tick is still running.
     start: true,
     timeZone: 'UTC',
   })

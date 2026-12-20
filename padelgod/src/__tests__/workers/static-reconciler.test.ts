@@ -183,31 +183,6 @@ function fakeSupabase(
     };
   }
 
-  function snapshotsTable() {
-    return {
-      select: (_cols: string) => {
-        // Supports two call shapes from the reconciler:
-        //   A. .select().gte('captured_at', cutoff).range(...)
-        //   B. .select().eq('tournament_id',…).eq('category',…).gte('captured_at',cutoff).range(...)
-        return {
-          gte: (_col: string, _value: string) => paginated(snapshots),
-          eq: (col1: string, val1: string) => ({
-            eq: (col2: string, val2: string) => ({
-              gte: (_col: string, _value: string) => {
-                const filtered = snapshots.filter(
-                  (s) =>
-                    (col1 !== 'tournament_id' || s.tournament_id === val1) &&
-                    (col2 !== 'category' || s.category === val2),
-                );
-                return paginated(filtered);
-              },
-            }),
-          }),
-        };
-      },
-    };
-  }
-
   function drawSnapshotsTable() {
     return {
       select: (_cols: string) => ({
@@ -351,22 +326,6 @@ function fakeSupabase(
     };
   }
 
-  function oopSnapshotsTable() {
-    return {
-      select: (_cols: string) => ({
-        gte: (_col: string, _val: string) => paginated(oopSnapshots),
-      }),
-    };
-  }
-
-  function resultsSnapshotsTable() {
-    return {
-      select: (_cols: string) => ({
-        gte: (_col: string, _val: string) => paginated(resultsSnapshots),
-      }),
-    };
-  }
-
   function widgetIdCacheTable() {
     return {
       select: (_cols: string) => ({
@@ -462,13 +421,20 @@ function fakeSupabase(
     get tournamentDrawState() {
       return tournamentDrawState;
     },
+    rpc: async (name: string) => {
+      const rows = name === 'worker_latest_entry_list'
+        ? snapshots.filter(s => !snapshots.some(other =>
+          other.category === s.category && other.tournament_id === s.tournament_id &&
+          other.captured_at > s.captured_at))
+        : name === 'worker_latest_oop' ? oopSnapshots
+        : name === 'worker_latest_results' ? resultsSnapshots : null;
+      if (!rows) throw new Error(name);
+      return { data: { rows, count: rows.length }, error: null };
+    },
     schema: (_name: string) => ({
       from: (t: string) => {
-        if (t === 'entry_list_snapshots') return snapshotsTable();
         if (t === 'draw_snapshots') return drawSnapshotsTable();
         if (t === 'unresolved_players') return unresolvedPlayersTable();
-        if (t === 'oop_snapshots') return oopSnapshotsTable();
-        if (t === 'results_snapshots') return resultsSnapshotsTable();
         if (t === 'widget_id_cache') return widgetIdCacheTable();
         throw new Error(`unexpected padelgod-schema table: ${t}`);
       },
