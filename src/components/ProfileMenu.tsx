@@ -6,7 +6,7 @@ import { Link, useRouter, usePathname } from '@/i18n/navigation'
 import { useAuth } from '@/components/AuthProvider'
 import { useBadges } from '@/hooks/useBadges'
 import { overallTierFromBadgeCount, TIER_META } from '@/lib/badges'
-import { supabase } from '@/lib/supabase'
+import { accountSummary } from '@/lib/account-summary'
 import { useInvite } from '@/hooks/useInvite'
 import { useMyPlayer } from '@/hooks/useMyPlayer'
 import Avatar from '@/components/Avatar'
@@ -84,8 +84,8 @@ export default function ProfileMenu({ open, onClose, triggerRef }: ProfileMenuPr
     let cancelled = false
     void (async () => {
       try {
-        const { data } = await supabase.from('profiles').select('login_streak').eq('id', user.id).single()
-        if (!cancelled) setStreak(data?.login_streak ?? 0)
+        const { counts } = await accountSummary(user.id)
+        if (!cancelled) setStreak(counts.loginStreak)
       } catch { /* silent */ }
     })()
     return () => { cancelled = true }

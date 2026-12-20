@@ -236,7 +236,7 @@ export default function BottomNavV3() {
       try {
         const [liveRes, newsRes, rankingsRes] = await Promise.all([
           fetchCurrentLiveCount(supabase).catch(() => 0),
-          PREDICT_LAUNCH_ENABLED ? Promise.resolve({count:0}) : supabase.from('articles').select('*', { count: 'exact', head: true })
+          PREDICT_LAUNCH_ENABLED ? Promise.resolve({count:0}) : supabase.from('articles').select('id', { count: 'exact', head: true })
             .eq('status', 'active')
             .gt('published_at', feedLastVisit),
           // Latest ranking week probe. Reads players.ranking_date (publicly

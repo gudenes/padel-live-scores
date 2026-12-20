@@ -151,9 +151,7 @@ async function maybeStoreRawPayload(
       content_hash: fnResult.contentHash,
       body: fnResult.body,
       byte_size: byteSize,
-    })
-    .select()
-    .single();
+    });
   if (insertErr) {
     // Body was NOT stored — do NOT update raw_payload_latest, or the next
     // scrape would see the hash and skip storing, losing this body for good.

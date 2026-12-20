@@ -1,58 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Logger } from 'pino';
-
-/**
- * raw-payloads-prune
- *
- * Retention sweeper for padelgod.raw_payloads — a write-only debug/replay
- * archive (nothing reads body back). Deletes rows older than
- * retentionDays in time-window slices to avoid long locks / statement
- * timeouts.
- *
- * Why time windows and not id batches (2026-09-09)
- * ------------------------------------------------
- * The original implementation selected 10,000 ids and passed them to
- * `.in('id', ids)`. supabase-js serialises `.in()` into the request URL,
- * so that delete carried a ~370 KB URL and the request never landed —
- * every nightly run aborted on its FIRST batch and deleted NOTHING. The
- * worker had been enabled and non-dry-run for weeks with 480k rows past
- * the cutoff and 0 deleted; the failure was invisible because it looked
- * like an ordinary warn line.
- *
- * Measured against production: `.in()` with 500 ids succeeds, 1,000+
- * fails. The rest of this codebase already chunks such filters at 20-200
- * (see IN_FILTER_CHUNK_SIZE in match-stats-fetcher).
- *
- * So: never put ids in the URL. Each batch deletes by predicate
- * (`captured_at < windowEnd`), where windowEnd walks forward from the
- * oldest surviving row in windowHours steps. Bounded per statement, no
- * id list, and progress is guaranteed because the oldest candidate row
- * is always strictly older than windowEnd.
- *
- * Recurring daily prune uses plain DELETE; autovacuum reuses the freed
- * space so steady-state stays flat. The existing ~18 GB backlog is
- * reclaimed to disk by a one-time VACUUM FULL (see the reclaim runbook),
- * NOT by this worker.
- *
- * Pairs with the dedup-at-write logic in lib/scrape-job.ts, which keeps
- * the inflow ~93% smaller. heartbeat (7d) < retention (14d) guarantees
- * every actively-scraped target always has a body younger than the
- * cutoff, so pruning never strands an active target without a body.
- */
+import { setTimeout as sleep } from 'node:timers/promises';
 
 export interface RawPayloadsPruneDeps {
   supabase: SupabaseClient;
   logger?: Logger;
-  /** Delete rows older than this many days. Default 14. */
   retentionDays?: number;
-  /** Size of each delete's time slice, in hours. Default 24 — roughly a
-   *  day of inflow (~35k rows) per statement. Lower it if a single day's
-   *  delete ever approaches the statement timeout. */
-  windowHours?: number;
-  /** Safety cap on batches per run. Default 500 — at the 24h default that
-   *  is 500 days of backlog, far more than the archive can hold. */
+  batchSize?: number;
   maxBatches?: number;
-  /** When true, only count candidates; delete nothing. */
+  budgetMs?: number;
   dryRun: boolean;
 }
 
@@ -61,102 +17,84 @@ export interface RawPayloadsPruneResult {
   candidateCount: number;
   rowsDeleted: number;
   batchesRun: number;
-  /** True when the run stopped because it reached the maxBatches cap.
-   *  More rows may still be older than the cutoff — re-run, or raise
-   *  maxBatches to clear them in one pass. Does not guarantee rows remain. */
+  retries: number;
   hitMaxBatches: boolean;
-  /** True when the loop stopped because a select/delete batch errored
-   *  (partial run). Distinguishes an error-aborted run from clean
-   *  completion in the logged result. */
+  hitTimeLimit: boolean;
   abortedEarly: boolean;
   dryRun: boolean;
 }
 
-const DEFAULT_RETENTION_DAYS = 14;
-const DEFAULT_WINDOW_HOURS = 24;
-const DEFAULT_MAX_BATCHES = 500;
-
+// One RPC per commit. A date slice can contain tens of thousands of TOAST
+// values, and sending IDs in a URL can exceed PostgREST's request limits.
 export async function runRawPayloadsPrune(
   deps: RawPayloadsPruneDeps,
 ): Promise<RawPayloadsPruneResult> {
-  const { supabase, logger, dryRun } = deps;
-  const retentionDays = deps.retentionDays ?? DEFAULT_RETENTION_DAYS;
-  const windowHours = deps.windowHours ?? DEFAULT_WINDOW_HOURS;
-  const maxBatches = deps.maxBatches ?? DEFAULT_MAX_BATCHES;
-  const cutoffIso = new Date(Date.now() - retentionDays * 24 * 3600 * 1000).toISOString();
-
+  const { supabase, logger, retentionDays = 14, maxBatches = 500, budgetMs = 300_000 } = deps;
+  let size = deps.batchSize ?? 250;
+  if (![retentionDays, size, maxBatches, budgetMs].every(Number.isSafeInteger) ||
+      retentionDays < 14 || size < 1 || size > 500 || maxBatches < 1 || budgetMs < 1) {
+    throw new Error('Invalid raw payload retention bounds');
+  }
+  const start = Date.now();
+  const cutoffIso = new Date(start - retentionDays * 86_400_000).toISOString();
   const result: RawPayloadsPruneResult = {
-    cutoffIso,
-    candidateCount: 0,
-    rowsDeleted: 0,
-    batchesRun: 0,
-    hitMaxBatches: false,
-    abortedEarly: false,
-    dryRun,
+    cutoffIso, candidateCount: 0, rowsDeleted: 0, batchesRun: 0, retries: 0,
+    hitMaxBatches: false, hitTimeLimit: false, abortedEarly: false, dryRun: deps.dryRun !== false,
   };
 
-  if (dryRun) {
-    const { count, error } = await supabase
-      .schema('padelgod')
-      .from('raw_payloads')
-      .select('id', { count: 'exact', head: true })
-      .lt('captured_at', cutoffIso);
-    if (error) {
-      logger?.warn({ err: error.message }, 'raw-payloads-prune [dry-run]: count failed');
-      return result;
-    }
-    result.candidateCount = count ?? 0;
-    logger?.info(result, 'raw-payloads-prune [dry-run]: rows older than cutoff');
+  function failed(reason: string) {
+    result.abortedEarly = true;
+    logger?.error({ ...result, reason }, 'raw-payloads-prune: incomplete');
     return result;
   }
 
-  const cutoffMs = Date.parse(cutoffIso);
-  const windowMs = windowHours * 3600 * 1000;
-
-  for (let batch = 0; batch < maxBatches; batch++) {
-    // Oldest surviving candidate. One row, no id list — this is the only
-    // read, and it drives where the next window ends.
-    const { data, error } = await supabase
-      .schema('padelgod')
-      .from('raw_payloads')
-      .select('captured_at')
-      .lt('captured_at', cutoffIso)
-      .order('captured_at', { ascending: true })
-      .limit(1);
-    if (error) {
-      logger?.warn({ err: error.message, batch }, 'raw-payloads-prune: probe failed');
-      result.abortedEarly = true;
-      break;
-    }
-    const oldestIso = (data ?? [])[0]?.captured_at as string | undefined;
-    if (!oldestIso) break;  // nothing left older than the cutoff
-
-    // Strictly greater than oldestIso (oldest < cutoff is guaranteed by the
-    // probe filter), so every batch removes at least the oldest row and the
-    // loop cannot spin.
-    const windowEndIso = new Date(
-      Math.min(Date.parse(oldestIso) + windowMs, cutoffMs),
-    ).toISOString();
-
-    const { error: delErr, count } = await supabase
-      .schema('padelgod')
-      .from('raw_payloads')
-      .delete({ count: 'exact' })
-      .lt('captured_at', windowEndIso);
-    if (delErr) {
-      logger?.warn(
-        { err: delErr.message, batch, windowEndIso },
-        'raw-payloads-prune: delete batch failed',
-      );
-      result.abortedEarly = true;
-      break;
-    }
-
-    result.rowsDeleted += count ?? 0;
-    result.batchesRun += 1;
-    if (batch === maxBatches - 1) result.hitMaxBatches = true;
+  if (result.dryRun) {
+    const { count, error } = await supabase.schema('padelgod').from('raw_payloads')
+      .select('id', { count: 'exact', head: true }).lt('captured_at', cutoffIso);
+    if (error || count == null) return failed(error?.code ?? 'count unavailable');
+    result.candidateCount = count;
+    logger?.info(result, 'raw-payloads-prune: dry run');
+    return result;
   }
 
-  logger?.info(result, 'raw-payloads-prune: done');
+  while (result.batchesRun < maxBatches) {
+    if (Date.now() - start >= budgetMs) {
+      result.hitTimeLimit = true;
+      break;
+    }
+    const { data, error } = await supabase.rpc('prune_expired_raw_payloads', {
+      p_cutoff: cutoffIso, p_limit: size,
+    });
+    if (error) {
+      // Only a confirmed server cancellation is safe to retry. Unknown
+      // outcomes, missing migrations and lock conflicts stop this run.
+      if (error.code !== '57014' || result.retries >= 3 || size === 1) return failed(error.code);
+      size = Math.max(1, Math.floor(size / 2));
+      result.retries++;
+      logger?.warn({ size, retries: result.retries }, 'raw-payloads-prune: reducing batch');
+      await sleep(250 * result.retries);
+      continue;
+    }
+    if (!Number.isSafeInteger(data) || data < 0 || data > size) return failed('invalid batch response');
+    if (data === 0) {
+      logger?.info(result, 'raw-payloads-prune: complete');
+      return result;
+    }
+    result.rowsDeleted += data;
+    result.batchesRun++;
+    if (result.batchesRun < maxBatches) await sleep(100);
+  }
+
+  // A full final batch may have drained the queue. Verify without a count
+  // scan before raising a backlog alert.
+  const { data, error } = await supabase.schema('padelgod').from('raw_payloads')
+    .select('captured_at').lt('captured_at', cutoffIso).order('captured_at').limit(1);
+  if (error || !Array.isArray(data)) return failed(error?.code ?? 'probe unavailable');
+  if (data.length) {
+    result.hitMaxBatches = result.batchesRun >= maxBatches;
+    logger?.warn({ ...result, oldest: data[0]?.captured_at }, 'raw-payloads-prune: backlog remaining');
+  } else {
+    logger?.info(result, 'raw-payloads-prune: complete');
+  }
   return result;
 }

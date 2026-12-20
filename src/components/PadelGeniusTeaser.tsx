@@ -7,12 +7,10 @@
 // Logged in, already opted-in → "✓ You'll be notified" disabled
 
 import { useEffect, useState, useCallback } from 'react'
-import { supabase } from '@/lib/supabase'
+import { accountSummary, accountAction } from '@/lib/account-summary'
 import { useAuth } from '@/components/AuthProvider'
 import { useLoginSheet } from '@/components/LoginSheetProvider'
 import { useTranslations } from 'next-intl'
-
-const FEATURE_KEY = 'padel_genius'
 
 const ORANGE = '#F5A623'
 const GREEN = '#7ED321'
@@ -40,22 +38,10 @@ export default function PadelGeniusTeaser() {
       setOptedIn(false)
       return
     }
-    async function check() {
-      const { data, error } = await supabase
-        .from('feature_interest')
-        .select('id')
-        .eq('user_id', user!.id)
-        .eq('feature_key', FEATURE_KEY)
-        .maybeSingle()
-      if (cancelled) return
-      if (error) {
-        console.warn('[PadelGeniusTeaser] check failed:', error.message)
-        setOptedIn(false)
-        return
-      }
-      setOptedIn(!!data)
-    }
-    void check()
+    setOptedIn(null)
+    void accountSummary(user.id)
+      .then(data => { if (!cancelled) setOptedIn(data.geniusInterest) })
+      .catch(() => { if (!cancelled) setOptedIn(false) })
     return () => { cancelled = true }
   }, [user, authLoading])
 
@@ -71,22 +57,14 @@ export default function PadelGeniusTeaser() {
 
     setSubmitting(true)
     try {
-      const { error } = await supabase
-        .from('feature_interest')
-        .insert({ user_id: user.id, feature_key: FEATURE_KEY })
-      if (error) {
-        if (error.code === '23505') {
-          setOptedIn(true)
-          return
-        }
-        console.warn('[PadelGeniusTeaser] insert failed:', error.message)
-        return
-      }
-      setOptedIn(true)
+      const data = await accountAction(user.id, 'notify-genius')
+      setOptedIn(data.geniusInterest)
+    } catch {
+      console.warn('[PadelGeniusTeaser] opt-in failed')
     } finally {
       setSubmitting(false)
     }
-  }, [submitting, user, optedIn])
+  }, [submitting, user, optedIn, openLoginSheet])
 
   const buttonLabel = !user
     ? t('signInToGetNotified')

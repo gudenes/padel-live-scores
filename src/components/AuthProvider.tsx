@@ -7,7 +7,7 @@ import { SessionProvider, useSession } from 'next-auth/react'
 import { createContext, useContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { initNative } from '@/lib/native-init'
 import { persistCachedFcmToken } from '@/lib/persist-fcm-token'
-import { supabase } from '@/lib/supabase'
+import { accountSummary } from '@/lib/account-summary'
 
 interface Profile {
   id: string
@@ -56,29 +56,30 @@ function AuthInner({ children }: { children: ReactNode }) {
   // which Auth.js's Apple provider falls back to the email address when
   // no real name is shared — rendering e.g. "5tdwb8r94t@privaterelay..."
   // in the profile menu.
-  const [dbProfile, setDbProfile] = useState<{ display_name: string | null; avatar_url: string | null; preferred_country: string | null } | null>(null)
+  const [storedProfile, setStoredProfile] = useState<Profile | null>(null)
+  const dbProfile = storedProfile?.id === userId ? storedProfile : null
 
   useEffect(() => {
     if (!userId) {
-      setDbProfile(null)
+      setStoredProfile(null)
       return
     }
     let alive = true
-    const refreshProfile = () => { void supabase
-      .from('profiles')
-      .select('display_name, avatar_url, preferred_country')
-      .eq('id', userId)
-      .single()
-      .then(({ data }) => {
-        if (!alive || !data) return
-        setDbProfile({
+    let sequence = 0
+    const load = (refresh: boolean) => {
+      const current = ++sequence
+      void accountSummary(userId, refresh).then(data => {
+        if (!alive || current !== sequence) return
+        setStoredProfile({
+          id: userId,
           display_name: data.display_name,
           avatar_url: data.avatar_url,
           preferred_country: data.preferred_country,
         })
-      })
+      }).catch(() => { /* Keep session fallback */ })
     }
-    refreshProfile()
+    const refreshProfile = () => load(true)
+    load(false)
     window.addEventListener('pn:profile-updated', refreshProfile)
     return () => { alive = false; window.removeEventListener('pn:profile-updated', refreshProfile) }
   }, [userId])

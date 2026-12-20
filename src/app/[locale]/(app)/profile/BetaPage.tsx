@@ -3,16 +3,14 @@
 // Profile page — progress-centric hero (Phase 2).
 // Settings/compliance controls live at /profile/settings (Phase 1).
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { useRouter } from '@/i18n/navigation'
 import { useAuth } from '@/components/AuthProvider'
-import { supabase } from '@/lib/supabase'
+import { useProfileCounts } from '@/hooks/useProfileCounts'
 import { useBadges } from '@/hooks/useBadges'
 import { SkeletonText } from '@/components/SkeletonText'
 import { BADGE_CATALOG } from '@/lib/badges'
-import { withTimeout } from '@/lib/with-timeout'
-import { type Counts } from '@/lib/gamification'
 import { getUnreadNotificationCount } from '@/lib/notifications'
 import {
   ArrowLeftIcon,
@@ -69,103 +67,12 @@ export default function ProfilePage() {
     return()=>window.removeEventListener('pn-badge-unlock',update)
   },[refresh])
 
-  const [counts, setCounts] = useState<Counts | null>(null)
-  const [countsLoading, setCountsLoading] = useState(true)
+  const { counts, countsLoading } = useProfileCounts(user?.id)
 
   // Redirect if not logged in
   useEffect(() => {
     if (!authLoading && !user) router.replace('/home')
   }, [authLoading, user, router])
-
-  const fetchCounts = useCallback(async () => {
-    if (!user) return
-    setCountsLoading(true)
-
-    const head = (query: PromiseLike<{ count: number | null }>, label: string) =>
-      withTimeout(Promise.resolve(query), 10_000, label)
-
-    try {
-      const [
-        playerFollow,
-        tournamentFollow,
-        matchBookmark,
-        ratings,
-        articleClicks,
-        videoPlays,
-        shares,
-        referrals,
-        profileRow,
-      ] = await Promise.all([
-        head(
-          supabase.from('user_bookmarks').select('id', { count: 'exact', head: true })
-            .eq('user_id', user.id).eq('bookmark_type', 'player'),
-          'profile:count-player-bookmarks',
-        ),
-        head(
-          supabase.from('user_bookmarks').select('id', { count: 'exact', head: true })
-            .eq('user_id', user.id).eq('bookmark_type', 'tournament'),
-          'profile:count-tournament-bookmarks',
-        ),
-        head(
-          supabase.from('user_bookmarks').select('id', { count: 'exact', head: true })
-            .eq('user_id', user.id).eq('bookmark_type', 'match'),
-          'profile:count-match-bookmarks',
-        ),
-        head(
-          supabase.from('match_ratings').select('id', { count: 'exact', head: true })
-            .eq('user_id', user.id),
-          'profile:count-ratings',
-        ),
-        head(
-          supabase.from('user_activity_log').select('id', { count: 'exact', head: true })
-            .eq('user_id', user.id).eq('action', 'article_click'),
-          'profile:count-article-clicks',
-        ),
-        head(
-          supabase.from('user_activity_log').select('id', { count: 'exact', head: true })
-            .eq('user_id', user.id).eq('action', 'video_play'),
-          'profile:count-video-plays',
-        ),
-        head(
-          supabase.from('user_activity_log').select('id', { count: 'exact', head: true })
-            .eq('user_id', user.id).eq('action', 'share'),
-          'profile:count-shares',
-        ),
-        head(
-          supabase.from('profiles').select('id', { count: 'exact', head: true })
-            .eq('referred_by', user.id),
-          'profile:count-referrals',
-        ),
-        withTimeout(
-          Promise.resolve(
-            supabase.from('profiles').select('login_streak, longest_streak')
-              .eq('id', user.id).single(),
-          ),
-          10_000,
-          'profile:fetch-streaks',
-        ),
-      ])
-
-      setCounts({
-        playerFollowCount: playerFollow.count ?? 0,
-        tournamentFollowCount: tournamentFollow.count ?? 0,
-        matchBookmarkCount: matchBookmark.count ?? 0,
-        ratingCount: ratings.count ?? 0,
-        articleClickCount: articleClicks.count ?? 0,
-        videoPlayCount: videoPlays.count ?? 0,
-        shareCount: shares.count ?? 0,
-        referralCount: referrals.count ?? 0,
-        loginStreak: profileRow.data?.login_streak ?? 0,
-        longestStreak: profileRow.data?.longest_streak ?? 0,
-      })
-    } catch (e) {
-      console.warn('[Profile] fetchCounts failed:', (e as Error)?.message)
-    } finally {
-      setCountsLoading(false)
-    }
-  }, [user])
-
-  useEffect(() => { void fetchCounts() }, [fetchCounts])
 
   // Render chrome immediately. Data-dependent values fall back to shimmer
   // bars until each fetch lands. The unauthenticated redirect runs in the

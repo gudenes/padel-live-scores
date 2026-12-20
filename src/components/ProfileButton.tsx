@@ -5,12 +5,12 @@
 // Shows a notification dot when new badges have been earned since last
 // visit to /achievements.
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { PlayerAvatar, usePlayerOutfit } from '@/components/PlayerAvatar'
 import Avatar from '@/components/Avatar'
 import { ShopProfileAvatar } from '@/components/player/shop/AvatarShop'
 import { useAuth } from '@/components/AuthProvider'
-import { supabase } from '@/lib/supabase'
+import { accountSummary } from '@/lib/account-summary'
 import ProfileMenu from '@/components/ProfileMenu'
 
 const SEEN_BADGE_COUNT_KEY = 'pn_seen_badge_count'
@@ -28,53 +28,55 @@ function highestMilestoneReached(streak: number): number {
   return best
 }
 
+function watchPendingReferral(refresh: () => void) {
+  window.addEventListener('storage', refresh)
+  window.addEventListener('pn:invite-ready', refresh)
+  return () => {
+    window.removeEventListener('storage', refresh)
+    window.removeEventListener('pn:invite-ready', refresh)
+  }
+}
+
+function pendingReferral() {
+  try { return !!localStorage.getItem('pn_pending_referral') } catch { return false }
+}
+
 export default function ProfileButton({ size = 34, onProfileClick, label }: { size?: number; onProfileClick?: () => void; label?: string }) {
   const { user, profile, loading } = useAuth()
   const { outfit } = usePlayerOutfit(user?.id)
-  const [hasNotification, setHasNotification] = useState(false)
+  const [notifiedAccount, setNotifiedAccount] = useState<string | null>(null)
+  const pending = useSyncExternalStore(watchPendingReferral, pendingReferral, () => false)
+  const hasNotification = user ? notifiedAccount === user.id : pending
   const [menuOpen, setMenuOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
   // Check for unseen profile updates: new badges, referrals, streak milestones.
   // For anonymous users: show dot if there's a pending referral invite.
   useEffect(() => {
-    if (!user) {
-      try {
-        const hasPending = !!localStorage.getItem('pn_pending_referral')
-        setHasNotification(hasPending)
-      } catch { setHasNotification(false) }
-      return
-    }
+    if (!user) return
     let cancelled = false
 
     ;(async () => {
       try {
-        // Run all checks in parallel
-        const [badgeRes, referralRes, profileRes] = await Promise.all([
-          supabase.from('user_badges').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
-          supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('referred_by', user.id),
-          supabase.from('profiles').select('login_streak').eq('id', user.id).single(),
-        ])
-
+        const { badgeCount, counts } = await accountSummary(user.id)
         if (cancelled) return
 
         // 1. New badges
-        const badgeCount = badgeRes.count ?? 0
         const seenBadges = parseInt(localStorage.getItem(SEEN_BADGE_COUNT_KEY) ?? '0', 10)
         const hasNewBadges = badgeCount > seenBadges
 
         // 2. New referrals (someone signed up via your invite link)
-        const referralCount = referralRes.count ?? 0
+        const referralCount = counts.referralCount
         const seenReferrals = parseInt(localStorage.getItem(SEEN_REFERRAL_COUNT_KEY) ?? '0', 10)
         const hasNewReferrals = referralCount > seenReferrals
 
         // 3. Streak milestone hit (3, 7, 30, 100 days)
-        const currentStreak = profileRes.data?.login_streak ?? 0
+        const currentStreak = counts.loginStreak
         const currentMilestone = highestMilestoneReached(currentStreak)
         const seenMilestone = parseInt(localStorage.getItem(SEEN_STREAK_MILESTONE_KEY) ?? '0', 10)
         const hasNewMilestone = currentMilestone > seenMilestone
 
-        setHasNotification(hasNewBadges || hasNewReferrals || hasNewMilestone)
+        setNotifiedAccount(hasNewBadges || hasNewReferrals || hasNewMilestone ? user.id : null)
       } catch { /* silent */ }
     })()
 
@@ -84,17 +86,13 @@ export default function ProfileButton({ size = 34, onProfileClick, label }: { si
   const handleClick = () => {
     // Opening the menu? Clear the red dot + persist seen counts (logged-in only).
     if (!menuOpen && user && hasNotification) {
-      setHasNotification(false)
+      setNotifiedAccount(null)
       void (async () => {
         try {
-          const [badgeRes, referralRes, profileRes] = await Promise.all([
-            supabase.from('user_badges').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
-            supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('referred_by', user.id),
-            supabase.from('profiles').select('login_streak').eq('id', user.id).single(),
-          ])
-          localStorage.setItem(SEEN_BADGE_COUNT_KEY, String(badgeRes.count ?? 0))
-          localStorage.setItem(SEEN_REFERRAL_COUNT_KEY, String(referralRes.count ?? 0))
-          localStorage.setItem(SEEN_STREAK_MILESTONE_KEY, String(highestMilestoneReached(profileRes.data?.login_streak ?? 0)))
+          const { badgeCount, counts } = await accountSummary(user.id)
+          localStorage.setItem(SEEN_BADGE_COUNT_KEY, String(badgeCount))
+          localStorage.setItem(SEEN_REFERRAL_COUNT_KEY, String(counts.referralCount))
+          localStorage.setItem(SEEN_STREAK_MILESTONE_KEY, String(highestMilestoneReached(counts.loginStreak)))
         } catch { /* silent */ }
       })()
     }
