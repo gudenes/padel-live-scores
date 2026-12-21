@@ -16,6 +16,15 @@ export function correctPoint(state,message,now=Date.now){
  }
  const next=structuredClone(state);
  const edited=next.rallies[index];edited.point=after;
+ if(edited.observations){
+  const o=edited.observations;
+  if(before.previousPlayer!==after.previousPlayer){delete o.previousSide;delete o.previousConfidence}
+  if(after.previousShot!=='return')delete o.previousReturnType;
+  if(before.assistBy!==after.assistBy)delete o.assistReason;
+  if(before.player!==after.player||before.shot!==after.shot)delete o.finalConfidence;
+  if(before.outcome!==after.outcome||before.player!==after.player){delete o.reason;delete o.confidence}
+  if(after.outcome==='double_fault')delete o.serve;
+ }
  if((edited.corrections?.length??0)>=100)throw Error('This point has reached its correction history limit.');
  (edited.corrections??=[]).push({at:new Date(now()).toISOString(),before,after:structuredClone(after)});
  // Validate the entire replay, including later double faults and match completion.

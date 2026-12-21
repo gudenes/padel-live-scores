@@ -240,3 +240,9 @@ The header distinguishes saved on this device, waiting to sync, syncing, confirm
 Every replacement first stores both documents in `chrome.storage.local` under `videoScoutingRecovery:<review token>`. **Export local backup** includes these in `recoveryCopies`. Failure to write the backup blocks replacement. Local changes invalidate the review; server changes invalidate the review or are rejected by the API's revision compare-and-swap. Lost upload responses retain the normal idempotent retry behavior. Recovery uses existing authenticated endpoints and requires no database migration.
 
 Validation: `node --test extensions/scouting-video-overlay/tests/{cloud,sync-recovery,sync-ui,reconnect,closing,scouting-progress}.test.mjs`.
+
+## Scout 0.2.23 · Optional LabVision Ultra observations
+
+The final and previous pickers accept forehand or backhand. Click a selected side to clear it. Choose a side before a stroke with Quick save on. Expert starts with the return. Tap each hitter and use the existing pair swaps during play. At point close, expand LabVision Ultra to label the serve, earlier contacts, confidence, evidence, position changes, lets or measured movement. When an earlier smash already exists, reuse the attempt or explicitly select a new one. The two added buttons for Serve and Half-volley leave keyboard bindings unchanged.
+
+The optional versioned rally observations require contact-observations-v1. The admin report shows side coverage and a per-point contact log under Points & shots. Measured speed is one-second displacement in km/h, independent of automatic tracking. Full exports preserve the original observations. This update needs no database migration. Update the admin first, then the unpacked extension. Preserve its existing profile and saved work.

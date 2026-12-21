@@ -25,7 +25,7 @@ async function GET(_req:Request,ctx:{params:Promise<{id:string}>}){
  try{
   const result=await serviceClient().from(table).select('revision,write_id,document,score,stats,players,updated_at,assigned_scouter_user_id').eq('match_id',id).maybeSingle()
   if(result.error)throw Error('Video scouting storage is unavailable.')
-  return json({session:result.data,canResume:!!user&&canScout(user)&&!!result.data&&canWriteSession(user,result.data),...(metadata?{match:await metadata(id)}:{}),features:['match-setup-v2','smash-types-v1','var-review-v1','rally-touches-v1','point-tags-v2','soft-smash-v1','optional-server-v1','score-corrections-v1','quality-checkpoint-v1','scouting-mode-v1']})
+  return json({session:result.data,canResume:!!user&&canScout(user)&&!!result.data&&canWriteSession(user,result.data),...(metadata?{match:await metadata(id)}:{}),features:['contact-observations-v1','match-setup-v2','smash-types-v1','var-review-v1','rally-touches-v1','point-tags-v2','soft-smash-v1','optional-server-v1','score-corrections-v1','quality-checkpoint-v1','scouting-mode-v1']})
  }catch(e){return json({error:e instanceof Error?e.message:'Scouting unavailable.'},503)}
 }
 async function POST(req:Request,ctx:{params:Promise<{id:string}>}){
@@ -44,6 +44,11 @@ async function POST(req:Request,ctx:{params:Promise<{id:string}>}){
   if(old.error)throw Error('Video scouting storage is unavailable.')
   if(!canWriteSession(user,old.data))return json({error:'This session belongs to another scouter. Ask an administrator to assign it to you. Your local copy is retained.'},403)
   if(old.data && (old.data.document?.captureMode==='standalone') !== (document.captureMode==='standalone') && !(body.transferToWeb===true&&document.captureMode==='standalone'))return json({error:'This match uses a different scouting mode. Open the existing session instead.'},409)
+  // A pre-contact client can read a newer session and silently strip its observations.
+  const annotated = new Set((old.data?.document?.rallies??[]).filter((r:any)=>r.observations).map((r:any)=>r.id))
+  if(annotated.size&&document.rallies.some((r:any)=>annotated.has(r.id)&&!r.observations)){
+   return json({error:'This scout contains contact details. Update Scout or reload the web panel before saving.'},409)
+  }
   // Older extension clients omit report-only corrections; a normal save must not erase them.
   if(document.setup.suppressedBreaks===undefined&&old.data?.document?.setup?.suppressedBreaks!==undefined){
    document=validateVideoState({...document,setup:{...document.setup,suppressedBreaks:old.data.document.setup.suppressedBreaks}})

@@ -32,6 +32,10 @@ test('court ends move player identity while scoreboard remains plain',async()=>{
  try{
  const render=scoutingUI({$,getState:()=>state,act:()=>{}});render(state,{time:100},false,true);
  assert.equal($('score').querySelectorAll('.player-flag,.player-ranking').length,0);
+ // The live table only renders once the first point is saved.
+ assert.equal($('live-stats').querySelectorAll('.player-ranking').length,0);
+ state.rallies.push({id:'first',start:{time:1},end:{time:2},point:{player:0,outcome:'winner',shot:'volley',side:'forehand'}});
+ render(state,{time:100},false,true);
  assert.equal($('live-stats').querySelectorAll('.player-ranking').length,3);
  const card=()=>document.querySelector('[data-player="0"]');assert.equal(card().querySelector('.player-ranking').textContent,'#7');const key=card().querySelector('h3>kbd').textContent;
  state.setup.adjustments=[{afterId:null,type:'ends',at:new Date().toISOString()}];render(state,{time:100},false,true);
