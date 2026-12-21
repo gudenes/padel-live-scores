@@ -1,3 +1,4 @@
+import {recordObservations} from './observations.mjs';
 import {correctPoint} from './point-corrections.mjs';
 import {creditRecoverySmash,recoverySmashAttempt} from './tap-selection.mjs';
 import {replaySource,videoPageUrl} from './replay-source.mjs';
@@ -284,7 +285,9 @@ export function engine({read,write:persist,discover,capture:captureVideo,seek,uu
           }
           const rally=finishRally(pending,selected.end);
           delete rally.finish;
-          state.rallies.push({...rally,point});state.pending=null;return save();
+          rally.point=point;
+          recordObservations(rally,message.details?.observations,match(state).server);
+          state.rallies.push(rally);state.pending=null;return save();
         }
         case 'first-fault':{
           if(!state.pending||!state.connection||state.pending.finish)throw Error('Start a rally before recording a fault.');

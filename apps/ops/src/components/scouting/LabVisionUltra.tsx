@@ -32,6 +32,11 @@ export default function LabVisionUltra() {
       <p>Look at the last three hitters. Confirm that the teammate’s setup drew the weak reply that opened the court. A routine exchange earns no automatic credit. Count one winner and at most one assist. Player Impact v1.5 splits the base credit equally (+0.5 each).</p>
     </div>
     <section className={styles.definitions} aria-label="LabVision Ultra recording rules">
+      <details open><summary>Manual scouting · optional details</summary>
+        <p>In Pro or Expert, select Forehand or Backhand in the stroke picker. Select the same side again to clear it. With quick save enabled, choose the side first. A blank side stays unknown.</p>
+        <p>For earlier shots, start in Expert and tap the hitter after each contact, starting with the return. Use the pair swap controls when partners change lanes. Open LabVision Ultra in the point dialog to add serve details, earlier strokes, confidence, observations or measured movement. The previous and finishing strokes have their own controls.</p>
+        <p>Review side coverage and the contact log under Points &amp; shots. A matching tap and finishing stroke count once. Missing observations stay blank. Use the same definitions in manual and video scouting.</p>
+      </details>
       <details open><summary>Every contact · {Object.keys(shots).length} shot classifications</summary>
         <p>Record time, hitter, court order, shot and confidence. Add forehand or backhand when visible. Count the serve in play once. Live scouting taps begin with the return.</p>
         {groups.map(([group, keys]) => <p key={group}><b>{group}</b> · {keys.map(key => shots[key]).join(' · ')}</p>)}
@@ -49,7 +54,7 @@ export default function LabVisionUltra() {
       <details><summary>Scoring, independent review & publication</summary>
         <p>Replay the score and check each server. In v1.5 a winner earns +1 before any assist split. A UE or double fault costs 1. An FE costs 0.5 and its identified creator earns 0.5. Apply only the highest pre-point weight, from regular ×1 to break, Star Point or tiebreak ×1.5, set ×2 or match ×2.5.</p>
         <p>Resolve uncertain points and freeze the video chart before opening any benchmark. Compare outcomes, hitters, shots and subtypes separately. The live scout and Lab Fusion can both contain errors. Review disagreements against the video.</p>
-        <p>Recheck the match ID, roster, final score and full coverage. Stop if a draft, saved scout or conflict exists. Create the first report and verify it in the viewer. Keep the frozen contact log, stroke sides and movement samples with the run. The report displays the fields supported by the current viewer.</p>
+        <p>Recheck the match ID, roster, final score and full coverage. Stop if a draft, saved scout or conflict exists. Create the first report and verify it in the viewer. Keep the original frozen chart. The report shows recorded stroke sides, individual contacts and measured movement separately from Lab Fusion.</p>
       </details>
     </section>
   </>

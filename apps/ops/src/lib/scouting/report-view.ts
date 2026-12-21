@@ -1,3 +1,4 @@
+import {contactLog, type Observations} from './contact-log'
 import {getDeuceRule} from './scoring';
 import {replaySource,videoPageUrl} from '../../../../../extensions/scouting-video-overlay/replay-source.mjs';
 import { scopedStats, teamSummary } from "./insights";
@@ -142,6 +143,7 @@ export function reportView(
       undone?: boolean;
       point?: unknown;
       touches?: Touch[];
+      observations?: Observations;
       start?: { time?: number };
       end?: { time?: number };
     }[];
@@ -176,6 +178,7 @@ export function reportView(
             teams: teamSummary(points, snapshot),
             analysis: methodologyAnalysis(points, methodology),
             keyPointAnalysis: methodologyAnalysis(points.filter(p => pointWeight(p) > 1), methodology),
+            contacts: contactLog(points, available),
             directions: directionCounts(taps),
             taps,
           },

@@ -1,5 +1,5 @@
 "use client";
-import {returnTypes,returnFailures} from '@/lib/scouting/shots';
+import {shots,returnTypes,returnFailures} from '@/lib/scouting/shots';
 import {useSharedVideo} from "@/lib/scouting/use-shared-video";
 import PreGameComparison from "./PreGameComparison";
 import {sharedReportEvent} from "@/lib/posthog/shared-report";
@@ -664,6 +664,19 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
           {tab === "Video review" && <VideoReview movementPlayer={movementPlayer} movementTime={movementTime} data={data} scope={scope} readOnly={shared} initialPointId={replayPoint} reviewContext={reviewContext} sharedVideo={shared?sharedVideo:undefined} />}
           {tab === "Points & shots" && (
             <>
+              {d.contacts?.log.length>0&&<Panel title="Stroke sides" sub="Recorded contacts by player. A finishing stroke and its matching tap count once. Unrecorded sides stay unknown.">
+                <table>
+                  <thead><tr><th>Player</th><th>Forehand</th><th>Backhand</th><th>Unknown side</th><th>Stroke classified</th><th>Side coverage</th></tr></thead>
+                  <tbody>{d.contacts.players.map((s,i)=><tr key={i}>
+                    <td>{data.players[i].name}</td><td>{s.forehand}</td><td>{s.backhand}</td><td>{s.unknown}</td>
+                    <td>{s.classified} / {s.contacts}</td><td>{s.contacts?pct(s.forehand+s.backhand,s.contacts):'—'}</td>
+                  </tr>)}</tbody>
+                </table>
+                {d.contacts.players.some(p=>p.speeds||p.positions)&&<details><summary>Recorded movement · one-second samples</summary>
+                  {d.contacts.players.map((s,i)=><p key={i}>{data.players[i].name} · {s.positions} positions · {s.speeds} speeds · {s.meanKmh==null?'—':s.meanKmh.toFixed(1)+' km/h average'}</p>)}
+                  <small>Scouting samples are separate from Lab Fusion tracking.</small>
+                </details>}
+              </Panel>}
               <DirectionCourt
                 players={data.players}
                 directions={d.directions}
@@ -736,8 +749,17 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
                       </h2>
                       <div className="detailbadge">
                         {chosen.outcome.replace("_", " ")} ·{" "}
-                        {chosen.shot ?? "Stroke not recorded"}{chosen.returnType&&` · ${returnTypes[chosen.returnType]}`}{chosen.returnFailure&&` · ${returnFailures[chosen.returnFailure]}`}
+                        {shots[chosen.shot] ?? "Stroke not recorded"}{chosen.side&&` · ${chosen.side}`}{chosen.returnType&&` · ${returnTypes[chosen.returnType]}`}{chosen.returnFailure&&` · ${returnFailures[chosen.returnFailure]}`}
                       </div>
+                      {d.contacts?.log.filter(r=>r.id===chosen.id).map(r=><details key={r.id}>
+                        <summary>Contact log · {r.contacts.length}{r.confidence&&' · '+r.confidence+' confidence'}</summary>
+                        {r.contacts.map((c,i)=><p key={i}>
+                          <b>{i+1} · {data.players[c.player]?.name}</b> · {shots[c.shot]??'Unknown stroke'} · {c.side??'Side unknown'}
+                          {c.returnType&&' · '+c.returnType}{c.smashType&&' · '+c.smashType}{c.confidence&&' · '+c.confidence}{c.t!=null&&' · '+c.t.toFixed(2)+' s'}
+                        </p>)}
+                        {r.changes?.map((change,i)=><p key={i}>{change.kind} · {change.t.toFixed(2)} s · {change.to.map(id=>data.players[id].shortName).join(' / ')}</p>)}
+                        {r.lets?.length>0&&<p>Lets · {r.lets.join(', ')} s</p>}
+                      </details>)}
                       {[
                         [
                           "Previous player",

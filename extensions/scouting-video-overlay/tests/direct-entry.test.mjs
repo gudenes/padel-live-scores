@@ -73,7 +73,7 @@ test('navigation keys record each smash attempt and outside recovery saves from 
  for(const [key,smashType] of [['F1','power'],['F2','x3'],['F3','soft']]){press('q');press(key);await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(actions.at(-1),{type:'smash',player:2,smashType,latestTouch:false});}
  press('q');press('w');press('w');press('7');assert.equal($('outside').checked,true);assert.equal($('outside').closest('.winner-specials'),$('x4').closest('.winner-specials'));press(' ');$('skip-winner-previous').click();
  assert.deepEqual(actions.at(-1),{type:'score',details:{shot:'volley',recovery:true}});
- assert.equal($('shot-options').querySelector('[data-shot=half_volley]'),null);assert.equal($('shot-options').querySelector('[data-shot=serve]'),null);
+ assert.ok($('shot-options').querySelector('[data-shot=half_volley]'));assert.ok($('shot-options').querySelector('[data-shot=serve]'));
  }finally{await new Promise(resolve=>setTimeout(resolve,1100));await f.close();}
 });
 

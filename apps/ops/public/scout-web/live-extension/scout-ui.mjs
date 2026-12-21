@@ -1,3 +1,4 @@
+import {contactEditor} from './contact-editor.mjs';
 import {liveStats} from './live-stats.mjs';
 import {previousTapOpponent,firstTapReturn,suggestedAssist,finalSmashAttempt,latestRivalSmash} from './tap-selection.mjs';
 import {scoreCorrectionUI} from './score-correction-ui.mjs';
@@ -71,10 +72,11 @@ export function scoutingUI({$,act,getState}){
   if(shortcut){b.dataset.shortcut=shortcut;b.setAttribute('aria-keyshortcuts',shortcut);b.title=spanishShots[key]+' · '+({overhead:'Golpes por arriba',defense:'Defensa',net:'Golpes de red',other:'Otro'}[group])+' · '+shortcutLabel(shortcut);const kbd=document.createElement('kbd');kbd.textContent=shortcutLabel(shortcut);b.append(kbd);}
   b.addEventListener('click',()=>chooseShot(key));return b;
  }
+ const contacts=contactEditor({$,getState,shots,es:true});
  const common=document.createElement('div');common.className='shot-keyboard';common.setAttribute('aria-label','Stroke keyboard');
  const shotKeys=Object.fromEntries([...quickShots,...extraShots].map(([key,shot])=>[shot,key]));
  const tagNames={x4:'X4',outside:'Fuera pista','smash-recovery':'Recup. remate',assist:'Asistencia','net-touch':'Toca red'};
- const rows=[['chiquita','block','bajada','@x4','wall','return','@outside','other'],['smash','volley','vibora','@smash-recovery','rulo'],['bandeja','groundstroke','lob','@assist','gancho'],['drop','@net-touch']];
+ const rows=[['chiquita','block','bajada','@x4','wall','return','@outside','other'],['smash','volley','vibora','@smash-recovery','rulo'],['bandeja','groundstroke','lob','@assist','gancho'],['drop','half_volley','serve','@net-touch']];
  for(const [i,keys] of rows.entries()){
   const row=document.createElement('div');row.className='keyboard-row keyboard-row-'+i;row.setAttribute('role','group');row.setAttribute('aria-label',['Number keys','QWERT row','ASDFG row','Bottom row'][i]);
   for(const key of keys){
@@ -126,11 +128,11 @@ export function scoutingUI({$,act,getState}){
   $('shot-form').dataset.step=step;
   $('shot-options').hidden=!(step==='previous'||step==='shot');
   for(const b of common.querySelectorAll('[data-tag]')){const id=b.dataset.tag;b.hidden=step!=='shot'||id!=='net-touch'&&p?.finish?.outcome!=='winner';b.disabled=$('save-point').disabled;b.setAttribute('aria-pressed',String($(id).checked));b.querySelector('kbd').textContent=keyEditor.label(id);}
-  for(const b of common.querySelectorAll('[data-shot]')){b.disabled=$('save-point').disabled||(step==='shot'&&(x4||recovery));b.querySelector('kbd').textContent=keyEditor.label('shot-'+b.dataset.shot);}
+  for(const b of common.querySelectorAll('[data-shot]')){b.disabled=$('save-point').disabled||(step==='shot'&&(x4||recovery));if(b.dataset.shortcut)b.querySelector('kbd').textContent=keyEditor.label('shot-'+b.dataset.shot);}
   $('winner-tags').hidden=step!=='shot'||p?.finish?.outcome!=='winner';
   $('smash-options').hidden=!(step==='shot'&&smash||step==='previous'&&previousShot==='smash');$('smash-type-picker').hidden=step==='shot'&&x4;
   for(const id of ['net-touch','shot-var'])$(id).closest('label').hidden=step!=='shot';
-  $('shot-details').hidden=step!=='shot';$('outside-attempt-details').hidden=step!=='shot';
+  contacts.sync({step,shot,forcedBy,previousShot,autoServer,direct});$('outside-attempt-details').hidden=step!=='shot';
   $('previous-shot-context').hidden=step!=='previous'&&!(step==='shot'&&(autoServer!==undefined||forcedBy!==undefined));
   $('previous-shot-context').textContent=step==='shot'&&autoServer!==undefined?`Golpe anterior: Saque · ${getState().setup.names[autoServer]} · Automático`:forcedBy===undefined?'':`Rival anterior: ${getState().setup.names[forcedBy]} · ${previousShot?shots[previousShot]:'Golpe no registrado'}`;
   $('save-point').textContent=step==='opponent'?'Elige el rival anterior':step==='outcome'?'Elige un resultado':step==='previous'?previousShot?'Guardar punto · Space':'Guardar sin golpe anterior · Space':autoServer===undefined?(forcedBy===undefined?'Siguiente: rival anterior · Enter':direct&&p?.finish?.outcome!=='winner'?'Guardar punto · Space':'Siguiente: golpe anterior · Enter'):'Guardar punto · Space';
@@ -177,15 +179,19 @@ export function scoutingUI({$,act,getState}){
   const p=getState()?.pending?.finish;if(!p||$('save-point').disabled)return;if(step==='outcome')return;if(step==='opponent'&&!skipPrevious){ $('shot-error').textContent='Elige el rival anterior antes de guardar.';return;}const recovery=p.outcome==='winner'&&$('smash-recovery').checked;if((!shot&&!recovery)||shot==='smash'&&!smashType){$('shot-error').textContent='Choose a shot'+(shot==='smash'?' and smash type':'')+', then press Space to save.';return;}
   if(recovery&&!$('recovery-smash').value){$('shot-error').textContent='Elige el remate rival: usa un intento registrado o añade el que falta.';$('recovery-smash-label').scrollIntoView({block:'nearest'});$('recovery-smash').focus();return;}
   const [recoveryPlayer,recoveryAttempt]=($('recovery-smash').value||'').split(':');
-  const autoServer=skipPrevious?undefined:returnServer(),previousPlayer=skipPrevious?undefined:autoServer??forcedBy,priorShot=skipPrevious?undefined:autoServer!==undefined?'serve':previousShot;
+  const autoServer=skipPrevious?undefined:returnServer(),previousPlayer=skipPrevious?undefined:autoServer??forcedBy,priorShot=skipPrevious?undefined:autoServer!==undefined?'serve':previousShot??contacts.priorShot();
   if(!skipPrevious&&step==='shot'&&autoServer===undefined&&(p.outcome==='winner'||!direct||forcedBy===undefined)){step=forcedBy===undefined?'opponent':'previous';syncShot();(step==='opponent'?$('forced-opponents'):common).querySelector('button')?.focus();return;}
   if(p.outcome!=='winner'&&previousPlayer===undefined){$('shot-error').textContent='Elige el rival anterior antes de guardar.';return;}
-  act({type:'score',details:{...(shot?{shot}:{}),...(shot==='return'&&$('return-type').value?{returnType:$('return-type').value}:{}),...(shot==='return'&&p.outcome!=='winner'&&$('return-failure').value?{returnFailure:$('return-failure').value}:{}),...(shot==='smash'?{smashType,...(p.outcome==='winner'&&$('x4').checked?{x4:true}:{})}:{}),...($('shot-side').value?{side:$('shot-side').value}:{}),...($('net-touch').checked?{netTouch:true}:{}),...($('outside-attempts').querySelector('input:checked')?{outsideRecoveryBy:[...$('outside-attempts').querySelectorAll('input:checked')].map(input=>Number(input.value))}:{}),...(previousPlayer!==undefined?{previousPlayer,...(priorShot?{previousShot:priorShot}:{}),...(priorShot==='smash'&&previousSmashType?{previousSmashType}:{}),...(priorShot==='smash'&&previousAttempt()>=0&&!previousReuse?{previousSmashNew:true}:{}),...(p.outcome==='forced'?{forcedBy}:{})}:{}),...(p.outcome==='winner'?{...($('assist').checked?{assistBy:p.player^1}:{}),...($('outside').checked?{recovery:true}:{}),...($('smash-recovery').checked?{smashRecovery:true,recoverySmashPlayer:Number(recoveryPlayer),...(recoveryAttempt!=='new'?{recoverySmashAttemptIndex:Number(recoveryAttempt)}:{})}:{})}:{}),...(shot==='smash'&&matchingAttempt()>=0&&$('counted').checked?{smashAlreadyCounted:true,smashAttemptIndex:matchingAttempt()}:{} )}});
+  let optional;
+  try{optional=contacts.read({shot,previousPlayer,priorShot,assisted:p.outcome==='winner'&&$('assist').checked})}
+  catch(error){$('shot-error').textContent=error.message;return}
+  act({type:'score',details:{...optional,...(shot?{shot}:{}),...(shot==='return'&&$('return-type').value?{returnType:$('return-type').value}:{}),...(shot==='return'&&p.outcome!=='winner'&&$('return-failure').value?{returnFailure:$('return-failure').value}:{}),...(shot==='smash'?{smashType,...(p.outcome==='winner'&&$('x4').checked?{x4:true}:{})}:{}),...($('shot-side').value?{side:$('shot-side').value}:{}),...($('net-touch').checked?{netTouch:true}:{}),...($('outside-attempts').querySelector('input:checked')?{outsideRecoveryBy:[...$('outside-attempts').querySelectorAll('input:checked')].map(input=>Number(input.value))}:{}),...(previousPlayer!==undefined?{previousPlayer,...(priorShot?{previousShot:priorShot}:{}),...(priorShot==='smash'&&previousSmashType?{previousSmashType}:{}),...(priorShot==='smash'&&previousAttempt()>=0&&!previousReuse?{previousSmashNew:true}:{}),...(p.outcome==='forced'?{forcedBy}:{})}:{}),...(p.outcome==='winner'?{...($('assist').checked?{assistBy:p.player^1}:{}),...($('outside').checked?{recovery:true}:{}),...($('smash-recovery').checked?{smashRecovery:true,recoverySmashPlayer:Number(recoveryPlayer),...(recoveryAttempt!=='new'?{recoverySmashAttemptIndex:Number(recoveryAttempt)}:{})}:{})}:{}),...(shot==='smash'&&matchingAttempt()>=0&&$('counted').checked?{smashAlreadyCounted:true,smashAttemptIndex:matchingAttempt()}:{} )}});
  }
  $('shot-form').addEventListener('submit',e=>{e.preventDefault();savePoint();});
  // Backdrop clicks can focus the dialog itself, outside the form.
  document.addEventListener('keydown',e=>{
   if(!$('shot-dialog').open||document.querySelector('dialog[open]:not(#shot-dialog)'))return;
+  if(e.target.closest('#contact-sides,summary')&&['Enter',' '].includes(e.key))return;
   if(e.key==='Backspace'&&e.shiftKey){e.preventDefault();e.stopPropagation();if(!e.repeat)cancel();return;}
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!e.repeat)goBack();return;}
   if(e.repeat){if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();}return;}if(e.isComposing||e.altKey)return;

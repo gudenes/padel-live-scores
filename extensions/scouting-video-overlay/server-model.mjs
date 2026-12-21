@@ -1,3 +1,4 @@
+import {validateObservations} from './observations.mjs';
 import {validateSuppressedBreaks} from './generated/model.mjs';
 import {replaySource,videoPageUrl} from './replay-source.mjs';
 import {validateQualityCheckpoint} from './scouting-quality.mjs';
@@ -75,6 +76,10 @@ export function validateVideoState(raw){
  for(let i=0;i<rallies.length;i++){
   const r=rallies[i],original=raw.rallies[i];
   if(original.point){if(!r.undone&&(result.setup.otherServerUnknown===true&&Math.floor(match(result).server/2)!==Math.floor(result.setup.firstServer/2)))throw Error('Confirm the other server before recording their service game.');if(!r.undone&&match(result).score.phase==='finished')throw Error('Match has finished.');r.point=validatePoint(original.point,r,match(result).server);}
+  if(original.observations!==undefined){
+   if(!r.point)throw Error('Contact observations require a scored point.');
+   r.observations=validateObservations(original.observations,r,r.undone?original.observations.serve?.player:match(result).server);
+  }
   result.rallies.push(r);
  }
  if(result.pending&&(ids.has(result.pending.id)||result.pending.end))throw Error('Invalid open rally.');
