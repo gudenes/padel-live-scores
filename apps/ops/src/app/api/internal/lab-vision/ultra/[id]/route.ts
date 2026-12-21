@@ -1,0 +1,124 @@
+import { isDeepStrictEqual as same } from 'node:util'
+import { auth } from '@/lib/auth'
+import { hasAdminRequestOrigin } from '@/lib/admin-request-origin'
+import { pgPool } from '@/lib/db'
+import { check } from '@/lib/rate-limit'
+import { videoUuid } from '@/lib/scouting/match-video'
+import { jobBody, jobJson as json } from '@/lib/lab-vision-jobs'
+import { checkTarget, ImportError, readReport } from '@/lib/lab-vision/ultra/report'
+
+export const runtime = 'nodejs'
+
+// Match the viewer's ordering so a newer sample cannot displace a full run.
+const target = `SELECT m.status, v.file_name, v.byte_size, v.duration_seconds,
+ (SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name) ORDER BY slot.n)
+  FROM unnest(array[m.pair1_player1_id,m.pair1_player2_id,m.pair2_player1_id,m.pair2_player2_id])
+  WITH ORDINALITY slot(id,n) JOIN public.players p ON p.id=slot.id) AS players,
+ (SELECT jsonb_agg(jsonb_build_object('a',s.pair1_games,'b',s.pair2_games) ORDER BY s.set_number)
+  FROM public.sets s WHERE s.match_id=m.id) AS sets,
+ (EXISTS (SELECT 1 FROM public.operator_scouting_sessions WHERE match_id=m.id) OR
+  EXISTS (SELECT 1 FROM public.operator_video_scouting_sessions WHERE match_id=m.id)) AS has_scout,
+ j.id AS job_id,j.setup,j.result->'viewer'->'manifest' AS manifest
+ FROM public.matches m JOIN public.match_video_uploads v ON v.match_id=m.id
+ JOIN LATERAL (SELECT id,setup,result FROM public.lab_vision_jobs
+   WHERE video_id=v.id AND status='complete' AND result->'viewer' IS NOT NULL
+   ORDER BY (setup->>'analysisSeconds')::numeric DESC,updated_at DESC LIMIT 1) j ON true
+ WHERE m.id=$1 AND v.id=$2 AND v.match_kind='canonical' AND v.status='ready' AND v.owner_user_id=$3`
+
+// Insert only. No upsert, assignment change, replacement or revision increment.
+const insert = `INSERT INTO public.operator_video_scouting_sessions
+ (match_id,revision,write_id,document,score,stats,players,updated_by,updated_at,
+  updated_by_user_id,assigned_scouter_user_id,creator_user_id)
+ SELECT $1,1,$2,$3,$4,$5,$6,$7,now(),$8,$8,$8
+ WHERE NOT EXISTS (SELECT 1 FROM public.operator_scouting_sessions WHERE match_id=$1)
+ ON CONFLICT (match_id) DO NOTHING RETURNING revision`
+
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const user = (await auth())?.user
+  if (!user?.id || !user.isOperator) return json({ error: 'Administrator access required.' }, 403)
+  if (!hasAdminRequestOrigin(req)) return json({ error: 'Invalid origin.' }, 403)
+  if (!check('ultra:' + user.id, 12, 60000).allowed)
+    return json({ error: 'Wait a minute before trying again.' }, 429)
+  const { id } = await params,
+    action = new URL(req.url).searchParams.get('action')
+  if (!videoUuid.test(id) || !['preview', 'publish'].includes(action ?? ''))
+    return json({ error: 'Choose a match and an action.' }, 400)
+  const write = action === 'publish'
+  let r: ReturnType<typeof readReport>
+  try {
+    r = readReport(id, await jobBody(req, 6000000))
+    if (write && req.headers.get('x-ultra-digest') !== r.digest)
+      throw new ImportError('Preview this file before publishing.')
+  } catch (e) {
+    return json(
+      {
+        error:
+          e instanceof ImportError
+            ? e.message
+            : 'Invalid package. Verify the frozen chart and scoring rules.',
+      },
+      400
+    )
+  }
+  let db
+  try {
+    db = await pgPool().connect()
+    await db.query(write ? 'BEGIN' : 'BEGIN READ ONLY')
+    if (write) await db.query('SELECT id FROM public.matches WHERE id=$1 FOR UPDATE NOWAIT', [id])
+    const row = (await db.query(target, [id, r.videoId, user.id])).rows[0]
+    checkTarget(r, row)
+    if (write) {
+      const saved = await db.query(insert, [
+        id,
+        r.runId,
+        JSON.stringify(r.document),
+        JSON.stringify(r.score),
+        JSON.stringify(r.stats),
+        JSON.stringify(r.players),
+        user.email ?? 'operator',
+        user.id,
+      ])
+      if (saved.rows[0]?.revision !== 1)
+        throw new ImportError('Another scout was saved. No report was replaced.')
+      const copy = (
+        await db.query(
+          'SELECT revision,write_id,document,players FROM public.operator_video_scouting_sessions WHERE match_id=$1',
+          [id]
+        )
+      ).rows[0]
+      if (
+        copy?.revision !== 1 ||
+        copy.write_id !== r.runId ||
+        !same(copy.players, r.players) ||
+        !same(copy.document, JSON.parse(JSON.stringify(r.document)))
+      )
+        throw new ImportError('Verification failed. The import was rolled back.')
+    }
+    await db.query('COMMIT')
+    return json({
+      saved: write,
+      matchId: id,
+      jobId: r.jobId,
+      digest: r.digest,
+      names: r.players.map((p) => p.name),
+      sets: r.sets,
+      points: r.points,
+      contacts: r.contacts,
+      attempts: r.attempts,
+      file: r.file.name,
+    })
+  } catch (e) {
+    await db?.query('ROLLBACK').catch(() => {})
+    if (e instanceof ImportError) return json({ error: e.message }, 409)
+    return json(
+      {
+        error: write
+          ? 'Save unconfirmed. Refresh the server copy before retrying.'
+          : 'Could not check the match and analysis. Verify the recording and try again.',
+      },
+      503
+    )
+  } finally {
+    db?.release()
+  }
+}
