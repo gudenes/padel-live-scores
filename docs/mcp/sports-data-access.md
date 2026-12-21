@@ -1,7 +1,5 @@
 # Sports data MCP access
 
-Implemented on `codex/sports-mcp-access`. No migration, credential provisioning,
-invitation, merge or deployment is performed by this change.
 
 ## Admin workflow
 
@@ -146,3 +144,49 @@ Supabase connection. Deployment still requires the smoke checks above.
   updating this branch to main `cf41d698` (which includes the unrelated player-view
   route type fix). Webpack was used locally because the shared root node_modules
   symlink is outside Turbopack's filesystem root.
+
+## Reviewed tournament participation
+
+Call `sports_schema` and use the following unqualified view names with `query_sports`. These views require an existing sports grant. The 2026 edition covers Premier Padel and FIP Tour through December 6. Check `through_date` and `published_at` on each release. An edition counts once when a player starts a qualifying or main draw match. Retirement after play begins counts. Registration, a bye or a walkover alone earns no credit.
+
+```sql
+SELECT category, count(*) AS players
+FROM player_tournament_totals
+WHERE season=2026 AND tournaments>=22
+GROUP BY category ORDER BY category
+```
+
+```sql
+SELECT profile_id, player, category, tournaments, premier_padel, fip_tour
+FROM player_tournament_totals
+WHERE season=2026 AND tournaments>=22
+ORDER BY tournaments DESC, profile_id LIMIT 200 OFFSET 0
+```
+
+Repeat with OFFSET 200 for the second page. Use season and profile_id for the exact report identity. Use season and edition_id for a tournament edition. Some historical editions have no local tournament_id.
+
+```sql
+SELECT tournament, starts_on, counted, basis, source_url
+FROM player_tournament_decisions
+WHERE season=2026 AND verified_fip_id='P100958'
+ORDER BY starts_on, edition_id
+```
+
+- `player_tournament_starts` contains only counted decisions. `player_tournament_decisions` also includes explicit exclusions. Absence of a row means there is no recorded decision. Some historical evidence lacks a public link.
+- `player_identity_links` maps source UUIDs to a canonical player. The verified FIP ID is populated for specifically checked identities. Use profile_id to look up all other players. Investigate code_conflict before importing changed profiles.
+- `fip_match_reviews` records exceptions and checked results, including the reviewed lineup, decision, source and reason. Check source_changed for subsequent status, winner or lineup changes. Raw scores remain available when sources disagree.
+- `tournament_start_candidates` surfaces individual scored match slots from the live FIP feed. Check the tournament scope, player identity, scores and official results before approving an edition. A missing candidate does not disprove a FIP Activity start. Never add candidates to the published totals.
+
+### Publishing a reviewed season
+
+The existing sports MCP service discovers new views at query time. Apply the reviewed player activity migration once after the base sports MCP migration. The existing read-only role receives SELECT on six views. Only the publisher can write the underlying tables. Keep the approved JSON in restricted operations storage. The report HTML is downstream.
+
+Use the layout in `scripts/publish-player-activity.mjs` for the arrays of editions, profiles, player_links, decisions and reviews. Include season, through_date and expected counts for profiles, starts, editions, men22 and women22. When refreshing an existing season, retain previous match reviews and provide `replaces` equal to the exact `published_at::text` value from activity_review.releases for that season. Confirm the full cohort by profile before release. Run with the authorized publisher connection in DATABASE_URL.
+
+```sh
+node --test scripts/publish-player-activity.test.mjs
+node scripts/publish-player-activity.mjs approved.json
+node scripts/publish-player-activity.mjs approved.json --apply
+```
+
+The first publish command rolls back. The second atomically replaces one approved season. Review any discrepancies before publishing. The reader and the automatic feed cannot approve new starts. Export the HTML from the published decisions after checking the MCP queries.
