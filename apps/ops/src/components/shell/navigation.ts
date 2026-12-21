@@ -46,6 +46,7 @@ export const GROUPS: Group[] = [
     { href: '/ads', label: 'Ad Banners', icon: 'tag' },
   ]},
   { label: 'Content', items: [
+    { href: '/shot-library', label: 'Vision Shot Library', icon: 'video' },
     { href: '/announcements', label: 'Announcements', icon: 'bell' },
     { href: '/managed-events', label: 'Managed Events', icon: 'tag' },
     { href: '/news', label: 'News', icon: 'doc' },
