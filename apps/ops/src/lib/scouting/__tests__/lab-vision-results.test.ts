@@ -6,6 +6,10 @@ describe('viewer publication',()=>{
  it('requires all expected assets exactly once',()=>{const a={version:1,assets:[{file:'manifest.json',size:100},{file:'000.json',size:100},{file:'001.json',size:100}]};expect(viewerAssets(a,80)).toHaveLength(3);expect(()=>viewerAssets({...a,assets:a.assets.slice(1)},80)).toThrow();expect(()=>viewerAssets({...a,assets:[a.assets[0],a.assets[1],a.assets[1]]},80)).toThrow()})
  it('rejects paths and overlarge files',()=>{expect(()=>viewerAssets({version:1,assets:[{file:'../manifest.json',size:100},{file:'000.json',size:100}]},50)).toThrow();expect(()=>viewerAssets({version:1,assets:[{file:'manifest.json',size:30*1024*1024},{file:'000.json',size:100}]},50)).toThrow()})
  it('binds timing and identities to the confirmed setup',()=>{expect(validateViewerManifest(manifest(),setup)).toBeTruthy();for(const change of [{start:0},{broadcastOffset:0},{players:manifest().players.slice().reverse()},{end:180}])expect(()=>validateViewerManifest({...manifest(),...change},setup)).toThrow()})
+ it('refuses anonymous publication even when the submitted setup also omitted IDs',()=>{
+  const m=manifest();
+  expect(()=>validateViewerManifest({...m,players:m.players.map(p=>({...p,id:null}))},{...setup,playerIds:undefined})).toThrow('identities')
+ })
  it('rejects invalid calibration and coverage',()=>{for(const change of [{inverseHomography:[[NaN,0,0],[0,1,0],[0,0,1]]},{coverage:[[0,30,1]]},{coverage:[[70,200,1]]}])expect(()=>validateViewerManifest({...manifest(),...change},setup)).toThrow()})
  it('preserves unknown speed',()=>{const m=manifest();m.performance.p0.max_speed_kmh=null as any;expect(validateViewerManifest(m,setup).performance.p0.max_speed_kmh).toBeNull()})
 })

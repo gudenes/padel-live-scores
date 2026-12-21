@@ -3,7 +3,7 @@ import {auth} from '@/lib/auth'
 import {hasAdminRequestOrigin} from '@/lib/admin-request-origin'
 import {pgPool} from '@/lib/db'
 import {videoUuid} from '@/lib/scouting/match-video'
-import {jobBody,validateJobSetup,jobJson as json} from '@/lib/lab-vision-jobs'
+import {jobBody,uploadWithRoster,validateJobSetup,jobJson as json} from '@/lib/lab-vision-jobs'
 export const runtime='nodejs'
 export async function GET(req:Request){
  const user=(await auth())?.user;if(!user?.id||!user.isOperator)return json({error:'Administrator access required.'},403)
@@ -17,7 +17,7 @@ export async function POST(req:Request){
  if(!hasAdminRequestOrigin(req))return json({error:'Invalid origin.'},403)
  let b;try{b=await jobBody(req,160000)}catch(e){return json({error:(e as Error).message},400)}
  if(!videoUuid.test(b.videoId??''))return json({error:'Invalid video.'},400)
- const db=pgPool(),{rows}=await db.query('select * from public.match_video_uploads where id=$1 and owner_user_id=$2',[b.videoId,user.id]);
+ const db=pgPool(),{rows}=await db.query(uploadWithRoster,[b.videoId,user.id]);
  if(!rows[0])return json({error:'Video not found.'},404)
  let setup;try{setup=validateJobSetup(b.setup,rows[0])}catch(e){return json({error:(e as Error).message},400)}
  try{if(setup.scoutingAnchor)anchorAlignment(setup,await savedScout(rows[0].match_id,rows[0].match_kind,db))}catch(e){return json({error:(e as Error).message},400)}
