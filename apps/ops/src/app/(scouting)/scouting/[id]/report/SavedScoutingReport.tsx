@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import UltraImport from "./UltraImport";
 import ShareReport from "./ShareReport";
 import MethodologyGuide from "@/components/scouting/MethodologyGuide";
 import {ScoutingBackLink} from "@/components/scouting/ScoutingNavigation";
@@ -218,7 +219,7 @@ export default function SavedScoutingReport({
           </p>
         </div>
         <ReportActions
-          shareAction={canShare&&report?<ShareReport manual={manual} matchId={matchId} firstPointId={data?.scopes.all.points[0]?.id}/>:undefined}
+          shareAction={canShare&&!loading&&!error&&!manual&&!liveReview&&hasMatch&&!report ? <UltraImport matchId={matchId}/> : canShare&&report?<ShareReport manual={manual} matchId={matchId} firstPointId={data?.scopes.all.points[0]?.id}/>:undefined}
           resumeAction={!loading&&!error&&canResume&&report?.model.score.phase!=='finished'?data?.processedVideoId?<Link className="ui-btn" data-variant="secondary" href={`/scouting/${manual?'manual/':''}${matchId}/report?tab=live`}>Resume video scouting</Link>:<ScoutLaunchMenu matchId={matchId} continuing extension={resumeInExtension} label="Scouting options" placement="below"/>:undefined}
           loading={loading}
           scope={scope}
