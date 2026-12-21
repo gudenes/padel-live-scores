@@ -1,3 +1,4 @@
+import { sameFipId } from '../../padelgod/src/lib/fip-identity'
 // src/lib/fip-entry-list-pipeline.ts
 // Orchestration: fetch Ijuí/any-FIP event page → admin-ajax → PDFs → parse →
 // resolve each player to a `fip_id` (via local DB first, FIP search fallback)
@@ -43,7 +44,7 @@ export interface PipelineUnresolvedEntry {
   name: string
   country: string | null
   ranking: number | null
-  reason: 'no_db_match_no_fip_search_result'
+  reason: 'no_db_match_no_fip_search_result' | 'identity_conflict'
 }
 
 export interface PipelineStats {
@@ -179,6 +180,14 @@ export async function runFipEntryListPipeline(
         resolvePlayer(deps, team.player1, cat, searchFn),
         resolvePlayer(deps, team.player2, cat, searchFn),
       ])
+      if (sameFipId(r1.fipId, r2.fipId)) {
+        for (const player of [team.player1, team.player2]) {
+          unresolved.push({ category: cat, name: player.name, country: player.country,
+            ranking: player.ranking || null, reason: 'identity_conflict' })
+          stats.unresolved++
+        }
+        continue
+      }
       recordResolution(r1, rows, unresolved, stats, team, cat, 'player1', r2.fipId, newPlayersByFipId)
       recordResolution(r2, rows, unresolved, stats, team, cat, 'player2', r1.fipId, newPlayersByFipId)
     }
@@ -198,6 +207,7 @@ export async function runFipEntryListPipeline(
 // ── Resolution helpers ───────────────────────────────────────────────────
 
 interface ResolvedPlayer {
+  conflict?: boolean
   fipId: string | null
   name: string
   country: string | null
@@ -212,14 +222,14 @@ async function resolvePlayer(
   category: Category,
   searchFn: typeof searchFipPlayer
 ): Promise<ResolvedPlayer> {
-  // 1. DB lookup with lenient matching
+  // 1. DB lookup with ambiguity checks
   const dbResult = await deps.resolver.lookup({
     name: pdfPlayer.name,
     country: pdfPlayer.country,
     category,
     ranking: pdfPlayer.ranking || undefined,
     points: pdfPlayer.points || undefined,
-  }, { lenient: true })
+  }, { fipEntry: true })
 
   if (dbResult.found && dbResult.playerId) {
     // Look up the cached player's fip_id via the public cache shape.
@@ -232,12 +242,15 @@ async function resolvePlayer(
     // DB hit but no fip_id — fall through to FIP search to enrich.
   }
 
+  if (dbResult.reason === 'ambiguous' || dbResult.reason === 'identity_conflict') {
+    return { conflict: true, fipId: null, name: pdfPlayer.name, country: pdfPlayer.country, source: 'unresolved', fipSearchHit: null }
+  }
   // 2. FIP search fallback
   const hit = await searchFn({
     name: pdfPlayer.name,
     country: pdfPlayer.country,
     category,
-    rankingHint: pdfPlayer.ranking || undefined,
+    requireUnique: true,
   })
   if (hit) {
     return {
@@ -304,7 +317,7 @@ function recordResolution(
       name: resolved.name,
       country: resolved.country,
       ranking: player.ranking || null,
-      reason: 'no_db_match_no_fip_search_result',
+      reason: resolved.conflict ? 'identity_conflict' : 'no_db_match_no_fip_search_result',
     })
   }
 }

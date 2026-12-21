@@ -107,6 +107,8 @@ export function typoTolerantSimilarity(a: string, b: string): number {
 }
 
 export interface DbPlayerRow {
+  hidden?: boolean;
+  tier?: string;
   id: string;
   fip_id: string | null;
   name: string;
@@ -135,13 +137,14 @@ export async function loadDbPlayerIndex(
 ): Promise<DbPlayerIndex> {
   const { data, error } = await supabase
     .from('players')
-    .select('id, fip_id, name, normalized_name, country, ranking, category')
+    .select('id, fip_id, name, normalized_name, country, ranking, category, hidden, tier')
     .eq('category', category);
   if (error) {
     throw new Error(`players read failed for ${category}: ${error.message}`);
   }
   const map: DbPlayerIndex = new Map();
   for (const r of (data ?? []) as DbPlayerRow[]) {
+    if (r.hidden || r.tier === 'amateur') continue;
     const key = r.normalized_name ?? normalizeName(r.name);
     if (!key) continue;
     if (!map.has(key)) map.set(key, []);

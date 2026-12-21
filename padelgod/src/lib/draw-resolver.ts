@@ -86,13 +86,27 @@ export async function loadEntryListNameMap(
     if (!prev || r.captured_at > prev) maxByCat.set(r.category, r.captured_at);
   }
 
-  const nameToFipId = new Map<string, string>();
+  return uniqueEntryNames(rows.filter(r => r.captured_at === maxByCat.get(r.category)));
+}
+
+// Repeated captures are fine. Never let row order pick a homonym, or let
+// one code under two different names resolve both partners.
+export function uniqueEntryNames(rows: readonly Pick<EntryListRow, 'name' | 'fip_id'>[]) {
+  const names = new Map<string, string>();
+  const reverse = new Map<string, string>();
+  const badNames = new Set<string>(), badIds = new Set<string>();
   for (const r of rows) {
     if (!r.name || !r.fip_id) continue;
-    if (r.captured_at !== maxByCat.get(r.category)) continue;
-    nameToFipId.set(normalizeName(r.name), r.fip_id);
+    const name = normalizeName(r.name), id = r.fip_id;
+    if (names.has(name) && names.get(name) !== id) badNames.add(name);
+    if (reverse.has(id) && reverse.get(id) !== name) badIds.add(id);
+    names.set(name, id);
+    reverse.set(id, name);
   }
-  return nameToFipId;
+  for (const [name, id] of names) {
+    if (badNames.has(name) || badIds.has(id)) names.delete(name);
+  }
+  return names;
 }
 
 /** Four-slot resolution result. Each slot is independently a player UUID

@@ -586,6 +586,8 @@ interface TournamentRow {
 }
 
 interface DrawSnapshotRow {
+  winner_team: number | null;
+  set_scores: string | null;
   match_widget_id: string | null;
   /** 'men' | 'women' — needed to pick the FIRST main-draw round per
    *  category for the first-round-of-MD guard on the bye patch. */
@@ -643,6 +645,29 @@ interface ExistingMatchRow {
   pair2_seed: number | null;
   winner_pair: number | null;
   widget_id_composite: string | null;
+}
+
+// Played matches can have dependent stats and predictions. Surface discrepancies
+// for review without allowing the scheduling writer to rewrite match history.
+export function playedMatchIssues(
+  existing: ExistingForReconcile, resolved: ResolvedFour,
+  draw: Pick<DrawSnapshotRow, 'winner_team' | 'set_scores'>,
+): string[] {
+  const issues: string[] = [];
+  const ids = [existing.pair1_player1_id, existing.pair1_player2_id,
+    existing.pair2_player1_id, existing.pair2_player2_id].filter(Boolean);
+  if (new Set(ids).size < ids.length) issues.push('duplicate-player');
+  if (!draw.set_scores?.match(/[0-9]+[-:][0-9]+/)) return issues;
+  if (existing.status === 'walkover') issues.push('scored-walkover');
+  if (draw.winner_team && existing.winner_pair !== draw.winner_team) issues.push('winner');
+  const sides = [
+    [[existing.pair1_player1_id, existing.pair1_player2_id], [resolved.p1p1, resolved.p1p2]],
+    [[existing.pair2_player1_id, existing.pair2_player2_id], [resolved.p2p1, resolved.p2p2]],
+  ] as const;
+  if (sides.some(([stored, drawn]) => drawn.some(id => id && !stored.includes(id)))) {
+    issues.push('lineup');
+  }
+  return issues;
 }
 
 export async function runFipDrawReconciler(
@@ -750,6 +775,28 @@ export async function runFipDrawReconciler(
       const draw = drawWidget ? latestDraw.get(drawWidget) : undefined;
       if (!draw) { result.matchesSkippedNoDraw += 1; continue; }
 
+      const resolved = resolveDrawNamesLongForm(
+        {
+          team1_player1_name: draw.team1_player1_name,
+          team1_player2_name: draw.team1_player2_name,
+          team2_player1_name: draw.team2_player1_name,
+          team2_player2_name: draw.team2_player2_name,
+        },
+        nameToFipId,
+        fipIdToPlayerId,
+      );
+
+      if (TERMINAL_STATUSES.has(existing.status) || existing.status === 'walkover') {
+        const issues = playedMatchIssues(existing, resolved, draw);
+        if (issues.length) {
+          logger?.warn({ widget, matchId: existing.id, issues, storedWinner: existing.winner_pair,
+            drawWinner: draw.winner_team }, 'fip-draw-reconciler: verify scored match');
+          if (existing.status === 'walkover' && issues.includes('scored-walkover')) {
+            result.matchesSkippedTerminal += 1;
+            continue;
+          }
+        }
+      }
       if (TERMINAL_STATUSES.has(existing.status)) {
         result.matchesSkippedTerminal += 1;
         continue;
@@ -762,17 +809,6 @@ export async function runFipDrawReconciler(
         result.matchesSkippedHasSets += 1;
         continue;
       }
-
-      const resolved = resolveDrawNamesLongForm(
-        {
-          team1_player1_name: draw.team1_player1_name,
-          team1_player2_name: draw.team1_player2_name,
-          team2_player1_name: draw.team2_player1_name,
-          team2_player2_name: draw.team2_player2_name,
-        },
-        nameToFipId,
-        fipIdToPlayerId,
-      );
 
       const drawForReconcile: DrawForReconcile = {
         match_widget_id: drawWidget!,
@@ -886,7 +922,7 @@ async function loadLatestFipDrawSnapshots(
         .schema('padelgod')
         .from('draw_snapshots')
         .select(
-          'match_widget_id, category, round_label, status, team1_seed, team2_seed, ' +
+          'match_widget_id, category, round_label, status, winner_team, set_scores, team1_seed, team2_seed, ' +
             'team1_player1_name, team1_player2_name, team2_player1_name, team2_player2_name, captured_at',
         )
         .eq('tournament_id', tournamentId)

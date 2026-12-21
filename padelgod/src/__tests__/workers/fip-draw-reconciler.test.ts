@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeReconciliationPatch,
+  playedMatchIssues,
   type DrawForReconcile,
   type ExistingForReconcile,
 } from '../../workers/fip-draw-reconciler.js';
@@ -729,4 +730,20 @@ describe('computeReconciliationPatch — no duplicate player in a pair', () => {
       pair1_player2_country: null,
     });
   });
+});
+
+it('reports a scored walkover, wrong winner and stale lineup without writing', () => {
+  const match = baseExisting({ status: 'walkover', winner_pair: 1,
+    pair1_player1_id: 'a', pair1_player2_id: 'a' });
+  expect(playedMatchIssues(match, baseResolved({ p1p1: 'b' }),
+    { winner_team: 2, set_scores: '3-6 0-6' }))
+    .toEqual(['duplicate-player', 'scored-walkover', 'winner', 'lineup']);
+  expect(match.status).toBe('walkover');
+});
+
+it('ignores a within-team swap and unresolved opponents', () => {
+  const match = baseExisting({ status: 'finished', winner_pair: 2,
+    pair1_player1_id: 'a', pair1_player2_id: 'b' });
+  expect(playedMatchIssues(match, baseResolved({ p1p1: 'b', p1p2: 'a' }),
+    { winner_team: 2, set_scores: '3-6 0-6' })).toEqual([]);
 });

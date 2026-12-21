@@ -35,8 +35,7 @@
 //  5. parseEntryListText → ParsedTeam[] tagged with drawType.
 //  6. Resolve each parsed player to a fip_id:
 //     a. DB lookup: pre-loaded `public.players` index by (category +
-//        normalized name + country); narrow by ranking proximity if
-//        ambiguous.
+//        normalized name + country). Hold ties for review.
 //     b. FIP search fallback for players the DB doesn't have yet.
 //     c. Skip if both miss — the Tier 2 populator drops fip_id-less
 //        snapshot rows on the floor (lesson #1 in the populator file:
@@ -60,6 +59,7 @@ import {
   type EntryListPdfUrls,
 } from '../lib/fip-event-page.js';
 import { searchFipPlayer } from '../lib/fip-player-search.js';
+import { fipNameGrade, sameFipId, uniqueFipCandidate } from '../lib/fip-identity.js';
 import { normalizeCountry } from '../lib/country.js';
 import { activeTournamentArgs } from '../lib/active-tournament-args.js';
 import { runScrapeJob } from '../lib/scrape-job.js';
@@ -68,7 +68,7 @@ import {
   normalizeName,
   loadDbPlayerIndex,
   loadAliasIndex,
-  resolvePlayerByName,
+
   storeAlias,
   type DbPlayerIndex,
   type AliasIndex,
@@ -103,6 +103,7 @@ type Category = 'men' | 'women';
 
 interface ResolvedPlayer {
   fipId: string;
+  aliasFor?: string;
   name: string;
   country: string | null;
 }
@@ -175,29 +176,26 @@ async function resolveTeamPlayer(
   dbIndex: DbPlayerIndex,
   aliasIndex: AliasIndex
 ): Promise<ResolvedPlayer | null> {
-  // 1. DB chain: alias → exact → subset → typo (via db-resolver).
-  const hit = resolvePlayerByName(
-    { name: parsedName, country: parsedCountry, ranking: parsedRanking },
-    dbIndex,
-    aliasIndex
-  );
-  if (hit && hit.fipId) {
-    // Persist the alias on every fuzzy hit so the next snapshot is O(1).
-    // Skip for 'exact' (would be a no-op) and 'alias' (already there).
-    if (hit.matchType === 'subset' || hit.matchType === 'typo') {
-      await storeAlias(supabase, hit.playerId, parsedName);
-      // Keep the in-memory index in sync so subsequent rows in this same
-      // fetcher run hit the alias path instead of re-running fuzzy.
-      aliasIndex.set(normalizeName(parsedName), hit.playerId);
-    }
-    return { fipId: hit.fipId, name: parsedName, country: parsedCountry || null };
+  const country = normalizeCountry(parsedCountry);
+  if (parsedCountry && !country) return null;
+  const candidates = [...dbIndex.values()].flat().filter(p =>
+    !country || !p.country || normalizeCountry(p.country) === country);
+  const choice = uniqueFipCandidate(parsedName, candidates, p => p.name, p => p.id);
+  if (choice === 'ambiguous') return null;
+  if (choice?.fip_id) {
+    const alias = aliasIndex.get(normalizeName(parsedName));
+    if (alias && alias !== choice.id) return null;
+    return {
+      fipId: choice.fip_id, name: parsedName, country,
+      aliasFor: !alias && fipNameGrade(parsedName, choice.name) === 1 ? choice.id : undefined,
+    };
   }
   // 2. FIP search fallback for players we don't have yet.
   const fipHit = await searchFipPlayer(http, {
     name: parsedName,
     country: parsedCountry,
     category,
-    rankingHint: parsedRanking || null,
+    requireUnique: true,
   });
   if (!fipHit) return null;
   return {
@@ -276,6 +274,15 @@ async function processCategory(
       aliasIndex
     );
 
+    if (sameFipId(r1?.fipId, r2?.fipId)) {
+      unresolved += 2;
+      continue;
+    }
+    for (const player of [r1, r2]) {
+      if (!player?.aliasFor) continue;
+      await storeAlias(supabase, player.aliasFor, player.name);
+      aliasIndex.set(normalizeName(player.name), player.aliasFor);
+    }
     if (r1) resolved++;
     else unresolved++;
     if (r2) resolved++;
