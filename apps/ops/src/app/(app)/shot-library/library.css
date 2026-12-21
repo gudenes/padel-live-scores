@@ -1,7 +1,11 @@
 .sl {
   container-type: inline-size;
+  /* The admin shell is a column flexbox. Inline containment needs an explicit width. */
+  width: 100%;
   max-width: 1400px;
-  margin: auto;
+  min-width: 0;
+  flex: none;
+  margin: 0 auto;
   padding: 22px 26px;
   color: var(--text-1);
   font: 14px/1.4 var(--font);
