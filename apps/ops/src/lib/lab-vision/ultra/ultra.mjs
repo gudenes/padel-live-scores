@@ -19,6 +19,33 @@ const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const iso = (t) => new Date(t * 1000).toISOString()
 const time = (t) => Number.isFinite(t) && t >= 0
 import { audit } from './consistency.mjs'
+// A confirmed same-pair change uses the manual scorer's server event. Only
+// accept it at the beginning of a two-serve turn, before the rally starts.
+function reviewedTurn(before, p, n) {
+  const q = p.serviceReview,
+    g = before.score.currentGame
+  const turn = g.a + g.b
+  const h = p.contacts?.[0]
+  const evidence = (v) => typeof v === 'string' && v.trim().length > 0
+  return (
+    before.score.phase === 'tiebreak' &&
+    Number.isInteger(turn) &&
+    turn % 2 === 1 &&
+    before.server !== p.server &&
+    team(before.server) === team(p.server) &&
+    q?.atPoint === n &&
+    q.predicted === before.server &&
+    q.observed === p.server &&
+    q.reviewed === true &&
+    h?.shot === 'serve' &&
+    h.player === p.server &&
+    q.time === h.t &&
+    time(q.time) &&
+    evidence(q.evidence) &&
+    evidence(q.secondLook) &&
+    q.evidence.trim() !== q.secondLook.trim()
+  )
+}
 // Stable UUID-format keys are also required by the Lab Vision shot workspace.
 function rallyId(run, n) {
   const x = hash(run + '/' + n)
@@ -95,9 +122,12 @@ export function compile(input) {
     const before = match(doc)
     need(before.score.phase !== 'finished', 'After match end')
     need(valid(p.server), 'Server missing')
+    const verifiedTurn = version === '1.2' && p.serviceReview != null && reviewedTurn(before, p, n)
+    if (p.serviceReview != null) need(verifiedTurn, 'Invalid tiebreak service review')
     if (before.server !== p.server) {
       need(
-        before.setServers && team(p.server) === team(before.server) && p.confirmSetServer === true,
+        (before.setServers && team(p.server) === team(before.server) && p.confirmSetServer === true) ||
+          verifiedTurn,
         'Server differs from replay'
       )
       setup.adjustments.push({

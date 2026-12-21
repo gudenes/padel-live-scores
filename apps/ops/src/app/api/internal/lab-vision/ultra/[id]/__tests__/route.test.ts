@@ -276,3 +276,73 @@ describe('Ultra first reports', () => {
     expect(query.mock.calls.filter(([q]) => q === 'ROLLBACK')).toHaveLength(2)
   })
 })
+
+describe('reviewed tiebreak service turns', () => {
+  function tie() {
+    // All 12 games are holds. At 1-0 in the tiebreak, player 3 takes player 2’s turn.
+    const q = structuredClone(chart)
+    for (const p of q.points) {
+      p.contacts = p.contacts.slice(0, 1)
+      p.winner = p.server < 2 ? 'a' : 'b'
+    }
+    for (const server of [0, 3, 3]) {
+      const t = q.points.length * 10 + 1
+      q.points.push({
+        ...q.points[0],
+        start: t,
+        end: t + 4,
+        server,
+        winner: server < 2 ? 'a' : 'b',
+        contacts: [{ ...q.points[0].contacts[0], player: server, t }],
+      })
+    }
+    q.windows[0].count = q.points.length
+    q.points[49].serviceReview = {
+      atPoint: 50,
+      predicted: 2,
+      observed: 3,
+      time: 491,
+      reviewed: true,
+      evidence: 'Server in the white kit',
+      secondLook: 'Replay confirms right-handed service motion',
+    }
+    return q
+  }
+  it('records a same-pair correction once and preserves the second serve turn', () => {
+    const result = compile(tie())
+    expect(result.document.setup.adjustments).toMatchObject([{ type: 'server', player: 3, videoTime: 491 }])
+    expect(result.ledger.slice(-3).map((h: any) => h.player)).toEqual([0, 3, 3])
+  })
+  it.each([
+    undefined,
+    { secondLook: '' },
+    { secondLook: 'Server in the white kit' },
+    { reviewed: false },
+    { atPoint: 51 },
+    { predicted: 1 },
+    { observed: 2 },
+    { time: 492 },
+  ])('rejects missing or inconsistent review %o', (change) => {
+    const q = tie()
+    const p = q.points[49]
+    p.serviceReview = change ? { ...p.serviceReview, ...change } : undefined
+    expect(() => compile(q)).toThrow(/Server differs|Invalid tiebreak service review/)
+  })
+  it.each([
+    [1, 0, 1],
+    [50, 2, 1],
+    [51, 3, 2],
+  ])('rejects a regular game, wrong team or mid-turn change at %i', (n, predicted, observed) => {
+    const q = tie()
+    const p = q.points[n - 1]
+    p.server = p.contacts[0].player = observed
+    p.serviceReview = {
+      ...q.points[49].serviceReview,
+      atPoint: n,
+      predicted,
+      observed,
+      time: p.contacts[0].t,
+    }
+    expect(() => compile(q)).toThrow('Invalid tiebreak service review')
+  })
+})
