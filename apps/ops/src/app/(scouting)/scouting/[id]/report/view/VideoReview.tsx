@@ -1,5 +1,6 @@
 'use client';
 import type {SharedVideoState} from '@/lib/scouting/use-shared-video';
+import {linkedPlayers} from '@/lib/scouting/tracking-roster';
 import {filterMappedShots} from '@/lib/scouting/shot-map-filters';
 import ShotLocationMap from './ShotLocationMap';
 import CourtMovementMap from './CourtMovementMap';
@@ -43,13 +44,16 @@ export default function VideoReview({data,scope,readOnly=false,initialPointId,re
  useEffect(()=>{if(!readOnly&&new URLSearchParams(location.search).get('analysis')==='1')setAnalysisOpen(true)},[]);
  const [uploadStatus,setUploadStatus]=useState('Video & analysis');
  const [analysisStatus,setAnalysisStatus]=useState('');
- const analysisPill=uploadStatus.startsWith('Uploading')||uploadStatus.startsWith('Verifying')||uploadStatus==='Upload needs attention'?uploadStatus:analysisStatus||uploadStatus;
+ const analysisLabel=uploadStatus.startsWith('Uploading')||uploadStatus.startsWith('Verifying')||uploadStatus==='Upload needs attention'?uploadStatus:analysisStatus||uploadStatus;
  const [uploadOpen,setUploadOpen]=useState(false);
  const [uploadFile,setUploadFile]=useState<File|null>(null);
  const [analysisSetup,setAnalysisSetup]=useState<VideoSetup|null>(null);
  const [adminHostedVideo,setHostedVideo]=useState<HostedVideo|null>(null);
  const hostedVideo=readOnly?sharedVideo?.video??null:adminHostedVideo;
  const published=useAnalysisResult(reviewContext,hostedVideo?.id);
+ const linked=published.result?linkedPlayers(data.players,published.result.manifest.players):null;
+ const missingLinks=linked!==null&&linked<4;
+ const analysisPill=missingLinks&&analysisLabel==='Analysis ready'?'Player links incomplete':analysisLabel;
  const shotMap=useShotMap(published.result,reviewContext,shotMapOpen);
  const [overlaySettingsHost,setOverlaySettingsHost]=useState<HTMLDivElement|null>(null);
  const [courtTools,setCourtTools]=useState<HTMLDivElement|null>(null);
@@ -180,6 +184,7 @@ export default function VideoReview({data,scope,readOnly=false,initialPointId,re
 </div>);
  return <TrackingRulesProvider><section className="video-review vr-structured" aria-label="Video review">
  <div className="vr-heading"><div className="vr-heading-main"><div><h2>Video review</h2><p>Find the point. Watch the context. Review it together.</p></div>{localPilot&&!readOnly&&!source&&<button className="ui-btn" data-variant="primary" onClick={()=>setUploadOpen(true)}>Add video</button>}{!readOnly&&<button className="ui-btn va-status-button" title="Video & analysis" aria-label={`Video & analysis: ${analysisPill}`} aria-controls="video-analysis-drawer" aria-expanded={analysisOpen} onClick={()=>setAnalysisOpen(!analysisOpen)}>{analysisPill}</button>}</div><button className="ui-btn vr-filter-toggle" data-variant={filtersOpen?'default':'primary'} aria-expanded={filtersOpen&&!analysisOpen} aria-controls="review-filters" onClick={()=>{setAnalysisOpen(false);setFiltersOpen(analysisOpen?true:!filtersOpen)}}><span aria-hidden="true">☷</span><span>{filtersOpen&&!analysisOpen?'Hide filters':'Show filters'}{player!=='all'||outcome.length||shot.length||length!=='all'||phase!=='all'||keyOnly||outsideOnly||sprintsOnly?' · Active':''}</span><span aria-hidden="true">{filtersOpen?'›':'‹'}</span></button></div>
+ {missingLinks&&<p role="status">Video processed · {linked} of 4 players linked. Movement and shot locations are unavailable for unlinked players. {!readOnly&&'Review court & players in Video & analysis.'}</p>}
  {!readOnly&&connecting&&<form className="vr-connect" onSubmit={connect}><label>Original match video<input className="ui-input" type="url" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Paste the original Red Bull TV, YouTube or direct video link" required/></label><button className="ui-btn" data-variant="primary">Connect video</button><p>Saved in this browser only. Use the original broadcast so the recorded times match.</p>{error&&<p role="alert">{error}</p>}</form>}
  {!readOnly&&uploadOpen&&<VideoUploadWizard firstScouted={!scoutUsesHostedVideo&&rawPoints.find(p=>p.start!==null)?{id:rawPoints.find(p=>p.start!==null)!.id,start:firstRecorded!,label:pointScore(rawPoints.find(p=>p.start!==null)!)}:null} initialSetup={analysisSetup} videoId={hostedVideo?.id} hostedVideo={hostedVideo} players={data.players.map(p=>p.name)} playerIds={data.players.map(p=>p.id)} initialOffset={location.pathname.includes('53969a2c-431f-4ccc-a0e0-fc4cc84bcdfa')?18881:0} onClose={()=>setUploadOpen(false)} onComplete={(file,offset,setup)=>{setSourceChoice(file?(broadcast?'broadcast':'local'):'uploaded');setAnalysisSetup(setup);if(file){setUploadFile(file);setLocalFile({url:URL.createObjectURL(file),name:file.name,size:file.size})}else{setUploadFile(null);setHostedVideo(v=>v?{...v,offset}:v)}setVideoStart(offset);setDuration(0);setMode('continuous');setCommand({time:file&&broadcast?clock:setup.matchStart,serial:Date.now(),play:false});setClock(file&&broadcast?clock:setup.matchStart);setError('');setConnecting(false);setUploadOpen(false);setAnalysisOpen(true)}}/>}
 

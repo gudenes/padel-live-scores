@@ -20,3 +20,20 @@ it('older workers leave player-only jobs queued',async()=>{await insert({include
 it('capable workers can claim player-only jobs',async()=>{await insert({includeBallTracking:false});const r=await (await claim(['optional-ball-tracking-v1'])).json();expect(r.job.setup.includeBallTracking).toBe(false);expect((await db.query<{status:string}>('select status from lab_vision_jobs')).rows[0].status).toBe('running')});
 it.each([{}, {includeBallTracking:true}])('older workers still claim legacy and opted-in jobs: %j',async setup=>{await insert(setup);expect((await (await claim()).json()).job.id).toBe('job')});
 it('does not resume a player-only lease on an older worker',async()=>{await insert({includeBallTracking:false},'running');expect(await (await claim()).json()).toEqual({job:null});expect((await (await claim(['optional-ball-tracking-v1'])).json()).job.id).toBe('job')});
+it('rejects directly registered imports with a different roster before publishing',async()=>{
+ const id='53969a2c-431f-4ccc-a0e0-fc4cc84bcdfa'
+ const {videoStorage}=await import('@/lib/match-video-storage')
+ vi.mocked(videoStorage).mockReturnValueOnce({client:{},Bucket:'test'} as never)
+ query.mockReset()
+  .mockResolvedValueOnce({rows:[{id:'worker',owner_user_id:'owner'}]})
+  .mockResolvedValueOnce({rows:[]})
+  .mockResolvedValueOnce({rows:[{id,video_id:'video',setup:{playerIds:['a','b','c','d']}}]})
+  .mockResolvedValueOnce({rows:[{roster_ids:['a','b','c','other']}]})
+ const response=await POST(new Request('http://localhost/api/lab-vision/worker',{
+  method:'POST',headers:{Authorization:'Bearer '+'a'.repeat(64)},
+  body:JSON.stringify({id,attemptId:id,action:'complete',viewer:{version:1}})
+ }))
+ expect(response.status).toBe(409)
+ expect((await response.json()).error).toMatch(/player IDs/)
+ expect(query).toHaveBeenCalledTimes(4)
+})

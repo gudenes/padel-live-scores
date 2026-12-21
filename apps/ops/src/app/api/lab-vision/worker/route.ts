@@ -4,7 +4,8 @@ import {viewerFile,viewerChunk,viewerAssets,validateViewerManifest} from '@/lib/
 import {createHash,randomUUID} from 'node:crypto'
 import {isUserOperator} from '@/lib/operators'
 import {pgPool} from '@/lib/db'
-import {jobBody,jobJson as json} from '@/lib/lab-vision-jobs'
+import {sameRoster} from '@/lib/scouting/tracking-roster'
+import {uploadWithRoster,jobBody,jobJson as json} from '@/lib/lab-vision-jobs'
 import {videoStorage,playbackVideo} from '@/lib/match-video-storage'
 import {PutObjectCommand,HeadObjectCommand,GetObjectCommand} from '@aws-sdk/client-s3'
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner'
@@ -49,6 +50,11 @@ export async function POST(req:Request){
   return json({url:await getSignedUrl(client,new PutObjectCommand({Bucket,Key,ContentLength:b.size,ContentType:'application/gzip'}),{expiresIn:3600})})
  }
  if(b.action==='complete'){
+  // Imports can register a running job directly. Recheck its roster before publishing assets.
+  if(b.viewer){
+   const upload=(await db.query(uploadWithRoster,[job.video_id,worker.owner_user_id])).rows[0]
+   if(!sameRoster(job.setup.playerIds,upload?.roster_ids))return json({error:'Tracking needs the four current match player IDs. Review the video setup before publication.'},409)
+  }
   const head=await client.send(new HeadObjectCommand({Bucket,Key}));if(!head.ContentLength||head.ContentLength!==b.size)return json({error:'Result upload incomplete.'},409)
   if(!b.metrics||typeof b.metrics!=='object'||Array.isArray(b.metrics)||JSON.stringify(b.metrics).length>50000)return json({error:'Invalid metrics.'},400)
   let viewer=null
