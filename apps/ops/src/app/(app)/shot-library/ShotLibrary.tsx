@@ -1,4 +1,5 @@
 'use client'
+import { libraryContact, teachingRoles } from '@/lib/vision-taxonomy'
 import { useEffect, useState } from 'react'
 import {
   working,
@@ -7,7 +8,6 @@ import {
   phases,
   measures,
   mediaUrl,
-  type Clip,
   type Entry,
 } from '@/lib/shot-library'
 import { api, request, Button, Select } from './controls'
@@ -22,21 +22,42 @@ const usable = (e: Entry) =>
   e.evidence.scope !== 'Hold' &&
   !working(e) &&
   !(e.analysis?.state === 'Failed' && e.analysis.mode === 'new')
+const title = (e: Entry) => libraryContact(e.evidence).label
+const same = (e: Entry, b: Entry) =>
+  libraryContact(e.evidence).id === libraryContact(b.evidence).id
+const role = (e: Entry) => e.evidence.referenceRole ?? 'Unclassified'
 const grade = (e: Entry) =>
   e.review.status === 'Reviewed' ? e.review.grade : e.evidence.proposal
 const id = (e: Entry) => e.evidence.id
 const start = (shot: string) => (['Bandeja', 'Smash'].includes(shot) ? 1 : 2)
 function partner(items: Entry[], a: Entry) {
   const choices = items.filter(
-    (e) => usable(e) && e.evidence.shot === a.evidence.shot && id(e) !== id(a),
+    (e) => usable(e) && same(e, a) && id(e) !== id(a),
   )
-  return (
-    choices.find(
-      (e) => e.evidence.view === a.evidence.view && grade(e) === 'Excellent',
-    ) ??
-    choices.find((e) => grade(e) === 'Excellent') ??
-    choices[0]
-  )
+  function priority(e: Entry) {
+    const kind = role(e)
+    const preferred =
+      role(a) === 'Error'
+        ? 'Correction'
+        : role(a) === 'Correction'
+          ? 'Error'
+          : 'Gold reference'
+    return (
+      (kind === preferred
+        ? 20
+        : kind === 'Gold reference'
+          ? 14
+          : kind === 'Correction'
+            ? 10
+            : kind === 'Error'
+              ? -8
+              : 0) +
+      (e.evidence.view === a.evidence.view ? 5 : 0) +
+      (e.evidence.hand === a.evidence.hand ? 2 : 0) +
+      (grade(e) === 'Excellent' ? 1 : 0)
+    )
+  }
+  return choices.sort((x, y) => priority(y) - priority(x))[0]
 }
 function value(n: number | null, k: number) {
   return n === null ? '—' : n.toFixed(k % 2 ? 0 : 2) + (k % 2 ? '°' : ' T')
@@ -73,6 +94,7 @@ export default function ShotLibrary() {
     [filter, setFilter] = useState('All shots'),
     [state, setState] = useState('Active'),
     [quality, setQuality] = useState('All grades'),
+    [purpose, setPurpose] = useState('All roles'),
     [search, setSearch] = useState('')
   const [phase, setPhase] = useState(2),
     [playing, play] = useState(false),
@@ -201,19 +223,17 @@ export default function ShotLibrary() {
     first &&
     (items.find(
       (e) =>
-        id(e) === right &&
-        id(e) !== id(first) &&
-        usable(e) &&
-        e.evidence.shot === first.evidence.shot,
+        id(e) === right && id(e) !== id(first) && usable(e) && same(e, first),
     ) ??
       partner(items, first))
   const pair = [first, second].filter((e): e is Entry => !!e)
-  const shots = [...new Set(items.map((e) => e.evidence.shot))].sort()
+  const shots = [...new Set(items.map(title))].sort()
   const list = items.filter(
     (e) =>
-      (filter === 'All shots' || e.evidence.shot === filter) &&
+      (filter === 'All shots' || title(e) === filter) &&
       (state === 'All statuses' ||
         (state === 'Active' ? active(e) : e.review.status === state)) &&
+      (purpose === 'All roles' || role(e) === purpose) &&
       (quality === 'All grades' || quality === grade(e)) &&
       id(e).toLowerCase().includes(search.trim().toLowerCase()),
   )
@@ -241,14 +261,14 @@ export default function ShotLibrary() {
         ? prev.map((v) => (id(v) === id(e) ? e : v))
         : [e, ...prev],
     )
-    if (working(e) || !editing || editing.evidence.shot !== e.evidence.shot)
-      choose(e)
+    if (working(e) || !editing || !same(editing, e)) choose(e)
     if (!active(e)) {
       showBrowse(true)
       setState(e.review.status)
       setFilter('All shots')
       setSearch('')
       setQuality('All grades')
+      setPurpose('All roles')
     }
     notify(
       working(e)
@@ -256,8 +276,8 @@ export default function ShotLibrary() {
         : id(e) + ' saved · ' + e.review.status + ' · v' + e.revision,
     )
   }
-  function selectShot(shot: Clip['shot']) {
-    const group = items.filter((e) => e.evidence.shot === shot)
+  function selectShot(shot: string) {
+    const group = items.filter((e) => title(e) === shot)
     choose(
       group.find((e) => usable(e) && grade(e) === 'Poor') ??
         group.find(usable) ??
@@ -353,6 +373,12 @@ export default function ShotLibrary() {
               set={setState}
             />
             <Select
+              label="Teaching role filter"
+              value={purpose}
+              choices={['All roles', ...teachingRoles]}
+              set={setPurpose}
+            />
+            <Select
               label="Grade filter"
               value={quality}
               choices={['All grades', ...grades]}
@@ -379,8 +405,9 @@ export default function ShotLibrary() {
             </Button>
           </div>
           <p className="sl-note">
-            Grade filters use the coach grade for reviewed clips and the
-            suggestion for pending clips. Exports include the filtered results.
+            Teaching roles describe the demonstration. Grade filters use the
+            coach grade for reviewed clips and the suggestion for pending clips.
+            Exports include the filtered results.
           </p>
           {!list.length && <p>No matching clips.</p>}
           <div className="sl-list">
@@ -406,10 +433,11 @@ export default function ShotLibrary() {
                 )}
                 <div className="sl-stack">
                   <strong>
-                    {e.evidence.shot} · {id(e)}
+                    {title(e)} · {id(e)}
                   </strong>
                   <small>
-                    {e.evidence.view} · {e.evidence.scope} · {e.review.status}
+                    {role(e)} · {e.evidence.view} · {e.evidence.scope} ·{' '}
+                    {e.review.status}
                     {e.review.status === 'Reviewed'
                       ? ' · ' + e.review.grade
                       : ''}
@@ -438,7 +466,7 @@ export default function ShotLibrary() {
           <div className="sl-row sl-bar">
             <Select
               label="Shot type"
-              value={first.evidence.shot}
+              value={title(first)}
               choices={shots}
               set={selectShot}
             />
@@ -468,7 +496,7 @@ export default function ShotLibrary() {
               const choices = items
                 .filter(
                   (x) =>
-                    x.evidence.shot === c.shot &&
+                    same(x, e) &&
                     ((usable(x) && id(x) !== pair[1 - i]?.evidence.id) ||
                       id(x) === c.id),
                 )
@@ -529,6 +557,9 @@ export default function ShotLibrary() {
                           : 'Suggested'}{' '}
                         · {grade(e)}
                       </strong>
+                      <p>
+                        {role(e)} · {c.hand} hand
+                      </p>
                       <p>{c.cue}</p>
                       {e.review.notes && <p>{e.review.notes}</p>}
                     </div>
@@ -538,7 +569,7 @@ export default function ShotLibrary() {
             })}
             {!second && (
               <div className="ui-panel sl-stack">
-                <p>No second active clip for this shot.</p>
+                <p>No second active clip for this shot and side.</p>
                 <Button onClick={() => adding(true)}>Add clip</Button>
               </div>
             )}
@@ -651,6 +682,7 @@ export default function ShotLibrary() {
             setFilter('All shots')
             setState('Active')
             setQuality('All grades')
+            setPurpose('All roles')
             setSearch('')
             refresh()
           }}

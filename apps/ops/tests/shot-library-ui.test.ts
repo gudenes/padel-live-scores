@@ -144,3 +144,26 @@ it('steps through tracked frames and recomputes the selected phase without resto
     '4.1',
   )
 })
+
+it('separates lob sides, pairs an error with a correction and filters by teaching role', async () => {
+  const items = ['EX002', 'EX004', 'EX009'].map(item)
+  for (const [i, e] of items.entries()) {
+    e.evidence.shot = 'Lob'
+    e.evidence.side = i === 1 ? 'forehand' : 'backhand'
+    e.evidence.referenceRole =
+      i === 0 ? 'Error' : i === 1 ? 'Gold reference' : 'Correction'
+  }
+  vi.stubGlobal('fetch', async () => Response.json({ items }))
+  render(createElement(ShotLibrary))
+  await screen.findByText('EX009')
+  expect((screen.getByLabelText('Shot type') as HTMLSelectElement).value).toBe(
+    'Backhand lob',
+  )
+  expect(screen.queryByText('EX004')).toBeNull()
+  fireEvent.click(screen.getByText('Browse'))
+  fireEvent.change(screen.getByLabelText('Teaching role filter'), {
+    target: { value: 'Gold reference' },
+  })
+  expect(screen.getByText('1 of 3 clips')).toBeTruthy()
+  expect(screen.getByText('Forehand lob · EX004')).toBeTruthy()
+})

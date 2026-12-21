@@ -438,3 +438,92 @@ it('keeps masked joints out of both automatic phases and retimed measurements', 
   expect(lower.suggestion.values[2]).toEqual([null, 154, 1, null])
   expect(lower.samples[4].pose[10]).toBeNull()
 })
+
+import {
+  captureOptions,
+  contact,
+  libraryContact,
+  libraryShots,
+  fixedSide,
+} from '../src/lib/vision-taxonomy'
+import { parseAnnotation } from '../src/lib/lab-vision/annotations'
+it('preserves one canonical shot identity across Vision capture, Lab and reference edits', () => {
+  const choices = captureOptions()
+  expect(new Set(choices.map((c) => c.id)).size).toBe(choices.length)
+  for (const shot of libraryShots) {
+    for (const side of ['forehand', 'backhand']) {
+      if (fixedSide(shot) && fixedSide(shot) !== side) continue
+      const c = libraryContact({ shot, side })
+      expect(choices.find((o) => o.id === c.id)).toEqual(c)
+      const lab = parseAnnotation(
+        {
+          ...c,
+          kind: 'Shot contact',
+          player: '',
+          direction: 'Unknown',
+          time: 1,
+          start: 0,
+          end: 2,
+          status: 'needs_review',
+          notes: '',
+        },
+        3,
+        [],
+      )
+      expect(lab.classification).toEqual(c)
+    }
+  }
+  expect(contact('Lob', 'Backhand').id).not.toEqual(
+    contact('Lob', 'Forehand').id,
+  )
+  expect(
+    libraryContact({ shot: 'Return of serve', side: 'forehand' }).shot,
+  ).toBe('Unknown')
+  expect(
+    libraryContact({ shot: 'Back wall · forehand', side: 'forehand' }).shot,
+  ).toBe('Unknown')
+  expect(contact('Lob', 'Backhand', 'Return of serve').id).toBe(
+    'return.lob.backhand',
+  )
+})
+it('keeps reference roles separate from grades, rejects contradictory sides and prevents gold holds', async () => {
+  auth.mockResolvedValue({ user: { id: 'operator', isOperator: true } })
+  for (const change of [
+    { referenceRole: 'Gold reference', scope: 'Hold' },
+    { side: 'backhand' },
+    { referenceRole: 'Approved' },
+  ]) {
+    expect(
+      batch.safeParse({ ...pack, clips: [{ ...example, ...change }] }).success,
+    ).toBe(false)
+  }
+  const ref = { ...example, id: 'Teach', referenceRole: 'Error' }
+  expect((await POST(req('POST', { ...pack, clips: [ref] }))).status).toBe(200)
+  const review = {
+    status: 'Pending',
+    grade: 'Unrated',
+    notes: 'Rewatched the correction',
+  }
+  const edits = corrections.parse(
+    Object.fromEntries(
+      Object.keys(corrections.shape).map((k) => [
+        k,
+        ref[k as keyof typeof ref],
+      ]),
+    ),
+  )
+  const changed = await PATCH(
+    req('PATCH', {
+      id: 'Teach',
+      revision: 1,
+      review,
+      edits: { ...edits, referenceRole: 'Correction' },
+    }),
+  )
+  expect(await changed.json()).toMatchObject({
+    classification: { id: 'groundstroke.forehand' },
+    review,
+    evidence: { referenceRole: 'Correction' },
+  })
+  expect((await details('Teach')).original.referenceRole).toBe('Error')
+})

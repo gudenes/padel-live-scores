@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { fixedSide, libraryContact } from '@/lib/vision-taxonomy'
 import { type Entry, type Clip, shots } from '@/lib/shot-library'
 import { api, request, Button, Select, Modal } from './controls'
 
@@ -83,6 +84,7 @@ export function AddShot({
               five phases and measure the skeleton. MP4 up to 30 seconds and 20
               MB.
             </p>
+            <strong>{libraryContact({ shot, side }).label}</strong>
             <div className="sl-fields">
               <label>
                 Unique ID
@@ -102,11 +104,7 @@ export function AddShot({
                   value={shot}
                   set={(v) => {
                     setShot(v)
-                    setSide(
-                      v.toLowerCase().includes('backhand')
-                        ? 'backhand'
-                        : 'forehand',
-                    )
+                    setSide(fixedSide(v) ?? side)
                   }}
                 />
               </label>
@@ -115,7 +113,7 @@ export function AddShot({
                 <Select
                   label="New side"
                   value={side}
-                  choices={['forehand', 'backhand']}
+                  choices={fixedSide(shot) ? [side] : ['forehand', 'backhand']}
                   set={setSide}
                 />
               </label>

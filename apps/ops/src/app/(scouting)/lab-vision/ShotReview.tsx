@@ -1,4 +1,6 @@
 'use client'
+import {strokeKeys,contact as classifyContact} from '@/lib/vision-taxonomy'
+import {ContactContext} from './ContactContext'
 import {useEffect,useRef,useState,type KeyboardEvent} from 'react'
 import {proposeReviewBox} from '@/lib/lab-vision/propose-box'
 import type {ScoutShot} from '@/lib/lab-vision/scouting-shots'
@@ -21,10 +23,13 @@ export default function ShotReview({jobId,detail,onSaved,initialIndex=0}:{jobId:
  const latest=detail.annotations.filter((a:any)=>!detail.annotations.some((b:any)=>b.supersedes===a.id))
  const saved=(id:string)=>latest.find((a:any)=>a.candidateId===id)
  const reviewed=shots.filter(s=>['verified','excluded'].includes(saved(s.id)?.status)).length
+ const [context,setContext]=useState('Standard')
+ const variant=shot==='Serve'||(context==='Slice'&&shot!=='Groundstroke')?'Standard':context
+ const classification=classifyContact(shot,side,role,variant)
  const choose=(i:number)=>{
   const s=shots[i];if(!s)return
   proposalVersion.current++;setBoxLoading(false);const a=saved(s.id)
-  setReviewStep(1);setSelected(i);setContact(a?.confirmed?a.time:null);setPlayer(a?.player??detail.players.find((p:any)=>p.id===s.playerId)?.name??'');setShot(a?.shot??s.shot);setRole(a?.shotRole??s.role);setSide(a?.side??'Unknown');setDirection(a?.direction??'Unknown');setBox(a?.box??null);setBoxOrigin(a?.boxOrigin??'human');setBoxMessage('');setEditing(false);setMessage('');stop.current=null
+  setReviewStep(1);setSelected(i);setContact(a?.confirmed?a.time:null);setPlayer(a?.player??detail.players.find((p:any)=>p.id===s.playerId)?.name??'');setShot(a?.shot??s.shot);setRole(a?.shotRole??s.role);setSide(a?.side??'Unknown');setContext(a?.variant??'Standard');setDirection(a?.direction??'Unknown');setBox(a?.box??null);setBoxOrigin(a?.boxOrigin??'human');setBoxMessage('');setEditing(false);setMessage('');stop.current=null
   if(aligned&&video.current){video.current.pause();video.current.currentTime=Math.max(0,Math.min(detail.video.duration,a?.time??s.sourceTime-offset))}
  }
  // Initialise proposal labels after loading; do not change them as the video plays.
@@ -63,7 +68,7 @@ export default function ShotReview({jobId,detail,onSaved,initialIndex=0}:{jobId:
   if(status==='verified'&&(contact===null||!player||shot==='Unknown')){setMessage('Mark the contact frame and choose the hitter and stroke first.');return}
   if(t<0||t>detail.video.duration){setMessage('This proposal falls outside the clip. Review the video alignment.');return}
   setBusy(true)
-  try{const d=await request('/api/internal/lab-vision/workspace',{jobId,candidateId:candidate.id,supersedes:saved(candidate.id)?.id??'',kind:'Shot contact',time:t,start:Math.max(0,t-1.5),end:Math.min(detail.video.duration,t+1.5),player,shot,shotRole:role,side,direction,status,confirmed:contact!==null,notes:candidate.reason,box,boxOrigin,scoutSource:{time:candidate.sourceTime,offset,point:candidate.point}})
+  try{const d=await request('/api/internal/lab-vision/workspace',{jobId,candidateId:candidate.id,supersedes:saved(candidate.id)?.id??'',kind:'Shot contact',time:t,start:Math.max(0,t-1.5),end:Math.min(detail.video.duration,t+1.5),player,shot,shotRole:classification.shotRole,variant,side,direction,status,confirmed:contact!==null,notes:candidate.reason,box,boxOrigin,scoutSource:{time:candidate.sourceTime,offset,point:candidate.point}})
    onSaved(d.annotation);if(selected<shots.length-1)choose(selected+1);setMessage(status==='verified'?'Saved contact. Next proposal ready.':status==='excluded'?'Proposal rejected. Next proposal ready.':'Saved for further review.')
   }catch(e){setMessage((e as Error).message)}finally{setBusy(false)}
  }
@@ -81,7 +86,7 @@ export default function ShotReview({jobId,detail,onSaved,initialIndex=0}:{jobId:
   const k=e.key.toLowerCase()
   if(k==='escape'){e.preventDefault();setEditing(false);root.current?.focus({preventScroll:true});return}
   if((e.target as HTMLElement).closest('input,select,textarea,[contenteditable]')||e.ctrlKey||e.metaKey||e.altKey)return
-  const strokes:Record<string,string>={q:'Smash',w:'Volley',e:'Vibora',a:'Bandeja',s:'Groundstroke',d:'Lob',f:'Chiquita',g:'Block',h:'Bajada',t:'Gancho',y:'Rulo',u:'Contrapared',4:'Other'}
+  const strokes:Record<string,string>=Object.fromEntries(strokeKeys.filter(([name])=>name!=='Serve').map(([name,key])=>[key.toLowerCase(),name]))
   const known=['z','c','j','i','o','k','l','home','insert','[',']','x','r','v','enter','n','pageup','pagedown','1','2','3','4','5','6','7','8','9','0','b','p','arrowleft','arrowright','arrowup','arrowdown','-','+','=','?']
   if(!known.includes(k)&&!strokes[k])return
   e.preventDefault()
@@ -103,8 +108,8 @@ export default function ShotReview({jobId,detail,onSaved,initialIndex=0}:{jobId:
   if(k==='p'){nextPending();return}
   
   if(k==='5'){setReviewStep(2);setShot('Serve');setRole('Serve');setDirection('Cross-court');return}
-  if(k==='6'){setReviewStep(2);setRole('Return of serve');return}
-  if(k==='7'){setReviewStep(2);setRole('Rally shot');return}
+  if(k==='6'){setReviewStep(2);{if(shot==='Serve')setShot('Unknown');setRole('Return of serve')};return}
+  if(k==='7'){setReviewStep(2);{if(shot==='Serve')setShot('Unknown');setRole('Rally shot')};return}
   if(k==='8'){setDirection('Cross-court');return}
   if(k==='9'){setDirection('Down the line');return}
   if(k==='0'){setDirection('Middle');return}
@@ -150,10 +155,11 @@ export default function ShotReview({jobId,detail,onSaved,initialIndex=0}:{jobId:
  <div className="lv-player-keys">{detail.players.map((p:any,i:number)=><div key={p.id}>{keyButton(p.name,['I','O','K','L'][i],player===p.name,()=>selectHitter(i))}</div>)}</div>
  <p className="lv-note">{contact===null?'Find the contact frame. Press V to mark it and propose the hitter box.':'✓ Contact '+clock(contact)+' · '+(player||'Choose the hitter')}</p>
  {reviewStep===1?<div className="lv-step-prompt"><p>Home / X to play · Z / C to step frames.</p>{keyButton('Mark contact & continue','V',false,mark)}<p>Select a player with I / O / K / L to open shot details.</p></div>:<div className="lv-shot-details">
- <div className="lv-controls">{keyButton('Serve','5',role==='Serve',()=>{setShot('Serve');setRole('Serve');setDirection('Cross-court')})}{keyButton('Return of serve','6',role==='Return of serve',()=>setRole('Return of serve'))}{keyButton('Rally shot','7',role==='Rally shot',()=>setRole('Rally shot'))}</div>
- <h4>Shot</h4><div className="lv-stroke-keys">{[['Smash','Q'],['Volley','W'],['Vibora','E'],['Bandeja','A'],['Groundstroke','S'],['Lob','D'],['Chiquita','F'],['Block','G'],['Bajada','H']].map(([name,key])=><div key={name}>{keyButton(name,key,shot===name,()=>setShot(name))}</div>)}</div>
- <details><summary>More shots{['Gancho','Rulo','Contrapared','Other'].includes(shot)?' · '+shot:''}</summary><div className="lv-stroke-keys">{[['Gancho','T'],['Rulo','Y'],['Contrapared','U'],['Other','4'],['Unknown','']].map(([name,key])=><div key={name}>{keyButton(name,key,shot===name,()=>setShot(name))}</div>)}</div></details>
+ <div className="lv-controls">{keyButton('Serve','5',role==='Serve',()=>{setShot('Serve');setRole('Serve');setDirection('Cross-court')})}{keyButton('Return of serve','6',role==='Return of serve',()=>{if(shot==='Serve')setShot('Unknown');setRole('Return of serve')})}{keyButton('Rally shot','7',role==='Rally shot',()=>{if(shot==='Serve')setShot('Unknown');setRole('Rally shot')})}</div>
+ <h4>Shot</h4><div className="lv-stroke-keys">{strokeKeys.slice(0,9).map(([name,key])=><div key={name}>{keyButton(name,key,shot===name,()=>setShot(name))}</div>)}</div>
+ <details><summary>More shots{['Gancho','Rulo','Contrapared','Other'].includes(shot)?' · '+shot:''}</summary><div className="lv-stroke-keys">{[...strokeKeys.slice(9,12),['Other','4'],['Unknown','']].map(([name,key])=><div key={name}>{keyButton(name,key,shot===name,()=>setShot(name))}</div>)}</div></details>
  <h4>Side</h4><div className="lv-controls">{keyButton('Backhand','←',side==='Backhand',()=>setSide('Backhand'))}{keyButton('Forehand','→',side==='Forehand',()=>setSide('Forehand'))}{keyButton('Unknown','',side==='Unknown',()=>setSide('Unknown'))}</div>
+ <ContactContext shot={shot} value={variant} change={setContext} disabled={busy}/><p className="lv-note">{classification.label}</p>
  <h4>Direction</h4><div className="lv-controls">{[['Cross-court','8'],['Down the line','9'],['Middle','0'],['Unknown','']].map(([name,key])=><span key={name}>{keyButton(name,key,direction===name,()=>setDirection(name))}</span>)}</div>
  </div>}
  <details><summary>Adjust hitter box · B</summary><button className="ui-btn" disabled={contact===null||!player||boxLoading} onClick={()=>{if(contact!==null)seek(contact);void propose()}}>{boxLoading?'Finding hitter box…':'Refresh hitter box'}</button><button className="ui-btn" disabled={contact===null} onClick={editBox}>{editing?'Done editing box · Esc':'Draw / adjust box · B'}</button><p role="status" aria-live="polite">{boxMessage}</p></details>

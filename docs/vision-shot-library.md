@@ -33,3 +33,21 @@ Build the separate private Railway service vision-shot-pose from a temporary con
 The admin process claims uploads on receipt and polls Postgres every 15 seconds. The seven-minute lease recovers interrupted work. Transient errors receive up to three attempts and unusable crops go directly to manual review. Review writes are locked during extraction. Older records with no queue state remain untouched.
 
 Run the shot-library and shot-library-ui Vitest suites from apps/ops. Run python -m unittest from apps/shot-pose and optionally run benchmark.py against a private Execution review directory. That replay compares stored tracks to existing markers and cannot establish accuracy on unseen recordings. Verify anonymous API denials, then check upload, playback, phase adjustment and comparison in an operator session.
+
+## Shared Vision and Lab Vision taxonomy
+
+The canonical catalog lives in apps/ops/src/lib/vision-taxonomy.ts. Both Lab review modes use the same keyboard labels, side values and contact IDs. The shot library derives the contact from each saved shot and side. The legacy fields remain readable. The review export includes classification and the reference export retains the teaching role inside each clip.
+
+Browse by teaching role or comparison group. Compare keeps the same stroke side and gives priority to the corresponding teaching role. Check handedness, feed height and viewpoint before interpreting projected angles. The displayed side refers to the stroke. Racket hand is separate.
+
+- **Gold reference** is the preferred demonstration for the specific visible cue. Use only a full-body reference and check the limitations in its cue.
+- **Supporting example** illustrates a variation, another repetition or a limited view. An example on Hold remains excluded from measurement comparisons.
+- **Correction** demonstrates the change taught in a lesson.
+- **Error** demonstrates a specific fault. The label applies to the movement in this repetition.
+- A new clip starts unclassified. Open Review to set a teaching role. Add an explanation and save. Coaching approval, grading, media rights and training eligibility remain separate decisions.
+
+A backhand lob has the ID lob.backhand. A return can be a lob, and an incoming wall rebound does not imply a Bajada or Contrapared. When only the point role or rebound is known, retain Unknown as the stroke. Preserve Unknown for an unobserved side. Existing model training buckets remain unchanged.
+
+### Gateway rollout
+
+Apply the 20261221210000 migration in installations with the private Vision control schema. Run `node apps/vision-taxonomy/export.mjs /path/to/private/gateway` with Node 24+ as part of the private gateway build. Keep its capture options in sync with the generated catalog. The gateway accepts X-Vision-Contact on job creation, validates it against this catalog, maps it to the processor code and persists only the ID keyed by owner and job. Job reads join these IDs only to upstream-authorized results. Old recordings derive a conservative label from their processor code. The Vision UI uses Spanish labels and Lab uses English labels. No private references are copied to the player-facing service.

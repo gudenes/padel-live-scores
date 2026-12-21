@@ -1,3 +1,4 @@
+import { libraryContact } from '@/lib/vision-taxonomy'
 import { drainShots } from '@/lib/shot-library-extraction'
 import { randomUUID } from 'node:crypto'
 import {
@@ -224,7 +225,13 @@ export async function POST(req: Request) {
       )
     }
     if (process.env.VISION_SHOT_KEY) void drainShots()
-    return json(item.rows[0], 201)
+    return json(
+      {
+        ...item.rows[0],
+        classification: libraryContact(item.rows[0].evidence),
+      },
+      201,
+    )
   } catch {
     return json(
       {
