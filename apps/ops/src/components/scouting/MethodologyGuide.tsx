@@ -2,21 +2,22 @@
 import {useId,useRef,useState,type ReactNode} from 'react'
 import Link from 'next/link'
 import {DEFAULT_METHODOLOGY,methodologies,playerScore,type MethodologyId} from '@/lib/scouting/methodology'
+import LabVisionUltra from './LabVisionUltra'
 import styles from './MethodologyGuide.module.css'
 
-const sections=['Impact & score','Assists & shots','Key points','Data coverage'] as const
+const sections=['Impact & score','Assists & shots','Key points','Data coverage','LabVision Ultra'] as const
 const contexts=[{name:'Regular',weight:1},{name:'Break / Star / tiebreak',weight:1.5},{name:'Set point',weight:2},{name:'Match point',weight:2.5}]
 const number=(value:number)=>`${value>0?'+':''}${Number(value.toFixed(2))}`
 
-export function MethodologyContent({methodology=DEFAULT_METHODOLOGY}:{methodology?:MethodologyId}){
- const [section,setSection]=useState(0),[action,setAction]=useState(0),[context,setContext]=useState(0)
+export function MethodologyContent({methodology=DEFAULT_METHODOLOGY,openUltra=false}:{methodology?:MethodologyId;openUltra?:boolean}){
+ const [section,setSection]=useState(openUltra?sections.indexOf('LabVision Ultra'):0),[action,setAction]=useState(0),[context,setContext]=useState(0)
  const method=methodologies.find(m=>m.id===methodology)??methodologies.at(-1)!
  const actions=[{name:'Winner',value:1,description:'Finisher · unassisted',positive:true},{name:'Assist',value:method.assistCredit,description:'Teammate on a winner',positive:true},{name:'Forced error created',value:method.creationCredit,description:'Identified opponent',positive:true},{name:'Unforced error',value:-1,description:'Player making the error',positive:false},{name:'Forced error committed',value:method.weighted?-.5:-1,description:'Player under pressure',positive:false},{name:'Double fault',value:-1,description:'Counted once',positive:false}]
  const weight=method.weighted?contexts[context].weight:1,value=actions[action].value*weight
  return <div className={styles.guide}>
   <nav className={styles.sections} aria-label="Methodology guide topics">{sections.map((name,i)=><button type="button" className="ui-btn" data-variant={section===i?'primary':'ghost'} aria-pressed={section===i} key={name} onClick={()=>setSection(i)}>{name}</button>)}</nav>
   <div className={styles.body} key={section}>
-   <div className={styles.intro}><span className={styles.eyebrow}>{method.id==='v1.5'?'CURRENT METHOD':`SELECTED METHOD · ${method.id}`}</span><h3>{['Every action tells part of the story.','Shared effort. Clear attribution.','The same shot. A bigger moment.','Know what the numbers can tell you.'][section]}</h3><p>{['Impact adds up recorded contributions. Player Score puts that impact on a normalized scale.','Record what happened, then confirm who deserves the credit.','Pressure is read from the score before the rally starts.','Scouting quality, observation coverage and player performance measure different things.'][section]}</p></div>
+   {sections[section]==='LabVision Ultra'?<LabVisionUltra/>:<div className={styles.intro}><span className={styles.eyebrow}>{method.id==='v1.5'?'CURRENT METHOD':`SELECTED METHOD · ${method.id}`}</span><h3>{['Every action tells part of the story.','Shared effort. Clear attribution.','The same shot. A bigger moment.','Know what the numbers can tell you.'][section]}</h3><p>{['Impact adds up recorded contributions. Player Score puts that impact on a normalized scale.','Record what happened, then confirm who deserves the credit.','Pressure is read from the score before the rally starts.','Scouting quality, observation coverage and player performance measure different things.'][section]}</p></div>}
    {section===0&&<>
     <div className={styles.actionGrid}>{actions.map(a=><div className={styles.action} data-positive={a.positive} key={a.name}><strong>{number(a.value)}</strong><b>{a.name}</b><small>{a.description}</small></div>)}</div>
     <section className={styles.definitions} aria-label="How actions are counted">
@@ -55,7 +56,7 @@ export function MethodologyContent({methodology=DEFAULT_METHODOLOGY}:{methodolog
  </div>
 }
 
-export default function MethodologyGuide({label='Methodology',methodology=DEFAULT_METHODOLOGY,showFullLink=true}:{label?:ReactNode;methodology?:MethodologyId;showFullLink?:boolean}){
+export default function MethodologyGuide({label='Methodology',methodology=DEFAULT_METHODOLOGY,showFullLink=true,openUltra=false}:{openUltra?:boolean;label?:ReactNode;methodology?:MethodologyId;showFullLink?:boolean}){
  const dialog=useRef<HTMLDialogElement>(null),id=useId()
- return <><button type="button" className="ui-btn" data-variant="ghost" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>{label}</button><dialog ref={dialog} className={styles.modal} aria-labelledby={id} onClick={e=>{if(e.target===dialog.current){const r=dialog.current!.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.current!.close()}}}><header className={styles.header}><div><img src="/brand/padellabs-white.png" alt="Padel Labs"/><span>SCOUTING METHODOLOGY · {methodology.toUpperCase()}</span><h2 id={id}>Behind the numbers.</h2><p>Your guide to reading the match.</p></div><button type="button" className="ui-btn" aria-label="Close methodology" onClick={()=>dialog.current?.close()}>Close</button></header><MethodologyContent methodology={methodology}/><footer className={styles.footer}>{showFullLink&&<Link href="/scouting/methodology" onClick={()=>dialog.current?.close()}>Full methodology & historical reference →</Link>}<button type="button" className="ui-btn" data-variant="primary" onClick={()=>dialog.current?.close()}>Got it</button></footer></dialog></>
+ return <><button type="button" className="ui-btn" data-variant="ghost" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>{label}</button><dialog ref={dialog} className={styles.modal} aria-labelledby={id} onClick={e=>{if(e.target===dialog.current){const r=dialog.current!.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.current!.close()}}}><header className={styles.header}><div><img src="/brand/padellabs-white.png" alt="Padel Labs"/><span>SCOUTING METHODOLOGY · {methodology.toUpperCase()}</span><h2 id={id}>Behind the numbers.</h2><p>Your guide to reading the match.</p></div><button type="button" className="ui-btn" aria-label="Close methodology" onClick={()=>dialog.current?.close()}>Close</button></header><MethodologyContent methodology={methodology} openUltra={openUltra}/><footer className={styles.footer}>{showFullLink&&<Link href="/scouting/methodology" onClick={()=>dialog.current?.close()}>Full methodology & historical reference →</Link>}<button type="button" className="ui-btn" data-variant="primary" onClick={()=>dialog.current?.close()}>Got it</button></footer></dialog></>
 }

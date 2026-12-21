@@ -12,10 +12,11 @@ const reference=[
  {name:'Bergamini',w:10,ue:12,fe:4,smash:'5 / 5',efficiency:'100%',base:'−4.00',adjustment:'0.00',impact:'−4.00',normalized:'−2.09'},
 ]
 
-export default function Methodology(){
+export default async function Methodology({searchParams}:{searchParams:Promise<{guide?:string}>}){
+ const ultra=(await searchParams).guide==='ultra'
  return <main className={styles.page}>
   <header><Link href="/tournament-explorer">← Tournament Explorer</Link><p className={styles.version}>Current: Player Impact v1.5 · Historical v0.1 reference retained</p><h1>Scouting calculation methodology</h1><p>Select a version in Insights to compare accumulated impact and the experimental Player Score. Raw observed statistics are unchanged.</p></header>
-  <MethodologyGuide label="Open visual guide"/><MethodologyContent/><details><summary>Full calculation rules & historical reference</summary><nav aria-label="Methodology sections"><a href="#impact">Impact rules</a><a href="#metrics">Match statistics</a><a href="#reference">Reference match</a><a href="#next-match">Next-match review</a></nav>
+  <MethodologyGuide key={String(ultra)} label="Open visual guide" openUltra={ultra}/><MethodologyContent key={ultra?"ultra":"impact"} openUltra={ultra}/><details><summary>Full calculation rules & historical reference</summary><nav aria-label="Methodology sections"><a href="#impact">Impact rules</a><a href="#metrics">Match statistics</a><a href="#reference">Reference match</a><a href="#next-match">Next-match review</a></nav>
 
   <section className="ui-panel"><h2>Available methodologies</h2>{methodologies.map(m=><div key={m.id}><h3>{m.label}</h3><p>{m.description}</p></div>)}<p>v1.5 is the default. It keeps 50/50 assisted-winner credit and removes the shared team-point bonus. An assisted winner gives +0.5 to the finisher and +0.5 to the explicitly recorded teammate. Without valid teammate attribution the finisher keeps +1. Unforced errors and double faults receive −1, counted once; forced errors suffered receive −0.5. An identified opposing creator receives +0.5.</p>
   <p>Pressure is evaluated before each point. Use the highest multiplier only: regular ×1; break point, Star Point or tiebreak ×1.5; set point ×2; match point ×2.5. This applies to winner, assist, error and forced-error-creation credits. For example, an assisted winner on match point gives each teammate +1.25; overlapping pressure flags never stack.</p>
