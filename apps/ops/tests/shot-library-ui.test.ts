@@ -97,3 +97,50 @@ it('hides suggestions until requested and saves the selected clip, phase measure
   })
   expect(screen.getByText('1 of 2 clips')).toBeTruthy()
 })
+
+it('steps through tracked frames and recomputes the selected phase without restoring a withheld elbow', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  const a = item('EX002')
+  a.analysis = { state: 'Ready', mode: 'new', attempt: 1, frames: 40 }
+  a.evidence.shot = 'Bandeja'
+  const samples = Array.from({ length: 40 }, (_, i) => ({
+    local_s: i / 10,
+    pose: Array(17).fill([0.3, 0.4]),
+    values: [0.3, 120 + i, 1, 122],
+  }))
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json(
+      url.includes('?')
+        ? {
+            ...a,
+            samples,
+            original: a.evidence,
+            suggestion: a.evidence,
+            history: [],
+          }
+        : { items: [a] },
+    ),
+  )
+  render(createElement(ShotLibrary))
+  fireEvent.click(await screen.findByText('Review A'))
+  const dialog = within(await screen.findByRole('dialog'))
+  fireEvent.click(await dialog.findByText('Next frame'))
+  fireEvent.click(dialog.getByText('Labels & measurements'))
+  expect((dialog.getByLabelText('Time (s)') as HTMLInputElement).value).toBe(
+    '4.1',
+  )
+  expect(
+    (dialog.getByLabelText('Right knee (°)') as HTMLInputElement).value,
+  ).toBe('141')
+  expect(
+    (dialog.getByLabelText('Hitting elbow (°)') as HTMLInputElement).value,
+  ).toBe('')
+  fireEvent.change(dialog.getByLabelText('Tracked frame'), {
+    target: { value: '30' },
+  })
+  expect((dialog.getByLabelText('Time (s)') as HTMLInputElement).value).toBe(
+    '4.1',
+  )
+})

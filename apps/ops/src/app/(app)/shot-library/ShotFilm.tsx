@@ -1,6 +1,12 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { mediaUrl, phases, type Clip, type Entry } from '@/lib/shot-library'
+import {
+  working,
+  mediaUrl,
+  phases,
+  type Clip,
+  type Entry,
+} from '@/lib/shot-library'
 export const clock = (s: number) =>
   Math.floor(s / 60) + ':' + (s % 60).toFixed(2).padStart(5, '0')
 const edges = [
@@ -148,7 +154,9 @@ export function ShotFilm({
           color={second ? '#ffbf5b' : '#6de3ff'}
         />
       )}
-      {!video && <span className="sl-clock">{clock(c.times[phase])}</span>}
+      {!video && !working(entry) && (
+        <span className="sl-clock">{clock(c.times[phase])}</span>
+      )}
     </div>
   )
 }

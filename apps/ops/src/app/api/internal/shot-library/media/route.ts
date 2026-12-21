@@ -1,3 +1,4 @@
+import { drainShots } from '@/lib/shot-library-extraction'
 import { randomUUID } from 'node:crypto'
 import {
   GetObjectCommand,
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
   try {
     const row = (
       await pgPool().query(
-        'select media,bundle from public.vision_shot_library where id=$1',
+        'select media,bundle,analysis_assets from public.vision_shot_library where id=$1',
         [id],
       )
     ).rows[0]
@@ -47,7 +48,14 @@ export async function GET(req: Request) {
     const asset = await client.send(
       new GetObjectCommand({
         Bucket,
-        Key: prefix + row.media + '/' + file,
+        Key:
+          prefix +
+          row.media +
+          '/' +
+          (kind !== 'video' && row.analysis_assets
+            ? row.analysis_assets + '/'
+            : '') +
+          file,
         Range: range ?? undefined,
       }),
       { abortSignal: req.signal },
@@ -174,7 +182,7 @@ export async function POST(req: Request) {
       hand: params.get('hand'),
       view: params.get('view'),
       scope: 'Full body',
-      cue: 'Review the timing and add measurements.',
+      cue: 'Automatic analysis pending. Verify timing before grading.',
       proposal: 'Unrated',
       evidenceType: 'Manual upload',
       start: 0,
@@ -215,6 +223,7 @@ export async function POST(req: Request) {
         409,
       )
     }
+    if (process.env.VISION_SHOT_KEY) void drainShots()
     return json(item.rows[0], 201)
   } catch {
     return json(

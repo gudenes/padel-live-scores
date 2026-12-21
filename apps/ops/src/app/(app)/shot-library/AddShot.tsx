@@ -78,9 +78,10 @@ export function AddShot({
         ) : (
           <>
             <p>
-              Upload a cropped MP4 up to 30 seconds and 20 MB. New videos have
-              provisional phase times and empty measurements. Add measurements
-              manually or import analyzed references first.
+              Use one complete shot with the player in view, ideally 1–5
+              seconds. Select the hitting hand and shot so Vision can estimate
+              five phases and measure the skeleton. MP4 up to 30 seconds and 20
+              MB.
             </p>
             <div className="sl-fields">
               <label>
