@@ -412,6 +412,25 @@ export { setHttpResponse, makeHttpClient, makeSupabase, officialRow, raceRow, se
 
 // Placeholder describe — test cases land here task-by-task.
 describe('runPlayerRankings (WP JSON API rewrite)', () => {
+  it('maps official and race flags without truncating unknown country codes', async () => {
+    seedPlayer({ id: 'aaaa1111-0000-0000-0000-000000000001', fip_id: 'P000001', category: 'men', name: 'Existing', country: 'IN' });
+    seedPlayer({ id: 'aaaa1111-0000-0000-0000-000000000002', fip_id: 'P000002', category: 'men', name: 'Unknown flag', country: 'ES' });
+    setHttpResponse('search_type=race&gender=male', [raceRow({ player_id: 'P000006', country_name: 'MAS' })]);
+    setHttpResponse('search_type=race&gender=female', [raceRow({ player_id: 'P000007', country_name: 'JOR' })]);
+    setHttpResponse('gender=male&limit', [
+      officialRow({ player_id: 'P000001', country_name: 'INA' }),
+      officialRow({ player_id: 'P000002', country_name: 'ZZZ' }),
+      officialRow({ player_id: 'P000003', country_name: 'NED' }),
+      officialRow({ player_id: 'P000004', country_name: 'IND' }),
+    ]);
+    setHttpResponse('gender=female&limit', [officialRow({ player_id: 'P000005', country_name: 'MAR' })]);
+    await runPlayerRankings({ supabase: makeSupabase(), httpClient: makeHttpClient() });
+    expect(Object.fromEntries(state.players.map(p => [p.fip_id, p.country]))).toEqual({
+      P000001: 'ID', P000002: 'ES', P000003: 'NL', P000004: 'IN',
+      P000005: 'MA', P000006: 'MY', P000007: 'JO',
+    });
+  });
+
   it('happy path: all 4 phases populated, mixed existing + new players', async () => {
     // Seed: one existing men's player, one existing women's player.
     seedPlayer({ id: 'aaaa1111-0000-0000-0000-000000000001', fip_id: 'P000001', category: 'men', name: 'Old Name', ranking: 99, points: 100 });

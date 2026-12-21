@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AxiosInstance } from 'axios';
 import type { Logger } from 'pino';
 import * as Sentry from '@sentry/node';
+import { normalizeCountry } from '../lib/country.js';
 import { runScrapeJob } from '../lib/scrape-job.js';
 import { FIP_RANKINGS_VERSION } from '../lib/parser-versions.js';
 import { rehostAvatarToSupabase, ensureAvatarsBucket } from '../lib/avatar-rehost.js';
@@ -85,26 +86,16 @@ const RACE_CLEAR_CHUNK = 200;
 const SNAPSHOT_IN_CHUNK = 100;
 const PROFILE_ATTEMPT_SENTINEL = '1970-01-01T00:00:00Z';
 
-const COUNTRY_3_TO_2: Record<string, string> = {
-  ESP: 'ES', ARG: 'AR', BRA: 'BR', POR: 'PT', FRA: 'FR', ITA: 'IT',
-  BEL: 'BE', NLD: 'NL', GER: 'DE', GBR: 'GB', DEN: 'DK', SWE: 'SE',
-  URU: 'UY', PAR: 'PY', CHI: 'CL', MEX: 'MX', USA: 'US', AUS: 'AU',
-  QAT: 'QA', CRC: 'CR', COL: 'CO', PER: 'PE', ECU: 'EC', BOL: 'BO',
-  VEN: 'VE', DOM: 'DO', PAN: 'PA', CUB: 'CU', GTM: 'GT', HON: 'HN',
-  NIC: 'NI', SLV: 'SV', JAM: 'JM', TTO: 'TT', NZL: 'NZ', JPN: 'JP',
-  KOR: 'KR', CHN: 'CN', IND: 'IN', EGY: 'EG', MAR: 'MA', RSA: 'ZA',
-  KEN: 'KE', NGR: 'NG', TUN: 'TN', ISR: 'IL', LBN: 'LB', KUW: 'KW',
-  BHR: 'BH', UAE: 'AE', KSA: 'SA', FIN: 'FI', NOR: 'NO', POL: 'PL',
-  CZE: 'CZ', AUT: 'AT', SUI: 'CH', GRE: 'GR', ROU: 'RO', HUN: 'HU',
-  BUL: 'BG', CRO: 'HR', SRB: 'RS', SVK: 'SK', SLO: 'SI', EST: 'EE',
-  LAT: 'LV', LTU: 'LT', IRL: 'IE', LUX: 'LU', MON: 'MC', AND: 'AD',
-  CYP: 'CY', MLT: 'MT', ISL: 'IS', ALB: 'AL', MKD: 'MK', BIH: 'BA',
-  MNE: 'ME',
-};
-
-function fipCountryToIso2(code3: string | null | undefined): string | null {
-  if (!code3) return null;
-  return COUNTRY_3_TO_2[code3.toUpperCase()] ?? code3.slice(0, 2).toUpperCase();
+// Preserve the four ranking aliases that aren't in the shared draw map.
+// Unknown flags must never overwrite a stored country with a guessed prefix.
+function fipCountryToIso2(code: string | null | undefined): string | null {
+  switch (code?.trim().toUpperCase()) {
+    case 'NIC': return 'NI';
+    case 'SLV': return 'SV';
+    case 'MKD': return 'MK';
+    case 'BIH': return 'BA';
+    default: return normalizeCountry(code);
+  }
 }
 
 // ── Date helpers ─────────────────────────────────────────────────────────
