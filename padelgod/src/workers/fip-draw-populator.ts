@@ -13,6 +13,7 @@ import { hasDuplicatePlayerIds, patchDuplicatesPlayer } from '../lib/match-playe
 // `resolveFourPlayers` (bracket overlay + partner anchor) stays in
 // this file because it's coupled to the INSERT flow.
 import {
+  uniqueEntryNames,
   normalizeName as sharedNormalizeName,
   loadPlayersByFipId as sharedLoadPlayersByFipId,
   loadEntryListNameMap as sharedLoadEntryListNameMap,
@@ -2100,13 +2101,17 @@ export async function buildPairIndex(
     if (!prev || r.captured_at > prev) maxByCat.set(r.category, r.captured_at);
   }
 
-  const nameToFipId = new Map<string, string>();
+  const nameToFipId = uniqueEntryNames(rows.filter(r => r.captured_at === maxByCat.get(r.category)));
+  const conflicts = new Set<string>();
   const fipIdToPartner = new Map<string, { partnerFipId: string | null; partnerNormName: string }>();
   for (const r of rows) {
     if (r.captured_at !== maxByCat.get(r.category)) continue;
-    if (r.name && r.fip_id) nameToFipId.set(normalizeName(r.name), r.fip_id);
+    if (!r.name || nameToFipId.get(normalizeName(r.name)) !== r.fip_id) continue;
     if (r.fip_id && (r.partner_fip_id || r.partner_name)) {
       const partnerNormName = r.partner_name ? normalizeName(r.partner_name) : '';
+      const prior = fipIdToPartner.get(r.fip_id);
+      if (r.fip_id === r.partner_fip_id || (prior && (prior.partnerFipId !== r.partner_fip_id ||
+          prior.partnerNormName !== partnerNormName))) conflicts.add(r.fip_id);
       fipIdToPartner.set(r.fip_id, {
         partnerFipId: r.partner_fip_id,
         partnerNormName,
@@ -2114,6 +2119,7 @@ export async function buildPairIndex(
     }
   }
 
+  for (const id of conflicts) fipIdToPartner.delete(id);
   return { nameToFipId, fipIdToPartner };
 }
 

@@ -1,3 +1,4 @@
+import { uniqueFipCandidate } from '../../padelgod/src/lib/fip-identity'
 // src/lib/player-resolver.ts
 // Shared player resolution service.
 // All player ingestion routes should use resolvePlayer() to look up or create
@@ -81,6 +82,7 @@ export interface LookupResult {
 }
 
 export interface LookupOptions {
+  fipEntry?: boolean
   /** No writes, no arbitrary tie-breaking, country/category checks at every tier. */
   strict?: boolean
   /**
@@ -214,6 +216,7 @@ export function typoTolerantSimilarity(a: string, b: string): number {
 // Rebuilt per resolver instance to avoid stale data across requests.
 
 interface CachedPlayer {
+  excludedFromFip?: boolean
   id: string
   externalId: string | null
   fipId: string | null
@@ -249,7 +252,7 @@ export class PlayerResolver {
     while (true) {
       const { data, error } = await this.supabase
         .from('players')
-        .select('id, external_id, fip_id, name, normalized_name, country, category, ranking, points')
+        .select('id, external_id, fip_id, name, normalized_name, country, category, ranking, points, hidden, tier')
         // Amateur profiles share this table but are never resolution
         // candidates — a club player named "Juan Rivas" must not be matched
         // onto the FIP professional of the same name. Excluding them from
@@ -274,6 +277,7 @@ export class PlayerResolver {
         externalId: p.external_id,
         fipId: p.fip_id,
         name: p.name,
+        excludedFromFip: p.hidden || p.tier === 'amateur',
         normalizedName: p.normalized_name ?? normalize(p.name),
         country: p.country,
         category: p.category,
@@ -594,6 +598,19 @@ export class PlayerResolver {
    */
   async lookup(input: PlayerInput, opts: LookupOptions = {}): Promise<LookupResult> {
     await this.ensureLoaded()
+    if (opts.fipEntry) {
+      if (this.loadFailed) throw new Error('FIP lookup requires a complete roster')
+      const country = normalizeCountry(input.country)
+      if (input.country && !country) return { found: false, matchType: 'none', reason: 'identity_conflict' }
+      const candidates = [...this.byNormalizedName.values()].flat().filter(p =>
+        !p.excludedFromFip && p.category === input.category &&
+        (!country || !p.country || normalizeCountry(p.country) === country))
+      const choice = uniqueFipCandidate(input.name, candidates, p => p.name, p => p.id)
+      if (choice === 'ambiguous') return { found: false, matchType: 'none', reason: 'ambiguous' }
+      if (!choice) return { found: false, matchType: 'none', reason: 'not_found' }
+      return { found: true, playerId: choice.id, playerName: choice.name, matchType: 'exact' }
+    }
+
 
     if (opts.strict) {
       if (this.loadFailed) throw new Error('Strict Player Resolver requires a complete player roster')

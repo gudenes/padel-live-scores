@@ -1,3 +1,4 @@
+import { uniqueFipCandidate } from './fip-identity.js'
 // padelgod/src/lib/fip-player-search.ts
 //
 // Thin client over padelfip.com's public player-search endpoint. Mirrors
@@ -21,6 +22,7 @@ export interface FipPlayerSearchInput {
   country?: string | null;
   category?: 'men' | 'women' | null;
   /** When multiple results survive filters, pick the one whose rank is closest to this. */
+  requireUnique?: boolean
   rankingHint?: number | null;
 }
 
@@ -147,11 +149,23 @@ export async function searchFipPlayer(
   const wantGender = input.category ? GENDER_FOR_CATEGORY[input.category] : null;
   const wantCountry = input.country ? normalizeCountry(input.country) : null;
 
+  let ambiguous = false
   const pick = (hits: RawSearchHit[]): FipPlayerSearchResult | null => {
     let pool = hits;
     if (wantGender) pool = pool.filter((h) => h.gender === wantGender);
     if (wantCountry) {
       pool = pool.filter((h) => normalizeCountry(h.nationality) === wantCountry);
+    }
+    if (input.requireUnique) {
+      if (input.country && !wantCountry) return null
+      const choice = uniqueFipCandidate(input.name,
+        pool.filter(h => /^P[0-9]+$/.test(h.player_id)),
+        h => h.name + ' ' + h.surname, h => h.player_id)
+      if (choice === 'ambiguous') {
+        ambiguous = true
+        return null
+      }
+      return choice ? toResult(choice) : null
     }
     // Reject hits whose full name doesn't share enough tokens with the
     // input. Without this guard the surname-only candidate query (e.g.
@@ -192,6 +206,7 @@ export async function searchFipPlayer(
     const hits = body as RawSearchHit[];
     if (hits.length === 0) continue;
     const picked = pick(hits);
+    if (ambiguous) return null
     if (picked) return picked;
   }
 

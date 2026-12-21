@@ -48,6 +48,7 @@ import { attachFipIdToDrawProfile } from '../lib/fip-draw-player.js';
 // :47). The populator's draw-time fip_id → player.id resolution sees
 // freshly-upserted rows from this worker on the same hour.
 
+import { sameFipId } from '../lib/fip-identity.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Logger } from 'pino';
 import { claimNotificationEvent } from '../lib/notification-events.js';
@@ -244,9 +245,15 @@ export async function runFipEntryListPopulator(
     for (const r of groupRows) {
       if (r.captured_at > maxCapturedAt) maxCapturedAt = r.captured_at;
     }
-    for (const r of groupRows) {
-      if (r.captured_at === maxCapturedAt) latestRows.push(r);
+    const batch = groupRows.filter(r => r.captured_at === maxCapturedAt);
+    // A previous fetch can contain a self-pair. Keep the prior complete bucket
+    // instead of replacing its entries with an incomplete or corrupt batch.
+    if (batch.some(r => sameFipId(r.fip_id, r.partner_fip_id))) {
+      logger?.warn({ tournamentId: batch[0]?.tournament_id, category: batch[0]?.category },
+        'fip-entry-list-populator: repeated partner identity, skipping batch');
+      continue;
     }
+    latestRows.push(...batch);
   }
 
   result.snapshotRowsConsidered = latestRows.length;

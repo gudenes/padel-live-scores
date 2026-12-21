@@ -745,6 +745,20 @@ describe('runFipEntryListPopulator', () => {
   // pinned to 2026-07-01 and went red on 2026-07-15, months before anyone
   // traced it back here.
 
+  it('preserves the prior entries when an archived batch gives both partners one code', async () => {
+    const { supabase, entryInserts, entryDeletes } = fakeSupabase({
+      snapshots: [
+        { tournament_id: 't1', category: 'men', fip_id: 'P221068', name: 'Huzaima Abdul Rehman',
+          country: 'PK', captured_at: NOW, seed: 1, partner_fip_id: 'fip-P221068',
+          partner_name: 'Huzaifa Abdul Rehman', draw_type: 'main_draw' },
+      ], existingPlayers: [],
+    });
+    const result = await runFipEntryListPopulator({ supabase: supabase as any, dryRun: false });
+    expect(result.snapshotRowsConsidered).toBe(0);
+    expect(entryDeletes).toHaveLength(0);
+    expect(entryInserts).toHaveLength(0);
+  });
+
   it('writes one tournament_entries row per pair, resolved with team_points', async () => {
     const { supabase, entryInserts, entryDeletes } = fakeSupabase({
       snapshots: [
