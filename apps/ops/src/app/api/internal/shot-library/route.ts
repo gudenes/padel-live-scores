@@ -1,3 +1,5 @@
+import { libraryContact } from '@/lib/vision-taxonomy'
+import type { Entry } from '@/lib/shot-library'
 import { z } from 'zod'
 import { drainShots } from '@/lib/shot-library-extraction'
 import { retryShot } from '@/lib/shot-library-sql'
@@ -17,6 +19,9 @@ import {
 } from '@/lib/shot-library-sql'
 
 export const runtime = 'nodejs'
+function classified(e: Entry) {
+  return { ...e, classification: libraryContact(e.evidence) }
+}
 async function handle(req: Request) {
   const user = (await auth())?.user
   if (!user?.id || !user.isOperator)
@@ -34,11 +39,14 @@ async function handle(req: Request) {
       const item = (await pgPool().query(loadShot, [clipId])).rows[0]
       if (!item) return json({ error: 'Clip not found.' }, 404)
       return json({
-        ...item,
+        ...classified(item),
         history: (await pgPool().query(history, [clipId])).rows,
       })
     }
-    if (read) return json({ items: (await pgPool().query(listShots)).rows })
+    if (read)
+      return json({
+        items: (await pgPool().query(listShots)).rows.map(classified),
+      })
     const importing = req.method === 'POST'
     const body = await jobBody(req, importing ? 1500000 : 12000).catch(
       () => null,
@@ -74,7 +82,7 @@ async function handle(req: Request) {
       ).rows[0]
       if (!row) return json({ error: 'Reload this clip before retrying.' }, 409)
       if (process.env.VISION_SHOT_KEY) void drainShots()
-      return json(row)
+      return json(classified(row))
     }
     const parsed = change.safeParse(body)
     if (!parsed.success)
@@ -91,7 +99,11 @@ async function handle(req: Request) {
           { error: 'Clip changed. Reload to review the latest version.' },
           409,
         )
-      const next = corrected(current.original, edits, current.samples)
+      const next = corrected(
+        { ...current.original, referenceRole: current.evidence.referenceRole },
+        edits,
+        current.samples,
+      )
       if (!next.success || review.notes.length < 5)
         return json(
           {
@@ -107,7 +119,7 @@ async function handle(req: Request) {
       values,
     )
     return result.rows[0]
-      ? json(result.rows[0])
+      ? json(classified(result.rows[0]))
       : json({ error: 'Clip changed or held. Reload before reviewing.' }, 409)
   } catch {
     return json(

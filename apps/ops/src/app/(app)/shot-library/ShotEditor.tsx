@@ -1,4 +1,5 @@
 'use client'
+import { libraryContact, fixedSide, teachingRoles } from '@/lib/vision-taxonomy'
 import { useState, useEffect } from 'react'
 import {
   type Entry,
@@ -115,6 +116,7 @@ export function ShotEditor({ entry, initial, close, saved }: EditProps) {
         c === entry.evidence
           ? undefined
           : corrections.parse({
+              referenceRole: c.referenceRole ?? 'Unclassified',
               shot: c.shot,
               hand: c.hand,
               side: c.side,
@@ -182,7 +184,8 @@ export function ShotEditor({ entry, initial, close, saved }: EditProps) {
           <ShotFilm entry={{ ...entry, evidence: c }} phase={phase} />
           <div className="sl-stack">
             <p>
-              <strong>{c.shot}</strong> · {c.view} · {c.hand} hand · {c.scope}
+              <strong>{libraryContact(c).label}</strong> · {c.view} · {c.hand}{' '}
+              hand · {c.scope}
             </p>
             {c.scope === 'Hold' && (
               <p role="alert">
@@ -198,6 +201,23 @@ export function ShotEditor({ entry, initial, close, saved }: EditProps) {
                 set={(status) => setReview({ ...r, status })}
               />
             </label>
+            <label>
+              Teaching role
+              <Select
+                label="Teaching role"
+                value={c.referenceRole ?? 'Unclassified'}
+                choices={teachingRoles.filter(
+                  (v) =>
+                    v !== 'Gold reference' ||
+                    (c.scope === 'Full body' &&
+                      !['Unknown', 'Other'].includes(c.shot)),
+                )}
+                set={(referenceRole) => edit({ referenceRole })}
+              />
+            </label>
+            <small>
+              A role describes the lesson. Grade this repetition separately.
+            </small>
             <div>Execution grade</div>
             <div className="sl-row">
               {grades.map((grade) => (
@@ -362,6 +382,9 @@ export function ShotEditor({ entry, initial, close, saved }: EditProps) {
                   set={(shot) =>
                     edit({
                       shot,
+                      side: fixedSide(shot) ?? c.side,
+                      referenceRole:
+                        shot === c.shot ? c.referenceRole : 'Unclassified',
                       values: c.values.map((v, i) =>
                         shot === 'Bandeja' && i === 2
                           ? [v[0], v[1], v[2], null]
@@ -400,7 +423,9 @@ export function ShotEditor({ entry, initial, close, saved }: EditProps) {
                 <Select
                   label="Side"
                   value={c.side}
-                  choices={['forehand', 'backhand']}
+                  choices={
+                    fixedSide(c.shot) ? [c.side] : ['forehand', 'backhand']
+                  }
                   set={(side) => edit({ side })}
                 />
               </label>

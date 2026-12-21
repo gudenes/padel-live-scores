@@ -1,10 +1,11 @@
 'use client'
+import {strokeKeys,contact} from '@/lib/vision-taxonomy'
+import {ContactContext} from './ContactContext'
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import ShotReview from './ShotReview'
 import {resolveAnnotationRevision,libraryEligibility,libraryServeFields} from '@/lib/lab-vision/library-review'
 import PlayerBox from './PlayerBox'
 import {proposeReviewBox} from '@/lib/lab-vision/propose-box'
-const strokeKeys=[['Smash','Q'],['Volley','W'],['Vibora','E'],['Bandeja','A'],['Groundstroke','S'],['Lob','D'],['Chiquita','F'],['Block','G'],['Bajada','H'],['Gancho','T'],['Rulo','Y'],['Contrapared','U'],['Serve','5'],['Other','4']]
 const clock=(t:number)=>new Date(Math.max(0,t)*1000).toISOString().slice(11,23)
 async function api(url:string,body?:any){const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error);return d}
 export default function QuickShotReview({jobId,detail,onSaved,reviewQueue,initialAnnotationId,onClose,libraryFilters}:{jobId:string;detail:any;onSaved:(a:any)=>void;reviewQueue?:any[];initialAnnotationId?:string;onClose?:()=>void;libraryFilters?:ReactNode}){
@@ -28,7 +29,10 @@ export default function QuickShotReview({jobId,detail,onSaved,reviewQueue,initia
  useEffect(()=>{void load()},[jobId])
  const shots=project?.shots??[],candidate=shots[index],aligned=Number.isFinite(project?.alignment?.offset),t=candidate&&aligned?candidate.sourceTime-project.alignment.offset:null
  const latest=detail.annotations.filter((a:any)=>!detail.annotations.some((b:any)=>b.supersedes===a.id)),saved=reviewQueue?resolveAnnotationRevision(detail.annotations,candidate?.annotationId):latest.find((a:any)=>a.candidateId===candidate?.id)
- useEffect(()=>{setShot(saved?.shot??candidate?.shot??'Unknown');setSide(saved?.side??'Unknown')},[candidate?.id,saved?.id])
+ useEffect(()=>{setShot(saved?.shot??candidate?.shot??'Unknown');setSide(saved?.side??'Unknown');setContext(saved?.variant??'Standard');setPointRole(saved?.shotRole??candidate?.role??'Unknown')},[candidate?.id,saved?.id])
+ const [context,setContext]=useState('Standard'),[pointRole,setPointRole]=useState('Unknown')
+ const variant=shot==='Serve'||(context==='Slice'&&shot!=='Groundstroke')?'Standard':context
+ const classification=contact(shot,side,pointRole,variant)
  const hitter=playerChoice&&playerChoice.id===candidate?.id?playerChoice.name:saved?.player||detail.players.find((p:any)=>p.id===candidate?.playerId)?.name||''
  const choosePlayer=(name:string)=>{setPlayerChoice({id:candidate.id,name});setBox(null);setBoxNote('');boxEdited.current=false}
  const adjustBox=(value:any)=>{boxEdited.current=true;setBox(value);setBoxOrigin(boxOrigin==='human'?'human':'pose-adjusted');setBoxNote('Box adjusted — not saved')}
@@ -97,7 +101,7 @@ export default function QuickShotReview({jobId,detail,onSaved,reviewQueue,initia
   if(!reviewQueue&&saved?.status==='verified'){setError('This contact already has a verified annotation. Use V to revise it.');return}
   saving.current=true;setBusy(true);setError('');setDecisionFeedback({decision,phase:'saving'})
   try{
-   const result=await api('/api/internal/lab-vision/workspace',{...(reviewQueue?libraryServeFields(saved,decision,shot):{}),jobId,candidateId:reviewQueue?saved?.candidateId??null:candidate.id,supersedes:saved?.id??'',kind:'Shot contact',time:at,start,end,player:hitter,box:hitter?box:null,boxOrigin,shot,shotRole:shot==='Serve'?'Serve':(saved?.shotRole??candidate.role)==='Serve'?'Rally shot':saved?.shotRole??candidate.role,side,direction:saved?.direction??'Unknown',classificationReviewed:decision==='shot'&&shot!=='Unknown',notes:reviewQueue&&saved?.notes?saved.notes:decision==='shot'?'Contact frame explicitly confirmed by approval in quick review. Player identity is not separately verified.':'Quick review: contact not approved.',status:decision==='not_contact'?'excluded':decision==='shot'?'verified':'needs_review',confirmed:decision==='shot',quickDecision:reviewQueue&&!saved?.candidateId?.startsWith('scout:')?null:decision,scoutSource:reviewQueue?saved?.scoutSource??null:{time:candidate.sourceTime,offset:project.alignment.offset,point:candidate.point}})
+   const result=await api('/api/internal/lab-vision/workspace',{...(reviewQueue?libraryServeFields(saved,decision,shot):{}),jobId,candidateId:reviewQueue?saved?.candidateId??null:candidate.id,supersedes:saved?.id??'',kind:'Shot contact',time:at,start,end,player:hitter,box:hitter?box:null,boxOrigin,shot,shotRole:classification.shotRole,variant,side,direction:saved?.direction??'Unknown',classificationReviewed:decision==='shot'&&shot!=='Unknown',notes:reviewQueue&&saved?.notes?saved.notes:decision==='shot'?'Contact frame explicitly confirmed by approval in quick review. Player identity is not separately verified.':'Quick review: contact not approved.',status:decision==='not_contact'?'excluded':decision==='shot'?'verified':'needs_review',confirmed:decision==='shot',quickDecision:reviewQueue&&!saved?.candidateId?.startsWith('scout:')?null:decision,scoutSource:reviewQueue?saved?.scoutSource??null:{time:candidate.sourceTime,offset:project.alignment.offset,point:candidate.point}})
    setFrameOffset(0);onSaved(result.annotation);setDecisionFeedback({decision,phase:'saved'})
    clip.current?.pause()
    const remaining=shots.flatMap((s:any,i:number)=>i!==index&&!done(s)?[i]:[])
@@ -141,7 +145,9 @@ export default function QuickShotReview({jobId,detail,onSaved,reviewQueue,initia
  <div className="lv-controls">{strokeKeys.slice(12).map(([name,key])=><button key={name} className="ui-btn" aria-pressed={shot===name} data-variant={shot===name?'primary':'default'} disabled={busy} onClick={()=>setShot(name)}>{name}<kbd>{key}</kbd></button>)}<button className="ui-btn" disabled={busy} aria-pressed={shot==='Unknown'} onClick={()=>setShot('Unknown')}>Unknown <kbd>0</kbd></button></div>
  <details><summary>More shots{strokeKeys.slice(9,12).some(([name])=>name===shot)?' · '+shot:''}</summary><div className="lv-controls">{strokeKeys.slice(9,12).map(([name,key])=><button key={name} className="ui-btn" aria-pressed={shot===name} data-variant={shot===name?'primary':'default'} disabled={busy} onClick={()=>setShot(name)}>{name}<kbd>{key}</kbd></button>)}</div></details>
  <div className="lv-controls"><b>Side</b>{[['Backhand','←'],['Forehand','→'],['Unknown','']].map(([name,key])=><button key={name} className="ui-btn" aria-pressed={side===name} data-variant={side===name?'primary':'default'} disabled={busy} onClick={()=>setSide(name)}>{name} {key&&<kbd>{key}</kbd>}</button>)}</div>
- <p aria-live="polite">{shot} · {side} · Enter saves and advances</p>
+ <ContactContext shot={shot} value={variant} change={setContext} disabled={busy}/>
+ {shot!=='Serve'&&<label>Point role <select className="ui-select" value={classification.shotRole} disabled={busy} onChange={e=>setPointRole(e.target.value)}>{['Unknown','Return of serve','Rally shot'].map(v=><option key={v}>{v}</option>)}</select></label>}
+ <p aria-live="polite">{classification.label} · Enter saves and advances</p>
  </div>
  <div className="lv-quick-actions">
  <div className="lv-decision-pair">

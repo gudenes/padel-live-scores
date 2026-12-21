@@ -1,3 +1,4 @@
+import { libraryShots, fixedSide, teachingRoles } from './vision-taxonomy'
 import { z } from 'zod'
 export const grades = ['Unrated', 'Excellent', 'Average', 'Poor'] as const
 export const states = ['Pending', 'Reviewed', 'Excluded', 'Archived'] as const
@@ -8,22 +9,7 @@ export const measures = [
   'Ankle span',
   'Hitting elbow',
 ]
-export const shots = [
-  'Bandeja',
-  'Smash',
-  'Forehand',
-  'Backhand',
-  'Slice forehand',
-  'Forehand volley',
-  'Backhand volley',
-  'Lob',
-  'Serve',
-  'Return of serve',
-  'Back wall · forehand',
-  'Back wall · backhand',
-  'Side wall · forehand',
-  'Side wall · backhand',
-] as const
+export const shots = libraryShots
 export const key = z.string().regex(/^[A-Za-z0-9_-]{1,48}$/)
 const time = z.number().min(0).max(86400)
 const angle = z.number().min(0).max(180).nullable()
@@ -47,6 +33,7 @@ const fields = z
     scope: z.enum(['Full body', 'Upper body', 'Lower body', 'Hold']),
     cue: z.string().min(1).max(750),
     proposal: z.enum(grades),
+    referenceRole: z.enum(teachingRoles).optional(),
     evidenceType: z.string().min(1).max(80),
     start: time,
     end: time,
@@ -57,6 +44,9 @@ const fields = z
   .strict()
 export const clip = fields.refine(
   (c) =>
+    (fixedSide(c.shot) ?? c.side) === c.side &&
+    (c.referenceRole !== 'Gold reference' ||
+      (c.scope === 'Full body' && !['Unknown', 'Other'].includes(c.shot))) &&
     c.end > c.start &&
     c.end - c.start <= 30 &&
     c.times.every(
@@ -93,6 +83,7 @@ export const corrections = fields.pick({
   view: true,
   cue: true,
   proposal: true,
+  referenceRole: true,
   times: true,
   values: true,
 })
