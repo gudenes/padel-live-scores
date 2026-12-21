@@ -106,7 +106,30 @@ export const change = z
   .strict()
 export type Clip = z.infer<typeof clip>
 export type Review = z.infer<typeof review>
+export type Analysis = {
+  state: 'Queued' | 'Processing' | 'Ready' | 'Failed'
+  mode: 'new' | 'attach'
+  attempt: number
+  message?: string
+  warnings?: string[]
+  frames?: number
+  rate?: number
+}
+export const sampleSchema = z.object({
+  local_s: time,
+  pose,
+  values: z.tuple([length, angle, length, angle]),
+})
+export type Sample = z.infer<typeof sampleSchema>
+export const poseResult = fields
+  .pick({ times: true, poses: true, values: true })
+  .extend({
+    warnings: z.array(z.string().max(120)).max(12),
+    frames: z.number().int().min(11).max(901),
+    rate: z.number().min(5).max(30),
+  })
 export type Entry = {
+  analysis?: Analysis | null
   evidence: Clip
   review: Review
   revision: number
@@ -119,6 +142,8 @@ export const pending: Review = {
   notes: '',
 }
 export type Details = Entry & {
+  samples?: Sample[] | null
+  suggestion?: Clip | null
   original: Clip
   history: {
     revision: number
@@ -128,12 +153,23 @@ export type Details = Entry & {
   }[]
 }
 export const emptyPose = () => Array.from({ length: 17 }, () => null)
-export function corrected(original: Clip, edits: z.infer<typeof corrections>) {
+export function working(e: Entry) {
+  return e.analysis?.state === 'Queued' || e.analysis?.state === 'Processing'
+}
+export function corrected(
+  original: Clip,
+  edits: z.infer<typeof corrections>,
+  samples?: Sample[] | null,
+) {
   return clip.safeParse({
     ...original,
     ...edits,
     poses: edits.times.map((time, i) =>
-      time === original.times[i] ? original.poses[i] : emptyPose(),
+      time === original.times[i] && original.poses[i].some(Boolean)
+        ? original.poses[i]
+        : (samples?.find(
+            (s) => Math.abs(s.local_s + original.start - time) < 0.00001,
+          )?.pose ?? emptyPose()),
     ),
   })
 }

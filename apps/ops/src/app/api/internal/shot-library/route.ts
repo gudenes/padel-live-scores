@@ -1,3 +1,6 @@
+import { z } from 'zod'
+import { drainShots } from '@/lib/shot-library-extraction'
+import { retryShot } from '@/lib/shot-library-sql'
 import { auth } from '@/lib/auth'
 import { hasAdminRequestOrigin } from '@/lib/admin-request-origin'
 import { jobBody, jobJson as json } from '@/lib/lab-vision-jobs'
@@ -56,6 +59,23 @@ async function handle(req: Request) {
       ])
       return json({ inserted: result.rows.length })
     }
+    if (req.method === 'PUT') {
+      const retry = z
+        .object({ id: key, revision: z.number().int().positive() })
+        .strict()
+        .safeParse(body)
+      if (!retry.success) return json({ error: 'Invalid retry.' }, 400)
+      const row = (
+        await pgPool().query(retryShot, [
+          retry.data.id,
+          retry.data.revision,
+          user.id,
+        ])
+      ).rows[0]
+      if (!row) return json({ error: 'Reload this clip before retrying.' }, 409)
+      if (process.env.VISION_SHOT_KEY) void drainShots()
+      return json(row)
+    }
     const parsed = change.safeParse(body)
     if (!parsed.success)
       return json(
@@ -71,7 +91,7 @@ async function handle(req: Request) {
           { error: 'Clip changed. Reload to review the latest version.' },
           409,
         )
-      const next = corrected(current.original, edits)
+      const next = corrected(current.original, edits, current.samples)
       if (!next.success || review.notes.length < 5)
         return json(
           {
@@ -99,4 +119,4 @@ async function handle(req: Request) {
     )
   }
 }
-export { handle as GET, handle as POST, handle as PATCH }
+export { handle as GET, handle as POST, handle as PATCH, handle as PUT }

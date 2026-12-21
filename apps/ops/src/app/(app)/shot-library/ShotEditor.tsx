@@ -54,6 +54,38 @@ export function ShotEditor({ entry, initial, close, saved }: EditProps) {
     set({ ...c, ...fields })
     if (r.status === 'Reviewed') setReview({ ...r, status: 'Pending' })
   }
+  const samples = details?.samples ?? []
+  const auto = details?.suggestion
+  const tracked = c.scope !== 'Hold' && samples.length > 0 && !!auto
+  const timeAt = (i: number) =>
+    Number((c.start + samples[i].local_s).toFixed(6))
+  const allowed = (i: number) =>
+    i >= 0 &&
+    i < samples.length &&
+    timeAt(i) > (c.times[phase - 1] ?? -1) &&
+    timeAt(i) < (c.times[phase + 1] ?? c.end)
+  const frame = samples.reduce(
+    (best, _, i) =>
+      Math.abs(timeAt(i) - c.times[phase]) <
+      Math.abs(timeAt(best) - c.times[phase])
+        ? i
+        : best,
+    0,
+  )
+  function move(i: number) {
+    if (!allowed(i)) return
+    const sample = samples[i]
+    const row: typeof sample.values = [...sample.values]
+    if (c.hand !== auto?.hand) row[0] = row[3] = null
+    if (c.shot === 'Bandeja' && phase === 2) row[3] = null
+    const times = [...c.times],
+      poses = [...c.poses],
+      values = [...c.values]
+    times[phase] = timeAt(i)
+    poses[phase] = sample.pose
+    values[phase] = row
+    edit({ times, poses, values })
+  }
   function retime(t: number) {
     const times = [...c.times],
       poses = [...c.poses],
@@ -210,6 +242,75 @@ export function ShotEditor({ entry, initial, close, saved }: EditProps) {
             </Button>
           ))}
         </div>
+        {entry.analysis?.state === 'Failed' && (
+          <small>
+            {entry.analysis.message}{' '}
+            {entry.analysis.mode === 'new'
+              ? 'Set phase times manually before grading.'
+              : ''}
+          </small>
+        )}
+        {tracked && auto && (
+          <div className="sl-stack sl-inset">
+            <div className="sl-row">
+              <strong>
+                {phases[phase]} · {c.times[phase].toFixed(3)} s
+              </strong>
+              <span className="sl-grow" />
+              <Button
+                data-size="sm"
+                disabled={!allowed(frame - 1)}
+                onClick={() => move(frame - 1)}
+              >
+                Previous frame
+              </Button>
+              <Button
+                data-size="sm"
+                disabled={!allowed(frame + 1)}
+                onClick={() => move(frame + 1)}
+              >
+                Next frame
+              </Button>
+            </div>
+            <input
+              type="range"
+              aria-label="Tracked frame"
+              min={0}
+              max={samples.length - 1}
+              value={frame}
+              onChange={(e) => move(e.target.valueAsNumber)}
+            />
+            <small>
+              Frame {frame + 1} of {samples.length} · Move between adjacent
+              phases to update this pose and its measurements. Verify the strike
+              visually.
+            </small>
+            {entry.analysis?.warnings?.map((w) => (
+              <small key={w}>{w}</small>
+            ))}
+            {entry.analysis?.mode === 'attach' && (
+              <div className="sl-row">
+                <Button
+                  data-size="sm"
+                  disabled={auto.hand !== c.hand || auto.shot !== c.shot}
+                  onClick={() => {
+                    edit({
+                      times: auto.times,
+                      values: auto.values,
+                      poses: auto.poses,
+                    })
+                    expand(true)
+                  }}
+                >
+                  Use automatic phases
+                </Button>
+                <small>
+                  Replaces all five times and measurements in this draft.
+                </small>
+              </div>
+            )}
+          </div>
+        )}
         {!entry.playable && (
           <div className="sl-row">
             <input
@@ -258,7 +359,16 @@ export function ShotEditor({ entry, initial, close, saved }: EditProps) {
                   label="Shot"
                   value={c.shot}
                   choices={shots}
-                  set={(shot) => edit({ shot })}
+                  set={(shot) =>
+                    edit({
+                      shot,
+                      values: c.values.map((v, i) =>
+                        shot === 'Bandeja' && i === 2
+                          ? [v[0], v[1], v[2], null]
+                          : v,
+                      ),
+                    })
+                  }
                 />
               </label>
               <label>
@@ -316,7 +426,9 @@ export function ShotEditor({ entry, initial, close, saved }: EditProps) {
             </label>
             <h3>{phases[phase]} · source time and 2D measurements</h3>
             <small>
-              Changing a time clears that phase’s pose and measurements.
+              {tracked
+                ? 'Use the frame controls to adjust timing.'
+                : 'Changing a time clears that phase’s pose and measurements.'}
               Changing hands clears wrist and elbow values. Leave uncertain
               measurements blank. T = torso length.
             </small>
@@ -327,6 +439,7 @@ export function ShotEditor({ entry, initial, close, saved }: EditProps) {
                   className="ui-input"
                   type="number"
                   step="any"
+                  readOnly={tracked}
                   min={c.start}
                   max={c.end}
                   value={Number.isFinite(c.times[phase]) ? c.times[phase] : ''}

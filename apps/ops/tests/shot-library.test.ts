@@ -3,7 +3,12 @@ import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 import { batch, change } from '../src/lib/shot-library'
 import { importShots, listShots, reviewShot } from '../src/lib/shot-library-sql'
-import { GET, POST, PATCH } from '../src/app/api/internal/shot-library/route'
+import {
+  GET,
+  POST,
+  PATCH,
+  PUT,
+} from '../src/app/api/internal/shot-library/route'
 
 const auth = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/auth', () => ({ auth }))
@@ -55,6 +60,12 @@ beforeAll(async () => {
       'utf8',
     ),
   )
+  await db.exec(
+    readFileSync(
+      '../../supabase/migrations/20261221153000_vision_shot_extraction.sql',
+      'utf8',
+    ),
+  )
 }, 60000)
 afterAll(async () => {
   await db.close()
@@ -83,6 +94,7 @@ describe('Shot library', () => {
   it('requires an administrator and checks the write origin', async () => {
     auth.mockResolvedValue({ user: { id: 'staff', isOperator: false } })
     expect((await GET(req('GET'))).status).toBe(403)
+    expect((await PUT(req('PUT', {}))).status).toBe(403)
     expect((await POST(req('POST', pack))).status).toBe(403)
     auth.mockResolvedValue({ user: { id: 'operator', isOperator: true } })
     expect(
@@ -236,7 +248,9 @@ describe('Clip management', () => {
     expect((await upload(asset(route, movie(40)))).status).toBe(400)
     expect((await media(asset('id=UP1&kind=constructor'))).status).toBe(400)
     expect(send).not.toHaveBeenCalled()
-    expect((await upload(asset(route, movie(4)))).status).toBe(201)
+    expect(
+      (await (await upload(asset(route, movie(4)))).json()).analysis.state,
+    ).toBe('Queued')
     expect((await upload(asset(route, movie(4)))).status).toBe(409)
     expect((await media(asset('id=UP1&kind=track'))).status).toBe(404)
     expect(
@@ -263,7 +277,164 @@ describe('Clip management', () => {
     await POST(req('POST', { ...pack, clips: [{ ...example, id: 'ATT' }] }))
     const route = 'id=ATT&revision=1'
     expect((await upload(asset(route, movie(5)))).status).toBe(400)
-    expect((await upload(asset(route, movie(4)))).status).toBe(201)
+    expect(
+      (await (await upload(asset(route, movie(4)))).json()).analysis.state,
+    ).toBe('Queued')
     expect((await upload(asset(route, movie(4)))).status).toBe(409)
   })
+})
+
+import { readAnalysis, runNext } from '../src/lib/shot-library-extraction'
+import { loadShot, claimShot, failShot } from '../src/lib/shot-library-sql'
+import { randomUUID } from 'node:crypto'
+import { corrections, type Details } from '../src/lib/shot-library'
+
+function fixture(shot: string) {
+  const form = new FormData()
+  const frames_data = Array.from({ length: 20 }, (_, i) => ({
+    local_s: i / 5,
+    pose: Array(17).fill([i / 20, 0.4]),
+    values: [0.3, 154, 1, 122],
+  }))
+  const markers = [1, 4, 10, 14, 18].map((i) => frames_data[i])
+  const data = {
+    frames: 20,
+    rate: 5,
+    warnings: [],
+    times: markers.map((m) => m.local_s),
+    poses: markers.map((m) => m.pose),
+    values: markers.map((m) => m.values),
+  }
+  for (const [name, value] of Object.entries({
+    'result.json': data,
+    'track.json': { shot, hand: 'right', frames_data },
+    'poster.webp': 'poster',
+    'overlay.mp4': 'overlay',
+  }))
+    form.append(name, new Blob([JSON.stringify(value)]), name)
+  return new Response(form)
+}
+const details = async (id: string) =>
+  (await db.query<Details>(loadShot, [id])).rows[0]
+it('processes new uploads and matching attachments, protects corrections and preserves imported references', async () => {
+  auth.mockResolvedValue({ user: { id: 'operator', isOperator: true } })
+  await db.exec(
+    "delete from public.vision_shot_library where id in ('UP1','ATT')",
+  )
+  const fresh = 'id=FRESH&shot=Smash&hand=right&side=forehand&view=Front'
+  await upload(asset(fresh, movie(4)))
+  await POST(req('POST', { ...pack, clips: [{ ...example, id: 'LINK' }] }))
+  await upload(asset('id=LINK&revision=1', movie(4)))
+  expect((await PATCH(req('PATCH', { ...update, id: 'FRESH' }))).status).toBe(
+    409,
+  )
+  send.mockReset().mockResolvedValue({
+    ContentLength: 3,
+    Body: { transformToByteArray: async () => new Uint8Array(3) },
+  })
+  const fetcher = vi.fn(async (url: string) =>
+    fixture(new URL(url).searchParams.get('shot')!),
+  )
+  vi.stubEnv('VISION_SHOT_KEY', 'local-test')
+  vi.stubGlobal('fetch', fetcher)
+  try {
+    expect(await runNext()).toBe(true)
+    expect(await runNext()).toBe(true)
+    expect(await runNext()).toBe(false)
+    const d = await details('FRESH')
+    expect(d.analysis?.state).toBe('Ready')
+    expect(d.review.status).toBe('Pending')
+    expect(d.original).toEqual(d.evidence)
+    expect(d.evidence.times[2]).toBe(2)
+    expect(d.evidence.values[2]).toEqual([0.3, 154, 1, 122])
+    expect(d.bundle).toBe(true)
+    expect(d.samples).toHaveLength(20)
+    expect(send.mock.calls).toHaveLength(8)
+    const linked = await details('LINK')
+    expect(linked.evidence).toEqual({ ...example, id: 'LINK' })
+    expect(linked.suggestion?.times).toEqual([2.2, 2.8, 4, 4.8, 5.6])
+    const edits = corrections.parse(
+      Object.fromEntries(
+        Object.keys(corrections.shape).map((k) => [
+          k,
+          d.evidence[k as keyof typeof d.evidence],
+        ]),
+      ),
+    )
+    edits.times[2] = 2.2
+    expect(
+      (
+        await PATCH(
+          req('PATCH', { ...update, id: 'FRESH', revision: 2, edits }),
+        )
+      ).status,
+    ).toBe(200)
+    expect((await details('FRESH')).evidence.poses[2][0]).toEqual([0.55, 0.4])
+  } finally {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  }
+})
+it('recovers interrupted jobs, rejects stale claims, reports unusable crops and supports retry', async () => {
+  auth.mockResolvedValue({ user: { id: 'operator', isOperator: true } })
+  await db.exec(
+    "delete from public.vision_shot_library where id in ('UP1','ATT')",
+  )
+  const route = 'id=MISS&shot=Smash&hand=right&side=forehand&view=Front'
+  await upload(asset(route, movie(4)))
+  const token = randomUUID()
+  await db.query(claimShot, [token])
+  expect((await db.query(claimShot, [randomUUID()])).rows).toHaveLength(0)
+  await db.exec(
+    "update public.vision_shot_library set analysis_due=now() where id='MISS'",
+  )
+  send.mockResolvedValue({
+    ContentLength: 3,
+    Body: { transformToByteArray: async () => new Uint8Array(3) },
+  })
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ error: 'No swing' }, { status: 422 }),
+  )
+  vi.stubEnv('VISION_SHOT_KEY', 'local-test')
+  try {
+    expect(await runNext()).toBe(true)
+    await db.query(failShot, [
+      'MISS',
+      token,
+      JSON.stringify({ state: 'Queued' }),
+    ])
+    expect((await details('MISS')).analysis).toMatchObject({
+      state: 'Failed',
+      attempt: 2,
+      message: 'No swing',
+    })
+  } finally {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  }
+  const retry = { id: 'MISS', revision: 1 }
+  expect((await PUT(req('PUT', retry))).status).toBe(200)
+  expect((await PUT(req('PUT', retry))).status).toBe(409)
+  expect((await details('MISS')).analysis).toEqual({
+    mode: 'new',
+    attempt: 0,
+    state: 'Queued',
+  })
+})
+
+it('keeps masked joints out of both automatic phases and retimed measurements', async () => {
+  const source = batch.parse(pack).clips[0]
+  const data = await readAnalysis(fixture('Forehand'), {
+    ...source,
+    scope: 'Upper body',
+  })
+  expect(data.suggestion.values[2]).toEqual([0.3, null, null, 122])
+  expect(data.samples[2].pose[14]).toBeNull()
+  expect(data.samples[0].values[1]).toBeNull()
+  const lower = await readAnalysis(fixture('Forehand'), {
+    ...source,
+    scope: 'Lower body',
+  })
+  expect(lower.suggestion.values[2]).toEqual([null, 154, 1, null])
+  expect(lower.samples[4].pose[10]).toBeNull()
 })

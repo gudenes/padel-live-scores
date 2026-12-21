@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import {
+  working,
   grades,
   states,
   phases,
@@ -16,7 +17,11 @@ import { ShotFilm } from './ShotFilm'
 import './library.css'
 
 const active = (e: Entry) => !['Archived', 'Excluded'].includes(e.review.status)
-const usable = (e: Entry) => active(e) && e.evidence.scope !== 'Hold'
+const usable = (e: Entry) =>
+  active(e) &&
+  e.evidence.scope !== 'Hold' &&
+  !working(e) &&
+  !(e.analysis?.state === 'Failed' && e.analysis.mode === 'new')
 const grade = (e: Entry) =>
   e.review.status === 'Reviewed' ? e.review.grade : e.evidence.proposal
 const id = (e: Entry) => e.evidence.id
@@ -111,6 +116,85 @@ export default function ShotLibrary() {
     }, 950)
     return () => clearTimeout(timer)
   }, [phase, playing])
+  const processing = items.some(working)
+  useEffect(() => {
+    if (!processing) return
+    const ctrl = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    async function poll() {
+      try {
+        const { items: latest } = await request<{ items: Entry[] }>(api, {
+          signal: ctrl.signal,
+        })
+        if (!ctrl.signal.aborted)
+          setItems((prev) =>
+            prev.map((e) => {
+              const next = working(e) && latest.find((x) => id(e) === id(x))
+              return next && next.revision >= e.revision ? next : e
+            }),
+          )
+      } catch {
+        /* A temporary network error shouldn't interrupt review. */
+      }
+      if (!ctrl.signal.aborted) timer = setTimeout(poll, 3000)
+    }
+    timer = setTimeout(poll, 2500)
+    return () => {
+      ctrl.abort()
+      clearTimeout(timer)
+    }
+  }, [processing])
+  async function retry(e: Entry) {
+    fail('')
+    try {
+      saved(
+        await request<Entry>(api, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: id(e), revision: e.revision }),
+        }),
+      )
+    } catch (err) {
+      fail((err as Error).message)
+    }
+  }
+  function status(e: Entry) {
+    const a = e.analysis
+    if (!a) return null
+    if (working(e))
+      return (
+        <small role="status">
+          {a.state === 'Queued'
+            ? a.message || 'Queued for analysis'
+            : 'Tracking joints and estimating phases…'}
+        </small>
+      )
+    if (a.state === 'Failed')
+      return (
+        <div className="sl-row">
+          <small>
+            {a.message}{' '}
+            {a.mode === 'new' ? 'Initial times are placeholders.' : ''}
+          </small>
+          <Button data-size="sm" onClick={() => retry(e)}>
+            Retry analysis
+          </Button>
+        </div>
+      )
+    return (
+      <small>
+        {a.frames} frames ·{' '}
+        {e.evidence.scope === 'Hold'
+          ? 'Tracking on hold'
+          : a.mode === 'attach'
+            ? 'Open Review for automatic estimates'
+            : e.review.status === 'Reviewed'
+              ? 'Tracking complete'
+              : 'Verify phase timing in Review'}
+        {a.warnings?.length ? ' · ' + a.warnings.join(' · ') : ''}
+      </small>
+    )
+  }
   const first =
     items.find((e) => id(e) === left) ?? items.find(usable) ?? items[0]
   const second =
@@ -157,7 +241,8 @@ export default function ShotLibrary() {
         ? prev.map((v) => (id(v) === id(e) ? e : v))
         : [e, ...prev],
     )
-    if (!editing || editing.evidence.shot !== e.evidence.shot) choose(e)
+    if (working(e) || !editing || editing.evidence.shot !== e.evidence.shot)
+      choose(e)
     if (!active(e)) {
       showBrowse(true)
       setState(e.review.status)
@@ -165,7 +250,11 @@ export default function ShotLibrary() {
       setSearch('')
       setQuality('All grades')
     }
-    notify(id(e) + ' saved · ' + e.review.status + ' · v' + e.revision)
+    notify(
+      working(e)
+        ? ''
+        : id(e) + ' saved · ' + e.review.status + ' · v' + e.revision,
+    )
   }
   function selectShot(shot: Clip['shot']) {
     const group = items.filter((e) => e.evidence.shot === shot)
@@ -224,6 +313,7 @@ export default function ShotLibrary() {
           <Button
             icon="tag"
             data-variant="primary"
+            disabled={working(first)}
             onClick={() => opened(first)}
           >
             Review clip A
@@ -282,7 +372,7 @@ export default function ShotLibrary() {
             </Button>
             <Button
               data-size="sm"
-              disabled={!list.length}
+              disabled={!list.length || list.some(working)}
               onClick={() => download(list, true)}
             >
               Export references
@@ -324,11 +414,16 @@ export default function ShotLibrary() {
                       ? ' · ' + e.review.grade
                       : ''}
                   </small>
+                  {status(e)}
                   <div className="sl-row">
                     <Button data-size="sm" onClick={() => choose(e)}>
                       Compare
                     </Button>
-                    <Button data-size="sm" onClick={() => opened(e)}>
+                    <Button
+                      data-size="sm"
+                      disabled={working(e)}
+                      onClick={() => opened(e)}
+                    >
                       Review
                     </Button>
                   </div>
@@ -399,24 +494,29 @@ export default function ShotLibrary() {
                     )}
                     <small>{c.view}</small>
                     <span className="sl-grow" />
-                    <Button data-size="sm" onClick={() => opened(e)}>
+                    <Button
+                      data-size="sm"
+                      disabled={working(e)}
+                      onClick={() => opened(e)}
+                    >
                       Review {k}
                     </Button>
                   </div>
                   <ShotFilm
-                    key={String(video) + String(bones)}
+                    key={String(video) + String(bones) + String(e.bundle)}
                     entry={e}
                     phase={phase}
                     video={video}
                     bones={bones}
                     second={!!i}
                   />
+                  {e.analysis && <div className="sl-hint">{status(e)}</div>}
                   {(!usable(e) ||
                     c.scope !== 'Full body' ||
-                    c.source === 'upload') && (
+                    (c.source === 'upload' && !e.analysis)) && (
                     <p className="sl-hint">
                       {e.review.status} · {c.scope}
-                      {c.source === 'upload'
+                      {c.source === 'upload' && !e.analysis
                         ? ' · Manual timing and measurements'
                         : ''}
                     </p>
