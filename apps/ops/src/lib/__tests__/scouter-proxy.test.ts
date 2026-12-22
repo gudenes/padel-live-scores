@@ -2,6 +2,9 @@ import {expect,it,vi} from 'vitest'
 import {NextRequest} from 'next/server'
 vi.mock('@/lib/auth',()=>({auth:(callback:unknown)=>callback}))
 import {proxy} from '../../proxy'
+import {completeMatchCsvParts,fullMatchVisionData} from '../scouting/full-match-data'
+import {completeMatchJsonBlob} from '../scouting/json-export'
+import type {AnalysisResult} from '../scouting/use-analysis-result'
 async function request(path:string,method='GET',user:any={id:'scout',isScouter:true}){
  const req=new NextRequest('https://admin.test'+path,{method}) as any
  req.auth=user?{user}:null
@@ -48,5 +51,39 @@ it('allows the public court background for both staff roles without opening arbi
   for(const method of ['GET','HEAD']) expect((await request('/scouting/court-empty.webp',method,user)).status).toBe(200)
   expect((await request('/scouting/court-empty.webp','POST',user)).status).toBe(403)
   expect((await request('/scouting/private.webp','GET',user)).status).toBe(403)
+ }
+})
+
+it.each([{id:'scout',isScouter:true},{id:'viewer',isViewer:true}])('allows full JSON and CSV exports through the proxy for $id',async user=>{
+ const id='11111111-1111-4111-8111-111111111111'
+ const assetBase='/api/internal/lab-vision/assets/'+id+'/'
+ const analysis={id,videoId:'video',assetBase,manifest:{start:0.02,end:10014.014667,movement:{version:1}}} as AnalysisResult
+ const fetcher=vi.fn(async (path:string)=>{
+  const permission=await request(path,'GET',user)
+  if(permission.status!==200)return permission
+  if(path.includes('/shot-map/'))return Response.json({events:[]})
+  if(path.includes('/movement-'))return Response.json({data:{p0:[]},motion:{p0:[]}})
+  return Response.json({rows:[]})
+ })
+ vi.stubGlobal('fetch',fetcher)
+ try{
+  const computerVision=await fullMatchVisionData(id,false,analysis)
+  expect(computerVision.trackingChunks).toHaveLength(167)
+  expect(computerVision.movementChunks).toHaveLength(167)
+  expect(fetcher).toHaveBeenCalledTimes(335)
+  const blob=await completeMatchJsonBlob({computerVision})
+  expect(JSON.parse(await blob.text()).computerVision.movementChunks[166].file).toBe('movement-166.json')
+  expect(completeMatchCsvParts({computerVision}).join('')).toContain('movement-166.json')
+ }finally{vi.unstubAllGlobals()}
+},15000)
+
+it('keeps published movement access read-only and limited to numbered JSON files',async()=>{
+ const base='/api/internal/lab-vision/assets/11111111-1111-4111-8111-111111111111/'
+ for(const user of [{id:'scout',isScouter:true},{id:'viewer',isViewer:true}]){
+  for(const method of ['GET','HEAD'])expect((await request(base+'movement-1000.json',method,user)).status).toBe(200)
+  for(const method of ['POST','PUT','PATCH','DELETE'])expect((await request(base+'movement-000.json',method,user)).status).toBe(403)
+  for(const file of ['movement-01.json','movement-12345.json','movement-manifest.json','movement-000.json/extra','movement-000.csv','secret.json']){
+   expect((await request(base+file,'GET',user)).status).toBe(403)
+  }
  }
 })
