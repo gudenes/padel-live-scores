@@ -5,6 +5,7 @@ export type ProjectPlayer={id:string;name:string}
 export type ProjectRule={field:'player'|'pair';players:ProjectPlayer[]}|{field:'tier'|'round'|'from'|'to';value:string}
 export type ProjectDefinition={match:'all'|'any';rules:ProjectRule[]}
 export type ScoutingProject=ProjectDefinition & {id:string;name:string;revision:number}
+export type ListedProject=ScoutingProject & {shared?:boolean;shares?:{id:string;email:string}[]}
 export class ProjectError extends Error {constructor(message:string,public status=400){super(message)}}
 export const isUuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)
 const object=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw new ProjectError('Invalid project.');return v as Record<string,unknown>}

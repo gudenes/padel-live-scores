@@ -17,3 +17,17 @@ All endpoints require scouting/report access and the signed-in account header. P
 ## Validation
 
 Run the Projects, project API, scouting project library, scouting permissions, and scouting navigation tests with the ops Vitest config. The SQL tests run against isolated PGlite databases. Browser fixture checks exercise the actual Projects component with mocked API responses; authenticated end-to-end verification requires a normal local sign-in.
+
+## Live sharing
+
+Apply 20261222143000_scouting_project_shares.sql before releasing the admin.
+An administrator can open a project they own, choose Share and give access to
+an active, linked staff email. No email is sent. The recipient sees the live
+definition under Shared with you. Refresh or refocus to see saved changes.
+Temporary list filters are personal. Only the owner can edit or delete the rules
+or remove access. Scouting sessions keep the existing assignment checks.
+
+The share handle is scoped to the signed-in recipient. Links alone grant no
+access. Suspending staff hides shares, restoring staff restores them, and
+removing access in Share permanently revokes that handle. Deleted projects
+are excluded from all lists. Local file previews do not support sharing.

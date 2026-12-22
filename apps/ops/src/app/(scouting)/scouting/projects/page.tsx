@@ -7,5 +7,5 @@ export const metadata={title:'Projects · Padel Labs'}
 export default async function Page(){
  const user=(await auth())?.user
  if(!user?.id||!canViewReports(user))redirect('/login')
- return <Projects userId={user.id} canScout={canScout(user)}/>
+ return <Projects userId={user.id} canScout={canScout(user)} canShare={!!user.isOperator}/>
 }

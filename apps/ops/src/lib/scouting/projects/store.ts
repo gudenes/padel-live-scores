@@ -1,5 +1,5 @@
 import {pgPool} from '@/lib/db'
-import {ProjectError,parseProject,type ScoutingProject,type ProjectMutation} from './rules'
+import {ProjectError,parseProject,type ScoutingProject,type ListedProject,type ProjectMutation} from './rules'
 import {mkdir,readFile,writeFile,rename} from 'node:fs/promises'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
@@ -27,9 +27,28 @@ const state=globalThis as typeof globalThis & {projectWriteQueue?:Promise<unknow
 const listSql='select id,name,definition,revision,deleted_at from public.scouting_projects where user_id=$1 order by created_at,id'
 type DbRow={id:string;name:string;definition:ScoutingProject;revision:number;deleted_at:string|null}
 const fromDb=(r:DbRow):RecordRow=>({...parseProject({...r.definition,id:r.id,name:r.name,revision:r.revision}),deleted:!!r.deleted_at})
-export async function listProjects(userId:string):Promise<ScoutingProject[]>{
- const rows=localProjectStorage()?await localRows(userId):(await pgPool().query<DbRow>(listSql,[userId])).rows.map(fromDb)
- return rows.filter(r=>!r.deleted).map(({deleted:_,...p})=>p)
+// Shared handles use a separate namespace. The mutation parser accepts only UUIDs,
+// and the write path below always reads the actor's own rows, including tombstones.
+const visibleSql=`select p.id,p.name,p.definition,p.revision,p.deleted_at,p.created_at,null::uuid as share_id,
+ (select json_agg(json_build_object('id',s.id,'email',u.email) order by s.created_at)
+  from public.scouting_project_shares s join public.users u on u.id=s.recipient_id
+  where s.owner_id=p.user_id and s.project_id=p.id) as shares
+ from public.scouting_projects p where p.user_id=$1 and p.deleted_at is null
+ union all
+ select p.id,p.name,p.definition,p.revision,p.deleted_at,s.created_at,s.id,null
+ from public.scouting_project_shares s
+ join public.scouting_projects p on p.user_id=s.owner_id and p.id=s.project_id
+ join public.scouting_staff_grants g on g.user_id=s.recipient_id and g.status='active'
+ where s.recipient_id=$1 and p.deleted_at is null
+ order by created_at,id`
+export async function listProjects(userId:string):Promise<ListedProject[]>{
+ if(localProjectStorage())return (await localRows(userId)).filter(r=>!r.deleted).map(({deleted:_,...p})=>p)
+ const {rows}=await pgPool().query<DbRow & {share_id:string|null;shares:ListedProject['shares']}>(visibleSql,[userId])
+ return rows.map(row=>{
+  const {deleted:_,...project}=fromDb(row)
+  if(row.share_id)return {...project,id:'shared-'+row.share_id,shared:true}
+  return row.shares?.length?{...project,shares:row.shares}:project
+ })
 }
 export async function mutateProjects(userId:string,mutation:ProjectMutation){
  if(localProjectStorage()){
