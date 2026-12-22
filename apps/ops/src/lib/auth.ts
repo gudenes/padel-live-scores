@@ -12,6 +12,7 @@
 import NextAuth from 'next-auth'
 import {headers} from 'next/headers'
 import {adminRequestOrigin, PRIMARY_ADMIN_ORIGIN} from './admin-origins'
+import { approveScoutGoogleSignIn } from './scout-google-link'
 import { sessionCookie } from './auth-cookie'
 import Google from 'next-auth/providers/google'
 import Resend from 'next-auth/providers/resend'
@@ -27,6 +28,7 @@ import { pgPool } from './db'
 
 export const { handlers, auth, signIn, signOut } = NextAuth(async request => {
   const origin = adminRequestOrigin(request?.headers ?? await headers(), process.env.NODE_ENV === 'production')
+  const cookie = sessionCookie(process.env.NODE_ENV === 'production',origin)
   return {
   adapter: PostgresAdapter(pgPool()),
   providers: [
@@ -88,6 +90,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth(async request => {
     maxAge: 30 * 24 * 60 * 60,
   },
   callbacks: {
+    async signIn({ account, profile }) {
+      const hasSessionCookie = request?.cookies.getAll().some(({name}) =>
+        name === cookie.name || name.startsWith(cookie.name + '.')) ?? false
+      return approveScoutGoogleSignIn({ account, profile, hasSessionCookie })
+    },
     // JWT callback fires on every request. On initial sign-in `user` is
     // populated and we copy its id onto the token; subsequent calls only get
     // `token`. This is the canonical JWT-strategy pattern.
@@ -115,7 +122,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth(async request => {
       return session
     },
   },
-  cookies: {sessionToken:sessionCookie(process.env.NODE_ENV === 'production',origin)},
+  cookies: {sessionToken:cookie},
   // Google keeps its existing registered callback; signed OAuth state returns to the initiating host.
   redirectProxyUrl: process.env.NODE_ENV === 'production' ? PRIMARY_ADMIN_ORIGIN + '/api/auth' : undefined,
   trustHost: true,
