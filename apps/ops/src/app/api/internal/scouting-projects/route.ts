@@ -1,6 +1,7 @@
 import {auth} from '@/lib/auth'
 import {canViewReports} from '@/lib/scouting-permissions'
 import {hasAdminRequestOrigin} from '@/lib/admin-request-origin'
+import {changeProjectShare} from '@/lib/scouting/projects/sharing'
 import {pgPool} from '@/lib/db'
 import {listProjects,mutateProjects,localProjectStorage} from '@/lib/scouting/projects/store'
 import {parseDefinition,parseMutation,ProjectError} from '@/lib/scouting/projects/rules'
@@ -22,6 +23,11 @@ export async function POST(request:Request){
  let body
  try{const raw=await request.text();if(raw.length>20000)return json({error:'Request is too large.'},413);body=JSON.parse(raw);if(!body||typeof body!=='object')throw Error('Invalid request.')}catch{return json({error:'Invalid request.'},400)}
  try{
+  if(body.action==='share'||body.action==='revoke'){
+   if(!user.isOperator)return json({error:'Administrator access required.'},403)
+   await changeProjectShare(user.id,body)
+   return json({projects:await listProjects(user.id),local:false})
+  }
   if(body.action==='preview'||body.action==='results'){
    const definition=body.action==='preview'?parseDefinition(body.definition):(await listProjects(user.id)).find(p=>p.id===body.id)
    if(!definition)throw new ProjectError('Project not found.',404)

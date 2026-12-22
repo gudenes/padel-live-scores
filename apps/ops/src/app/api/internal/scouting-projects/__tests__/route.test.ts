@@ -40,3 +40,16 @@ it('allows scoped staff to use only the project page and account-preference meth
   expect(scouterRouteAllowed('/api/internal/scouting-projects','DELETE',viewer)).toBe(false)
  }
 })
+it('allows a scouter to load a live share but forbids changing it or granting access',async()=>{
+ mocks.auth.mockResolvedValue({user:{id:user.id,isScouter:true}})
+ const id='shared-00000000-0000-4000-8000-000000000003'
+ mocks.list.mockResolvedValue([{id,shared:true,name:'Finals',revision:1,match:'all',rules:[{field:'tier',value:'finals'}]}])
+ mocks.load.mockResolvedValue({counts:{total:1},matches:[]})
+ expect((await POST(request({action:'results',id}))).status).toBe(200)
+ for(const action of ['share','revoke'])expect((await POST(request({action,id}))).status).toBe(403)
+ expect((await POST(request({action:'delete',id,revision:1}))).status).toBe(400)
+ expect(mocks.mutate).not.toHaveBeenCalled()
+ mocks.list.mockResolvedValue([])
+ expect((await POST(request({action:'results',id}))).status).toBe(404)
+ expect(mocks.load).toHaveBeenCalledTimes(1)
+})
