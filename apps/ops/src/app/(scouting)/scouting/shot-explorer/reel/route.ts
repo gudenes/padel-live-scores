@@ -4,8 +4,6 @@ import { videoUuid } from '@/lib/scouting/match-video'
 import { reelSource } from '../frames'
 import { recording } from '../data'
 import { verifiedCamera, type Assets } from '../reel-model'
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
 
 const denied = (status: number) =>
   new Response(null, { status, headers: { 'Cache-Control': 'private, no-store' } })
@@ -30,17 +28,17 @@ export async function GET(req: Request) {
     return denied(400)
   try {
     const key = { id, video, revision }
-    const source = await reelSource(key)
-    if (!source) return denied(404)
     const record = await recording(key)
-    if (!record || source.bytes !== record.bytes) return denied(409)
+    if (!record) return denied(409)
     const point = record.timeline.find((p) => p.id === rally && p.number === n)
     if (!point) return denied(409)
-    const raw = JSON.parse(await readFile(path.join(source.directory, n + '.json'), 'utf8'))
+    const source = await reelSource(key)
+    if (!source) return denied(404)
+    if (source.bytes !== record.bytes || source.points !== record.timeline.length) return denied(409)
+    const { raw, mask: png } = await source.load(n)
     if (!verifiedCamera(raw, point)) return denied(409)
     const { first, finish, serve, center, gap, before, after } = raw
-    const mask =
-      'data:image/png;base64,' + (await readFile(path.join(source.directory, 'mask.png'), 'base64'))
+    const mask = 'data:image/png;base64,' + png.toString('base64')
     const body: Assets = { first, finish, serve, center, gap, before, after, mask, bytes: source.bytes }
     return Response.json(body, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch {

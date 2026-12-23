@@ -5,7 +5,8 @@ import { scoutingDocument } from '../../../../../../../extensions/scouting-video
 import { catalog, type Rally, type Entry } from './catalog'
 import { videoStorageReady } from '@/lib/match-video-storage'
 import { access } from 'node:fs/promises'
-import { hasFrames, featuredShots, reelSource, type SourceKey } from './frames'
+import { hasFrames, featuredShots, reelSource } from './frames'
+import type { SourceKey } from './reel-storage'
 
 // Use the same clock as Video Review. Only an exact processed upload is
 // eligible. An alternate broadcast for the same match may have different cuts.
@@ -85,6 +86,13 @@ export async function loadShots(entry: Entry) {
       () => true,
       () => false,
     ))
-  const canCreate = available && (await reelSource(entry))?.bytes === record.bytes
+  // A storage outage must never hide the scouting report.
+  const source = available
+    ? await reelSource(entry).catch(() => {
+        console.warn('Shot Explorer could not check reel availability', entry.video)
+        return null
+      })
+    : null
+  const canCreate = source?.bytes === record.bytes && source.points === timeline.length
   return { points, frames, canCreate, picks: frames ? await featuredShots(entry) : [], available }
 }
