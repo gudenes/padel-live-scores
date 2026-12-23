@@ -6,6 +6,7 @@ import ShareReport from "./ShareReport";
 import MethodologyGuide from "@/components/scouting/MethodologyGuide";
 import {ScoutingBackLink} from "@/components/scouting/ScoutingNavigation";
 import { useRouter } from "next/navigation";
+import type {InitialReport} from "@/lib/scouting/report-session";
 import { savedReport, type SavedSession } from "@/lib/scouting/saved-report";
 import {fullMatchVisionData, fullExportDefinitions, completeMatchCsvParts} from "@/lib/scouting/full-match-data";
 import { completeMatchExport } from "@/lib/scouting/complete-match-export";
@@ -44,6 +45,7 @@ export default function SavedScoutingReport({
   manual = false,
   liveReview = false,
   context = emptyContext,
+  initialReport,
 }: {
   matchId: string;
   userId?: string;
@@ -51,6 +53,7 @@ export default function SavedScoutingReport({
   manual?: boolean;
   liveReview?: boolean;
   context?: ReportContext;
+  initialReport?: InitialReport;
 }) {
   const router = useRouter();
   const [canResume,setCanResume]=useState(false)
@@ -76,6 +79,15 @@ export default function SavedScoutingReport({
     setError("");
     setScope("all");
     async function load() {
+      if (!manual && !liveReview && initialReport !== undefined) {
+        if (initialReport) {
+          const {source, session, canResume} = initialReport;
+          setReport(savedReport(session, source));
+          setCanResume(canResume);
+          setResumeInExtension((session.document as {captureMode?: string}).captureMode !== "standalone");
+        }
+        return;
+      }
       for (const source of (manual || liveReview ? ["video"] : ["video", "admin"]) as (
         | "video"
         | "admin"
@@ -118,7 +130,7 @@ export default function SavedScoutingReport({
       active = false;
       controller.abort();
     };
-  }, [matchId, manual, liveReview, attempt]);
+  }, [matchId, manual, liveReview, attempt, initialReport]);
   const data = report ? reportView(report, context, methodology) : null;
   const pbp = officialPoints(context),
     hasMatch = (context.players?.length ?? 0) > 0,
@@ -228,7 +240,7 @@ export default function SavedScoutingReport({
           hasPbp={!!pbp.length}
           onRefresh={() => {
             router.refresh();
-            setAttempt((n) => n + 1);
+            if (initialReport === undefined) setAttempt((n) => n + 1);
           }}
           onJson={() => void exportAll("json")}
           onAllCsv={() => void exportAll("csv")}

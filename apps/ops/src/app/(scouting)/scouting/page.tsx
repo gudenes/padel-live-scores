@@ -3,7 +3,7 @@ import {ScoutingBackLink} from '@/components/scouting/ScoutingNavigation'
 import {Icon} from '@/components/IconSprite'
 import MethodologyGuide from "@/components/scouting/MethodologyGuide"
 import Link from 'next/link'
-import {auth} from '@/lib/auth'
+import {scoutingSession} from '@/lib/scouting/request-session'
 import {canViewReports} from '@/lib/scouting-permissions'
 import {redirect} from 'next/navigation'
 import {pgPool} from '@/lib/db'
@@ -19,7 +19,7 @@ import styles from './library.module.css'
 export const dynamic='force-dynamic'
 export const metadata={title:'Matches · Padel Labs'}
 export default async function Page({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
- const user=(await auth())?.user;if(!canViewReports(user))redirect('/login')
+ const user=(await scoutingSession())?.user;if(!canViewReports(user))redirect('/login')
  const params=await searchParams
  if(Object.keys(params).length===0)redirect("/scouting?view=all")
  const today=catalogDay()
@@ -68,6 +68,6 @@ export default async function Page({searchParams}:{searchParams:Promise<Record<s
  </section>
  <div className={styles.resultsHeading}><div><h2>{watchlist?'My Watchlist':mine?'My scouts':player?'Player matches':date===today?'Today’s matches':date?'Matches · '+new Date(date+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'All matches'}</h2><span className={styles.sortNote}>{(player||watchlist)&&filters.assistant!=='1'?`${rows.length} matches · Live, upcoming, then recent`:`Newest dates · Earliest scheduled time first (Madrid) · ${MATCH_PAGE_SIZE} per page`}</span></div></div>
  <div className={styles.grid}>
- {failed?<p role="alert">Could not load matches. Please retry; your scouting data remains saved.</p>:!rows.length?<section className={styles.emptyMatches} aria-labelledby="empty-matches-title"><div className={styles.emptyMatchIcon} aria-hidden="true"><Icon id={watchlist&&!watched?'users':date?'today':'search'}/></div><h3 id="empty-matches-title">{watchlist&&!watched?'Build your match watchlist':date===today?'No matches found for today':date?'No matches found for this date':'No matches found'}</h3><p>{watchlist&&!watched?'Follow players from their profiles to see their matches here.':'Try another date or clear your filters to explore more matches.'}</p><div className={styles.emptyMatchActions}>{watchlist&&!watched&&<Link className="ui-btn" data-variant="primary" href="/scouting/players">Find players to follow</Link>}{date&&<Link className="ui-btn" data-variant="primary" href={catalogUrl(filters,{date:'',page:1})}>Browse all dates</Link>}<Link className="ui-btn" data-variant={date?'default':'primary'} href={catalogUrl(catalogFilters({tournament,tournamentLabel}))}>{watchlist&&!watched?'Explore all matches':'Clear all filters'}</Link></div></section>:rows.map(r=><CompactMatchCard key={r.kind+r.match_id} row={r} user={user}/>)}</div>
+ {failed?<p role="alert">Could not load matches. Please retry; your scouting data remains saved.</p>:!rows.length?<section className={styles.emptyMatches} aria-labelledby="empty-matches-title"><div className={styles.emptyMatchIcon} aria-hidden="true"><Icon id={watchlist&&!watched?'users':date?'today':'search'}/></div><h3 id="empty-matches-title">{watchlist&&!watched?'Build your match watchlist':date===today?'No matches found for today':date?'No matches found for this date':'No matches found'}</h3><p>{watchlist&&!watched?'Follow players from their profiles to see their matches here.':'Try another date or clear your filters to explore more matches.'}</p><div className={styles.emptyMatchActions}>{watchlist&&!watched&&<Link className="ui-btn" data-variant="primary" href="/scouting/players">Find players to follow</Link>}{date&&<Link className="ui-btn" data-variant="primary" href={catalogUrl(filters,{date:'',page:1})}>Browse all dates</Link>}<Link className="ui-btn" data-variant={date?'default':'primary'} href={catalogUrl(catalogFilters({tournament,tournamentLabel}))}>{watchlist&&!watched?'Explore all matches':'Clear all filters'}</Link></div></section>:rows.map(r=><CompactMatchCard key={r.kind+r.match_id} row={r} user={user} scoutingSummary={r.cardSummary}/>)}</div>
  {!failed&&(rows.length>0||page>1)&&(filters.assistant==='1'||(!player&&!watchlist))&&<nav className={styles.pagination} aria-label="Match pages"><span>{rows.length?`Showing ${(page-1)*MATCH_PAGE_SIZE+1}–${(page-1)*MATCH_PAGE_SIZE+rows.length}`:'0 matches'} · Page {page}</span><div>{page>1&&<Link className="ui-btn" href={pageUrl(page-1)}>Previous</Link>}{hasNext&&<Link className="ui-btn" data-variant="primary" href={pageUrl(page+1)}>Next</Link>}</div></nav>}</div></MatchAssistant></main>
 }

@@ -1,3 +1,4 @@
+import { isUserOperator } from './operators'
 import { pgPool } from './db'
 
 export type StaffRole = 'viewer' | 'scouter' | 'admin'
@@ -25,3 +26,19 @@ export async function bindScoutingGrant(userId: string, verifiedByProvider = fal
 }
 
 export async function isUserScouter(userId: string) { return (await staffRole(userId)) === 'scouter' }
+
+// Resolve both sources in a single trip. Operators retain precedence even
+// when their account also has a limited scouting grant.
+export async function sessionRole(userId: string): Promise<StaffRole | null> {
+  try {
+    const {rows} = await pgPool().query(
+      `select case when exists(select 1 from public.operators where user_id=$1)
+         then 'admin' else (select role::text from public.scouting_staff_grants
+           where user_id=$1 and status='active' limit 1) end as role`, [userId])
+    return rows[0]?.role ?? null
+  } catch (error) {
+    if ((error as {code?:string}).code !== '42P01') throw error
+    // An older schema may not have the grants table yet.
+    return await isUserOperator(userId) ? 'admin' : null
+  }
+}

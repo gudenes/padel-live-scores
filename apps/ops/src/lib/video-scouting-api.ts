@@ -1,3 +1,4 @@
+import {invalidateIntelligence} from '@/lib/scouting/intelligence/cache'
 import {canScout,canViewReports,canWriteSession} from '@/lib/scouting-permissions'
 import {auth} from '@/lib/auth'
 import {verifyScoutingProof} from '@/lib/scouting-extension-auth'
@@ -66,6 +67,7 @@ async function POST(req:Request,ctx:{params:Promise<{id:string}>}){
   if(saved.error?.code==='42501')return json({error:'Access or assignment changed. Your local copy is retained.'},403)
   if(saved.error?.code==='23505'||!saved.error&&!saved.data)return json({error:'This match was changed elsewhere. Your local copy is retained.'},409)
   if(saved.error)throw Error('Could not save. Your local copy is retained.')
+  invalidateIntelligence()
   return json({revision:saved.data!.revision,score:summary.score,savedAt:updatedAt})
  }catch(e){return json({error:e instanceof Error?e.message:'Could not save.'},503)}
 }

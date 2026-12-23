@@ -47,3 +47,32 @@ it('resolves reusable profile avatars without changing saved match player IDs', 
   expect(result.avatars[local]).toBe('https://example.com/avatar.png');
   expect(result.players?.[0].id).toBe(local);
 });
+
+it('loads official context in one trip and preserves roster and score order',async()=>{
+  auth.mockResolvedValue({user:{isViewer:true}})
+  query.mockResolvedValue({rows:[{player_ids:['a','b','c','d'],avatars:[{id:'b',name:'B'},{id:'a',name:'A'}],
+    pbp:[{id:'first'}],sets:[{a:6,b:2}],games:[{game_number:1}]}]})
+  const result=await reportContext(id)
+  expect(query).toHaveBeenCalledTimes(1)
+  expect(result.players?.map(p=>p.name)).toEqual(['A','B','Player TBC','Player TBC'])
+  expect(result.sets).toEqual([{a:6,b:2}])
+  expect(result.pbp).toEqual([{id:'first'}])
+})
+
+it('does not expose sessions to non-viewers or grant resume to a viewer',async()=>{
+  const {reportSession}=await import('../report-session')
+  auth.mockResolvedValue(null)
+  expect(await reportSession(id)).toBeUndefined()
+  expect(query).not.toHaveBeenCalled()
+  auth.mockResolvedValue({user:{isViewer:true}})
+  query.mockResolvedValue({rows:[{source:'video',assigned_scouter_user_id:'owner',updated_at:'2026-10-10',players:[],document:{},revision:2}]})
+  const value=await reportSession(id)
+  expect(value?.canResume).toBe(false)
+  expect(value?.session).not.toHaveProperty('assigned_scouter_user_id')
+  auth.mockResolvedValue({user:{isScouter:true,id:'owner'}})
+  expect((await reportSession(id))?.canResume).toBe(true)
+  query.mockResolvedValue({rows:[]})
+  expect(await reportSession(id)).toBeNull()
+  query.mockRejectedValue(Error('unavailable'))
+  expect(await reportSession(id)).toBeUndefined()
+})

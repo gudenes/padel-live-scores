@@ -20,8 +20,7 @@ import Credentials from 'next-auth/providers/credentials'
 import { verifyPassword } from './password'
 import { check as rateLimitCheck } from './rate-limit'
 import { getClientIp } from './client-ip'
-import { isUserOperator } from './operators'
-import { bindScoutingGrant, staffRole } from './staff-access'
+import { bindScoutingGrant, sessionRole } from './staff-access'
 import { sendSignInEmail } from './email/sign-in'
 import PostgresAdapter from '@auth/pg-adapter'
 import { pgPool } from './db'
@@ -113,9 +112,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth(async request => {
       if (userId && session.user) {
         session.user.id = userId
         session.user.mcpEmailVerified = token.mcpEmailVerified === true
-        session.user.isOperator = await isUserOperator(userId)
-        const role = session.user.isOperator ? null : await staffRole(userId)
-        session.user.isOperator = session.user.isOperator || role === 'admin'
+        const role = await sessionRole(userId)
+        session.user.isOperator = role === 'admin'
         session.user.isScouter = role === 'scouter'
         session.user.isViewer = role === 'viewer'
       }
