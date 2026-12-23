@@ -175,3 +175,8 @@
 .teamSummary{width:100%;border-collapse:collapse;font-size:13px}.teamSummary th,.teamSummary td{padding:10px 12px;border-bottom:1px solid var(--border-inner);text-align:right;font-variant-numeric:tabular-nums}.teamSummary th:first-child{text-align:left}.teamSummary thead th{max-width:260px}.teamSummary td{font-weight:700}
 
 .insights>section,.insights>div{min-width:0}.teamSummary{table-layout:fixed}.teamSummary th:first-child{width:40%}.teamSummary th{overflow-wrap:anywhere}@media(max-width:600px){.teamSummary th,.teamSummary td{font-size:11px;padding:8px 5px}}
+
+.opening { margin-block: .6rem; font-size: .875rem }
+.opening summary { cursor: pointer; font-weight: 600 }
+.opening label { display: grid; gap: .25rem; margin-block: .6rem }
+.opening select, .opening input { width: 100%; min-width: 0 }

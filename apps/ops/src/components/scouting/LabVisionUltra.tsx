@@ -12,10 +12,17 @@ const groups = [
 export default function LabVisionUltra() {
   return <>
     <div className={styles.intro}>
-      <span className={styles.eyebrow}>LabVision Ultra · Counting rules 1.0</span>
+      <span className={styles.eyebrow}>LabVision Ultra · Counting rules 1.3</span>
       <h3>How we count a point from video</h3>
       <p>Start in Codex with the match video and an unscouted match ID. Confirm the four players, partners, court ends, serving order, scoring rule and video clock. Skip replays, warmups and breaks. Count a rally that spans two clips once.</p>
     </div>
+    <details className={styles.intro}>
+      <summary>Serve and return · optional observations</summary>
+      <p>Use the first floor bounce of the serve that starts play. Divide the 5 m box into equal thirds from the centre line toward the glass (T, middle, wide). Measure depth in thirds of the 6.95 m from the net. Record both distances in metres only when visible and calibrated. If the bounce is hidden, use the incoming path only when the plausible landing range stays within one third. Leave estimated coordinates and depth blank. Mark uncertain directions unknown. Leave unobserved fields blank.</p>
+      <p>Record body pressure relative to the receiver and actual side glass contact separately. The first fault marks a second serve. Record reasons for each fault separately. Lets repeat the attempt. Double faults have no live placement or return.</p>
+      <p>For the first reply, record forehand or backhand, low ball or lob, drive, block, slice, chiquita or other technique, direction (parallel, middle or cross-court), depth in thirds of the 10 m half and contact before or after glass. Use the existing outcome for winners and errors. A third shot indicates a return in play.</p>
+      <p>All details are optional in manual scouting. Report observed counts and coverage. Exclude unknown placements from directional percentages.</p>
+    </details>
     <div className={styles.explainGrid}>
       <article><span className={styles.eyebrow}>01 · Direct finish</span><h4>Winner</h4>
         <p>The shot ends play directly. Check for a touch or deflection in slow motion. A missed swing alone cannot tell us whether the ball was playable.</p></article>

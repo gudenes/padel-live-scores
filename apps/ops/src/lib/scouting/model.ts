@@ -1,3 +1,4 @@
+import {validateOpening,type Opening} from './opening'
 import {shots,type Shot,type ShotSide,type ReturnType,type ReturnFailure,returnTypes,returnFailures} from './shots'
 import { apply, createInitialState, type DeuceRule, type MatchState, type PlayerIndex } from './scoring'
 
@@ -10,14 +11,14 @@ export type Outcome = 'winner' | 'forced' | 'unforced'
 export interface ScoreSeed { sets:{a:number;b:number}[]; game:{a:number|'Adv';b:number|'Adv'}; phase:'playing'|'tiebreak'; returns:number; server:Player }
 export type CourtSetup = Pick<ScoutDoc,'rule'|'firstServer'|'otherServer'|'near'>
 export type Event = { id:string; at:string } & (
-  | {kind:'point'; player:Player; outcome:Outcome; smash:boolean; smashAttemptId?:string; shot?:Shot; side?:ShotSide;returnType?:ReturnType;returnFailure?:ReturnFailure; assistBy?:Player; forcedBy?:Player;previousPlayer?:Player;previousShot?:Shot;netTouch?:boolean; outsideRecoveryBy?:Player[];recovery?:boolean;smashRecovery?:boolean;netCord?:'lucky'|'unlucky'}
+  | {kind:'point'; opening?:Opening; player:Player; outcome:Outcome; smash:boolean; smashAttemptId?:string; shot?:Shot; side?:ShotSide;returnType?:ReturnType;returnFailure?:ReturnFailure; assistBy?:Player; forcedBy?:Player;previousPlayer?:Player;previousShot?:Shot;netTouch?:boolean; outsideRecoveryBy?:Player[];recovery?:boolean;smashRecovery?:boolean;netCord?:'lucky'|'unlucky'}
   | {kind:'smash'; player:Player}
   | {kind:'unclassified'; team:'a'|'b'}
   | {kind:'flip'} | {kind:'swap'; team:'a'|'b'}
   | {kind:'server'; player:Player}
   | {kind:'score'; seed:ScoreSeed}
   | {kind:'start'; scope:'match'|'observation'} | {kind:'game_start'}
-  | {kind:'rally_start'} | {kind:'first_fault'} | {kind:'double_fault'}
+  | {kind:'rally_start'} | {kind:'first_fault'} | {kind:'double_fault';opening?:Opening}
   | {kind:'pair_arrived'; team:'a'|'b'}
   | {kind:'court_setup'; settings:CourtSetup}
   | {kind:'undo'}
@@ -54,6 +55,10 @@ export function validateDoc(raw:unknown):ScoutDoc {
     if(e.kind==='start'&&!['match','observation'].includes(e.scope))throw Error('Invalid clock scope.')
     if(e.kind==='score')validateSeed(e.seed)
     if(e.kind==='court_setup'){const c=e.settings;if(!c||!['star-point','golden-point','advantage'].includes(c.rule)||!player(c.firstServer)||!player(c.otherServer)||teamOf(c.firstServer)===teamOf(c.otherServer)||!['a','b'].includes(c.near))throw Error('Invalid court setup.')}
+    if('opening' in e&&e.opening!==undefined){
+      if(e.kind!=='point'&&e.kind!=='double_fault')throw Error('Details require a completed point.')
+      validateOpening(e.opening,true,e.kind==='double_fault',e.kind==='point'&&e.shot==='serve')
+    }
     if(e.kind==='point'){
       if(e.shot!==undefined&&(!Object.hasOwn(shots,e.shot)||(e.shot==='smash')!==e.smash))throw Error('Invalid shot type.')
       if(e.side!==undefined&&!['forehand','backhand'].includes(e.side))throw Error('Invalid shot side.')
@@ -63,6 +68,7 @@ export function validateDoc(raw:unknown):ScoutDoc {
       if(e.previousShot!==undefined&&(e.previousPlayer===undefined||!Object.hasOwn(shots,e.previousShot)))throw Error('Previous stroke requires an opponent and valid shot.')
       if(e.previousPlayer!==undefined&&e.forcedBy!==undefined&&e.previousPlayer!==e.forcedBy)throw Error('Previous player and forced-error credit must agree.')
       if(e.outsideRecoveryBy!==undefined&&(!Array.isArray(e.outsideRecoveryBy)||e.outsideRecoveryBy.length>4||new Set(e.outsideRecoveryBy).size!==e.outsideRecoveryBy.length||e.outsideRecoveryBy.some(p=>!player(p))))throw Error('Invalid outside recovery attempt players.')
+      if(e.shot==='return'&&((e.opening?.returnSide&&e.side&&e.opening.returnSide!==e.side)||(e.opening?.returnType&&e.returnType&&e.opening.returnType!==e.returnType)))throw Error('Conflicting return observations.')
       if(e.returnType!==undefined&&(e.shot!=='return'||!Object.hasOwn(returnTypes,e.returnType)))throw Error('Invalid return type.')
       if(e.returnFailure!==undefined&&(e.shot!=='return'||!['forced','unforced'].includes(e.outcome)||!Object.hasOwn(returnFailures,e.returnFailure)))throw Error('Invalid return failure.')
       if(e.netTouch!==undefined&&typeof e.netTouch!=='boolean')throw Error('Invalid net touch tag.')

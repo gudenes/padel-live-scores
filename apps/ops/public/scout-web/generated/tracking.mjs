@@ -1,4 +1,5 @@
 // Generated from admin scouting. Run node extensions/scouting-video-overlay/sync-scoring.cjs
+import { validateOpening } from './opening.mjs';
 import { apply, isStarPoint } from './scoring.mjs';
 const player = (s) => [0, 2, 1, 3][s.servingPlayer];
 export const gameEnded = (a, b) => a.sets.some((s, i) => s.a !== b.sets[i]?.a || s.b !== b.sets[i]?.b);
@@ -109,6 +110,7 @@ export function createTracking() {
             }
             if (!winner)
                 return;
+            const opening = 'opening' in e && e.opening !== undefined ? validateOpening(e.opening, !!data.rally?.firstFaultAt, e.kind === 'double_fault', e.kind === 'point' && e.shot === 'serve') : undefined;
             const completedRally = data.rally;
             if (data.rally) {
                 const r = data.rally;
@@ -150,7 +152,7 @@ export function createTracking() {
                 }
             }
             const ended = gameEnded(before, after);
-            data.timeline.push({ id: e.id, at: e.at, number: data.timeline.length + 1, winner, server: player(before), player: e.kind === 'point' ? e.player : e.kind === 'double_fault' ? player(before) : null, outcome: e.kind === 'point' ? e.outcome : e.kind, smash: e.kind === 'point' && e.smash, ...(e.kind === 'point' ? { shot: e.shot, side: e.side, returnType: e.returnType, returnFailure: e.returnFailure, assistBy: e.assistBy, forcedBy: e.forcedBy, previousPlayer: e.previousPlayer, previousShot: e.previousShot, netTouch: e.netTouch, outsideRecoveryBy: e.outsideRecoveryBy, recovery: e.recovery, smashRecovery: e.smashRecovery, netCord: e.netCord } : {}), lead: (data.timeline.at(-1)?.lead ?? 0) + (winner === 'a' ? 1 : -1), before, after, star: p.star, breakPoint: p.breakPoint, breakConverted: ended && before.phase === 'playing' && winner === receiving, setPoint: p.setPoint, matchPoint: p.matchPoint, rallyStartedAt: completedRally?.startedAt ?? null, durationMs: completedRally ? duration(completedRally.startedAt, e.at) : null, firstFaultAt: completedRally?.firstFaultAt ?? null });
+            data.timeline.push({ id: e.id, ...(opening ? { opening } : {}), at: e.at, number: data.timeline.length + 1, winner, server: player(before), player: e.kind === 'point' ? e.player : e.kind === 'double_fault' ? player(before) : null, outcome: e.kind === 'point' ? e.outcome : e.kind, smash: e.kind === 'point' && e.smash, ...(e.kind === 'point' ? { shot: e.shot, side: e.side, returnType: e.returnType, returnFailure: e.returnFailure, assistBy: e.assistBy, forcedBy: e.forcedBy, previousPlayer: e.previousPlayer, previousShot: e.previousShot, netTouch: e.netTouch, outsideRecoveryBy: e.outsideRecoveryBy, recovery: e.recovery, smashRecovery: e.smashRecovery, netCord: e.netCord } : {}), lead: (data.timeline.at(-1)?.lead ?? 0) + (winner === 'a' ? 1 : -1), before, after, star: p.star, breakPoint: p.breakPoint, breakConverted: ended && before.phase === 'playing' && winner === receiving, setPoint: p.setPoint, matchPoint: p.matchPoint, rallyStartedAt: completedRally?.startedAt ?? null, durationMs: completedRally ? duration(completedRally.startedAt, e.at) : null, firstFaultAt: completedRally?.firstFaultAt ?? null });
             if (ended) {
                 const set = before.sets.at(-1);
                 data.games.push({ set: before.sets.length, game: set.a + set.b + 1, server: before.phase === 'playing' ? (data.gameServer ?? player(before)) : null, startedAt: data.gameStartedAt, endedAt: e.at, durationMs: duration(data.gameStartedAt, e.at), winner, tieBreak: before.phase !== 'playing', partial: data.gamePartial });

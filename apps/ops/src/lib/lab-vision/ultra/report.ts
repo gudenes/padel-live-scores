@@ -17,18 +17,18 @@ type Player = { id: string; name: string }
 export function readReport(id: string, input: unknown) {
   const b = input as Record<string, string>
   requireField(
-    b?.format === 'labvision-ultra/1.2' &&
+    ['labvision-ultra/1.2', 'labvision-ultra/1.3'].includes(b?.format) &&
       typeof b.manifest === 'string' &&
       typeof b.chart === 'string' &&
       videoUuid.test(b.jobId),
-    'Choose a LabVision Ultra 1.2 report package.'
+    'Choose a LabVision Ultra 1.2 or 1.3 report package.'
   )
   requireField(sha(b.manifest) === b.digest, 'The freeze receipt has changed.')
   const sums = JSON.parse(b.manifest)?.sums
   requireField(sums?.['chart.json'] === sha(b.chart), 'The chart has changed since review.')
   const c = JSON.parse(b.chart)
   requireField(
-    c?.version === '1.2' &&
+    ['1.2', '1.3'].includes(c?.version) && b.format === 'labvision-ultra/' + c.version &&
       c.purpose === 'first-report' &&
       !c.benchmark &&
       !c.postBenchmark &&

@@ -104,14 +104,14 @@ const chart = {
 const pretty = (x: unknown) => JSON.stringify(x, null, 2) + '\n'
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const a = compile(chart)
-function pack(c = chart) {
+function pack(c = chart, compiled = a) {
   const manifest = pretty({
     sums: {
       'chart.json': sha(pretty(c)),
-      'admin.json': sha(pretty({ revision: 0, writeId: c.runId, document: a.document })),
+      'admin.json': sha(pretty({ revision: 0, writeId: c.runId, document: compiled.document })),
     },
   })
-  return { jobId, chart: pretty(c), manifest, digest: sha(manifest), format: 'labvision-ultra/1.2' }
+  return { jobId, chart: pretty(c), manifest, digest: sha(manifest), format: 'labvision-ultra/' + c.version }
 }
 const packet = pack()
 const setup = {
@@ -209,6 +209,19 @@ beforeEach(() => {
   })
 })
 describe('Ultra first reports', () => {
+  it('previews optional 1.3 details and rejects mismatched versions or conflicting returns', async () => {
+    const next = structuredClone(chart)
+    next.version = '1.3'
+    next.points[0].opening = { servePlacement: 'wide', bounceX: 4, bounceY: 6, returnTechnique: 'slice' }
+    const result = compile(next)
+    expect(result.document.rallies[0]).toMatchObject({point:{opening:{servePlacement:'wide',returnSide:'forehand'}}})
+    const body = pack(next, result)
+    expect((await request('preview', body)).status).toBe(200)
+    expect((await request('preview', {...body, format:'labvision-ultra/1.2'})).status).toBe(400)
+    next.points[0].opening.returnSide = 'backhand'
+    expect(() => compile(next)).toThrow(/return contact/)
+    expect(inserted()).toHaveLength(0)
+  })
   it('previews without a write and checks the first save', async () => {
     expect(a.ready).toBe(true)
     expect(await (await request('preview')).json()).toMatchObject({

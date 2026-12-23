@@ -70,6 +70,15 @@ export function validateObservations(raw,r,server){
    return v;
   }).sort((a,b)=>a.index-b.index);
  }
+ const opening=r.point.opening;
+ if(opening){
+  const first=result.taps?.find(t=>t.index===0&&t.shot==='return');
+  const previous=r.point.previousShot==='return';
+  for(const [field,values] of [
+   ['returnSide',[first?.side,previous?result.previousSide:null]],
+   ['returnType',[first?.returnType,previous?result.previousReturnType:null]],
+  ])check(!opening[field]||values.every(v=>!v||opening[field]===v),'Conflicting return observations.');
+ }
  if(raw.changes!==undefined){
   check(Array.isArray(raw.changes)&&raw.changes.length<=500,'Invalid position changes.');
   result.changes=raw.changes.map(c=>{

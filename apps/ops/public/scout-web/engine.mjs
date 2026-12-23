@@ -297,7 +297,7 @@ export function engine({read,write:persist,discover,capture:captureVideo,seek,uu
         }
         case 'double-fault':{
           if(!state.pending||!state.connection||state.pending.finish)throw Error('Start a rally first.');
-          const point=validatePoint({player:match(state).server,outcome:'double_fault'},state.pending,match(state).server);
+          const point=validatePoint({player:match(state).server,outcome:'double_fault',opening:message.opening},state.pending,match(state).server);
           state.rallies.push({...finishRally(state.pending,await capture(state.connection)),point});state.pending=null;return save();
         }
         case 'touch':{

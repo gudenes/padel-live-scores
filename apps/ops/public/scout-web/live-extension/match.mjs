@@ -1,3 +1,4 @@
+import {validateOpening} from './generated/opening.mjs';
 import {validateCoachConfirmations} from './coach-model.mjs';
 import {replay} from './generated/model.mjs';
 import {pressure} from './generated/tracking.mjs';
@@ -40,7 +41,7 @@ export function scoutingDocument(state){
   for(const [i,a] of (r.attempts??[]).entries())push(r.id+'-smash-'+i,'smash',videoAt(a.snapshot),{player:a.player});
   if(!complete)return;
   const p=r.point,end=videoAt(r.end);
-  if(p.outcome==='double_fault')push(r.id,'double_fault',end);
+  if(p.outcome==='double_fault')push(r.id,'double_fault',end,p.opening?{opening:p.opening}:{});
   else {const attempt=p.smashAttemptIndex??(r.attempts??[]).findLastIndex(a=>a.player===p.player);push(r.id,'point',end,{...p,smash:p.shot==='smash',...(p.smashAlreadyCounted?{smashAttemptId:r.id+'-smash-'+attempt}:{})});}
  };
  for(const r of state.rallies){if(r.point&&!r.undone)addRally(r,true);adjust(r.id,videoAt(r.end??r.start));}
@@ -79,6 +80,8 @@ export function match(state){
 }
 export function validatePoint(raw,pending,server){
  const p={player:raw.player,outcome:raw.outcome};
+ if(raw.opening!==undefined)p.opening=validateOpening(raw.opening,!!pending.firstFault,p.outcome==='double_fault',raw.shot==='serve');
+ if(raw.shot==='return'&&((p.opening?.returnSide&&raw.side&&raw.side!==p.opening.returnSide)||(p.opening?.returnType&&raw.returnType&&raw.returnType!==p.opening.returnType)))throw Error('Conflicting return observations.');
  if(!Number.isInteger(p.player)||p.player<0||p.player>3||!['winner','unforced','forced','double_fault'].includes(p.outcome))throw Error('Choose a player and outcome.');
  if(p.outcome==='double_fault'){
   if(!pending.firstFault||p.player!==server)throw Error('Record the first fault before a double fault.');

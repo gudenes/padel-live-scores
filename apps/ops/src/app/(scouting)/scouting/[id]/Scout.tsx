@@ -9,7 +9,7 @@ import {isStarPoint} from '@/lib/scouting/scoring'
 import styles from './scout.module.css'
 import {DEFAULT_METHODOLOGY,type MethodologyId} from '@/lib/scouting/methodology'
 import Insights from './Insights'
-import ShotPicker,{type ShotDetails} from './ShotPicker'
+import ShotPicker,{OpeningFields,readOpening,type ShotDetails} from './ShotPicker'
 import {scoutingEventId} from '@/lib/scouting/event-id'
 import {historyJson} from '@/lib/scouting/history'
 import {sessionExport,pointsCsv,type ScoutPerson} from '@/lib/scouting/export'
@@ -146,7 +146,7 @@ function chooseOutcome(p:Player,outcome:Outcome){setWinnerChoice(p);setChosenOut
     return <div className={styles.half}><div className={styles.pairLabel}><span>Pair {team.toUpperCase()} · {near?'near':'far'}</span></div><div className={styles.players}>{ps.map(playerCard)}</div></div>
   }
   return <div className={styles.page} data-scout-focus={!!model?.ready&&focus} data-scout-ready={!!model?.ready} data-landscape-only={landscapeOnly} data-extra-tools={extras}>
-    {winnerChoice!==null&&<ShotPicker key={`${winnerChoice}-${chosenOutcome}`} name={players[winnerChoice].name} partner={players[winnerChoice^1].name} partnerId={(winnerChoice^1) as Player} outcome={chosenOutcome} attemptId={latestAttempt?.id} disabled={conflict||!clock?.rally} onCancel={()=>setWinnerChoice(null)} onConfirm={finishPoint}/>}
+    {winnerChoice!==null&&<ShotPicker firstFault={!!clock?.rally?.firstFaultAt} key={`${winnerChoice}-${chosenOutcome}`} name={players[winnerChoice].name} partner={players[winnerChoice^1].name} partnerId={(winnerChoice^1) as Player} outcome={chosenOutcome} attemptId={latestAttempt?.id} disabled={conflict||!clock?.rally} onCancel={()=>setWinnerChoice(null)} onConfirm={finishPoint}/>}
     {landscapeOnly&&<div className={styles.rotatePrompt} role="status"><span aria-hidden="true">↻</span><h2>Rotate your phone</h2><p>Landscape keeps the scoreboard and all four players together.</p><p>Your session stays open while you rotate.</p><Link href="/today">← Today</Link></div>}
     {(!model?.ready||view!=='court')&&<header className={styles.header}>
       <div className={styles.heading}><Link href="/today">← Today</Link><h1>Match scouting</h1>{sync&&<Pill tone={sync==='Saved'?'lime':'warn'}>{sync}</Pill>}</div>
@@ -205,7 +205,10 @@ function chooseOutcome(p:Player,outcome:Outcome){setWinnerChoice(p);setChosenOut
         <div className={styles.tools}>{!clock!.rally&&<Button variant="primary" aria-keyshortcuts="Space" disabled={conflict||model.score.phase==='finished'} onClick={()=>record({kind:'rally_start'})}>Start rally <kbd className={styles.shortcut}>Space</kbd></Button>}
 
         <Button disabled={conflict||!clock!.rally||!!clock!.rally.firstFaultAt} onClick={()=>record({kind:'first_fault'})}>First-serve fault</Button>
-        <Button variant="danger" disabled={conflict||!clock!.rally?.firstFaultAt} onClick={()=>{record({kind:'double_fault'});setWinnerChoice(null)}}>Double fault</Button></div>
+        <Button type="submit" form="double-fault-details" variant="danger" disabled={conflict||!clock!.rally?.firstFaultAt}>Double fault</Button></div>
+        {clock!.rally?.firstFaultAt&&<form key={clock!.rally.firstFaultAt} id="double-fault-details" onSubmit={e=>{e.preventDefault();if(!conflict&&clock!.rally?.firstFaultAt){record({kind:'double_fault',...readOpening(e.currentTarget,true,true)});setWinnerChoice(null)}}}>
+          <OpeningFields firstFault df/>
+        </form>}
       </section>
       </div>
       <fieldset className={styles.court} disabled={conflict||model.score.phase==='finished'} aria-label="Court and player scouting controls">{half(model.near==='a'?'b':'a',false)}<div className={styles.net}><span>NET · ends change automatically</span></div>{half(model.near,true)}</fieldset>

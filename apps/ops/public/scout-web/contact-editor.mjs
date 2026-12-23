@@ -1,3 +1,4 @@
+import {openingLabels,openingOptions,openingName,validateOpening} from './generated/opening.mjs';
 import {match} from './match.mjs';
 import {needsServerConfirmation} from './onboarding-model.mjs';
 
@@ -62,6 +63,41 @@ export function contactEditor({$,getState,shots,es=false}){
  const serveSide=select(service,tr('Serve side','Lado del saque'),sides);
  const serveLevel=select(service,tr('Serve confidence','Confianza del saque'),levels);
  const serveTime=input(service,tr('Serve · s','Saque · s'),'number');
+ function openingPanel(df){
+  const root=el('details'),fields={},lang=es?1:0;
+  root.className='contact-fields';
+  root.append(el('summary',df?tr('Double fault reasons · optional','Motivos de doble falta · opcional'):tr('Serve & return · optional','Saque y resto · opcional')));
+  if(!df)root.append(el('p',tr('Use the first bounce. T, middle and wide are equal thirds from the centre line. Leave uncertain fields blank.','Usa el primer bote. T, centro y abierto son tercios desde la línea central. Deja en blanco lo incierto.')));
+  for(const [key,labels] of Object.entries(openingLabels)){
+   if(df?!key.endsWith('FaultReason'):key==='secondFaultReason')continue;
+   const opts=openingOptions[key];
+   const field=opts?select(root,labels[lang],Object.fromEntries(opts.map(v=>[v,openingName(v,es)]))):input(root,labels[lang],'number');
+   field.name=key;
+   if(!opts)field.max=key==='bounceX'?'5':'6.95';
+   fields[key]=field;
+  }
+  let last;
+  function show(p,shot){
+   if(last!==p?.id){
+    last=p?.id;root.open=false;
+    for(const n of Object.values(fields))n.value='';
+   }
+   if(df){root.hidden=!p?.firstFault||!!p.finish;return}
+   fields.firstFaultReason.parentNode.hidden=!p.firstFault;
+   for(const [k,n] of Object.entries(fields))if(k.startsWith('return'))
+    n.parentNode.hidden=shot==='serve'||shot==='return'&&['returnSide','returnType'].includes(k);
+  }
+  function values(){
+   const opening={};
+   for(const [key,n] of Object.entries(fields))if(!n.parentNode.hidden&&n.value!=='')opening[key]=n.type==='number'?Number(n.value):n.value;
+   return Object.keys(opening).length?{opening:validateOpening(opening,!!getState().pending?.firstFault,df,false)}:{};
+  }
+  return {root,show,values};
+ }
+ const opening=openingPanel(false),faults=openingPanel(true);
+ extra.append(opening.root);
+ $('double-fault')?.parentNode.after(faults.root);
+ faults.root.hidden=true;
  const lets=input(extra,tr('Lets · seconds, comma separated','Lets · segundos, separados por comas'));
  const list=el('div');list.className='contact-fields';extra.append(list);
  let entries=[];
@@ -103,6 +139,7 @@ export function contactEditor({$,getState,shots,es=false}){
  extra.append(movement);
  function sync({step,shot,forcedBy,previousShot,autoServer,direct}){
   const state=getState(),p=state?.pending;if(!p?.finish)return;
+  opening.show(p,shot);
   const taps=p.touches??[],id=p.id+'/'+p.finish.player+'/'+p.finish.outcome;
   if(id!==identity){
    tip.textContent=tr('Leave uncertain details blank. Clock in seconds','Deja en blanco lo incierto. Tiempo en segundos')+' · '+(p.start?.time??0).toFixed(2)+'–'+(p.finish.end?.time??0).toFixed(2);
@@ -136,7 +173,7 @@ export function contactEditor({$,getState,shots,es=false}){
   if(shot!=='return'&&ret)ret.value=failure.value='';
  }
  function read({shot,previousPlayer,priorShot,assisted}){
-  const state=getState(),p=state.pending,obs={version:1},details={};
+  const state=getState(),p=state.pending,obs={version:1},details=opening.values();
   for(const [key,n] of Object.entries({confidence:outcome,finalConfidence:final,reason,assistReason:assisted&&assist,previousSide:previousPlayer!==undefined&&prev,previousConfidence:previousPlayer!==undefined&&priorLevel})){
    if(n?.value?.trim())obs[key]=n.value.trim();
   }
@@ -180,5 +217,5 @@ export function contactEditor({$,getState,shots,es=false}){
   if(Object.keys(obs).length>1)details.observations=obs;
   return details;
  }
- return {sync,read,priorShot:()=>directShot.parentNode.hidden?undefined:directShot.value||undefined};
+ return {sync,read,faults,priorShot:()=>directShot.parentNode.hidden?undefined:directShot.value||undefined};
 }

@@ -246,3 +246,7 @@ Validation: `node --test extensions/scouting-video-overlay/tests/{cloud,sync-rec
 The final and previous pickers accept forehand or backhand. Click a selected side to clear it. Choose a side before a stroke with Quick save on. Expert starts with the return. Tap each hitter and use the existing pair swaps during play. At point close, expand LabVision Ultra to label the serve, earlier contacts, confidence, evidence, position changes, lets or measured movement. When an earlier smash already exists, reuse the attempt or explicitly select a new one. The two added buttons for Serve and Half-volley leave keyboard bindings unchanged.
 
 The optional versioned rally observations require contact-observations-v1. The admin report shows side coverage and a per-point contact log under Points & shots. Measured speed is one-second displacement in km/h, independent of automatic tracking. Full exports preserve the original observations. This update needs no database migration. Update the admin first, then the unpacked extension. Preserve its existing profile and saved work.
+
+## Scout 0.2.24 · LabVision Ultra 1.3
+
+The optional Serve & return section records live serve placement, depth, body pressure, side glass, fault reasons and details of the first reply. Leave unobserved values blank. Only record both bounce coordinates when the court is calibrated. A double fault accepts fault reasons only. Existing 1.2 observations remain readable.

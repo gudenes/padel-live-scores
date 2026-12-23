@@ -8,7 +8,16 @@ export function correctPoint(state,message,now=Date.now){
  if(JSON.stringify(message.expectedPoint)!==JSON.stringify(rally.point))throw Error('This point changed. Reopen it before editing.');
  const before=structuredClone(rally.point);
  const earlier={...state,pending:null,rallies:state.rallies.slice(0,index),setup:{...state.setup,adjustments:(state.setup.adjustments??[]).filter(a=>a.afterId===null||state.rallies.slice(0,index).some(r=>r.id===a.afterId))}};
- const after=validatePoint(message.point,rally,match(earlier).server);
+ const updated={...message.point};
+ if(before.opening&&updated.opening===undefined){
+  const keep=Object.entries(before.opening).filter(([k])=>{
+   if(updated.outcome==='double_fault')return k.endsWith('FaultReason');
+   if(k==='secondFaultReason'||updated.shot==='serve'&&k.startsWith('return'))return false;
+   return updated.shot!=='return'||!(k==='returnSide'&&updated.side||k==='returnType'&&updated.returnType);
+  });
+  if(keep.length)updated.opening=Object.fromEntries(keep);
+ }
+ const after=validatePoint(updated,rally,match(earlier).server);
  if(JSON.stringify(before)===JSON.stringify(after))return;
  if(pointTeam(before)!==pointTeam(after)){
   if(state.pending)throw Error('Finish or cancel the active rally before changing which team won a saved point.');

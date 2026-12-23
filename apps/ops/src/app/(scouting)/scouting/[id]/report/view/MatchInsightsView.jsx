@@ -1,4 +1,5 @@
 "use client";
+import {openingLabels,openingName} from '@/lib/scouting/opening';
 import {shots,returnTypes,returnFailures} from '@/lib/scouting/shots';
 import {useSharedVideo} from "@/lib/scouting/use-shared-video";
 import PreGameComparison from "./PreGameComparison";
@@ -751,6 +752,10 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
                         {chosen.outcome.replace("_", " ")} ·{" "}
                         {shots[chosen.shot] ?? "Stroke not recorded"}{chosen.side&&` · ${chosen.side}`}{chosen.returnType&&` · ${returnTypes[chosen.returnType]}`}{chosen.returnFailure&&` · ${returnFailures[chosen.returnFailure]}`}
                       </div>
+                      {chosen.opening&&<details>
+                        <summary>Serve &amp; return</summary>
+                        {Object.entries(chosen.opening).map(([key,value])=><p key={key}><b>{openingLabels[key][0]}</b> · {openingName(String(value))}</p>)}
+                      </details>}
                       {d.contacts?.log.filter(r=>r.id===chosen.id).map(r=><details key={r.id}>
                         <summary>Contact log · {r.contacts.length}{r.confidence&&' · '+r.confidence+' confidence'}</summary>
                         {r.contacts.map((c,i)=><p key={i}>
