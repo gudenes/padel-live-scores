@@ -1,3 +1,4 @@
+import { playerTactics } from '@/lib/scouting/intelligence/player-tactics'
 import { accessUnavailableResponse } from '@/lib/access-unavailable'
 import { directory } from '@/lib/scouting/intelligence/directory'
 import { currentSeason } from '@/lib/scouting/intelligence/season'
@@ -57,6 +58,11 @@ export async function GET(request: Request) {
                 .map((p) => p.id),
             ) === pairKey(ids)),
       )
+      if (q.get('shotLocations') === '1' && ids.length === 1) {
+        const { profileLocations } = await import('@/lib/scouting/intelligence/profile-locations')
+        const court = await profileLocations(selected, ids[0])
+        return Response.json(court, { headers: { 'Cache-Control': 'private, no-store' } })
+      }
       const selectedHistory = history.filter((m) => belongs(m, ids))
       const partners = new Map<string, number>()
       for (const m of selectedHistory) {
@@ -75,7 +81,8 @@ export async function GET(request: Request) {
             matches,
             ids.map((id) => people.find((p) => p.id === id)!),
           ),
-          matches: selected,
+          tactics: ids.length === 1 ? playerTactics(selected, ids[0]) : undefined,
+          matches: selected.map(m => ({ ...m, tactics: undefined })),
           history: selectedHistory,
           partners: [...partners].map(([id, count]) => ({ person: people.find((p) => p.id === id), count })),
           years,
@@ -85,7 +92,7 @@ export async function GET(request: Request) {
       )
     }
     const pairs = q.get('view') === 'pairs'
-    const { records, summaries, historyStats, matchCount } = directory(data, year, pairs)
+    const { records, summaries, historyStats, matchCount, benchmarksFor } = directory(data, year, pairs)
     const filtered = records.filter(
       (r) =>
         (!rules || pairs || r.people.every((p) => matchesPlayerRules(p, rules))) &&
@@ -125,6 +132,7 @@ export async function GET(request: Request) {
           .map((r) => ({
             ...r,
             summary: summaries.get(r.id),
+            benchmarks: summaries.get(r.id)?.matches ? benchmarksFor?.(r.people[0]) : undefined,
             totalMatches: historyStats.get(r.id)?.total ?? 0,
             recentForm: (historyStats.get(r.id)?.recent ?? []).map((m) => ({
               id: m.id,
@@ -133,6 +141,14 @@ export async function GET(request: Request) {
               tournament: m.tournament,
               score: m.score,
               names: m.names,
+              countries: m.countries,
+              tournamentId: m.tournamentId,
+              tournamentCountry: m.tournamentCountry,
+              tournamentStart: m.tournamentStart,
+              tournamentEnd: m.tournamentEnd,
+              level: m.level,
+              winner: m.winner,
+              tiebreaks: m.tiebreaks ?? undefined,
               round: m.round,
               won: m.winner === Math.floor(m.playerIds.indexOf(r.people[0].id) / 2) + 1,
             })),

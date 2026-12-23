@@ -1,0 +1,76 @@
+.side-app { flex-direction:row; height:100dvh; --side-width:232px; --side-ink:#e6ebe7; --side-bg:#202626; --side-line:#39403e; }
+.side-body { display:flex; flex:1; min-width:0; flex-direction:column; }
+.side-body .gheader { height:72px; padding:0 30px 0 36px; gap:18px; }
+.side-body .gsearch { margin:0; min-width:0; max-width:540px; height:40px; border-radius:10px; cursor:pointer; }
+.side-body .gsearch input { width:100%; min-width:0; cursor:pointer; }
+.side-body .gright { margin-left:auto; }
+.side-body .avatar { border-radius:50%; background:var(--side-bg); color:white; border:1px solid #49534e; font-style:normal; }
+.side-body .side-open { display:none; }
+/* Anchor the control to the moving edge, outside the scrolling menu. */
+.side-body .side-toggle {
+  position:absolute; left:0; top:50%; transform:translate(-50%,-50%);
+  width:30px; height:30px; padding:0; border-radius:50%;
+  color:var(--text-1); background:var(--bg-surface); border:1px solid var(--border);
+  box-shadow:0 2px 6px #101a1924, 0 1px 2px #101a1914;
+}
+.side-body .side-toggle::before { content:""; position:absolute; inset:-5px; border-radius:50%; }
+.side-body .side-toggle:is(:hover,:focus-visible) { background:var(--lime); border-color:var(--lime); color:#182114; }
+.side-body .side-toggle:focus-visible { outline:2px solid var(--text-1); outline-offset:3px; }
+.side-body .side-toggle:active { transform:translate(-50%,-50%) scale(.94); }
+.side-body .side-toggle[aria-expanded=false] svg { transform:rotate(180deg); }
+.side-menu { background:var(--side-bg); color:var(--side-ink); flex:none; width:var(--side-width); display:flex; flex-direction:column; height:100%; }
+.side-head { display:flex; padding:0 24px; align-items:center; justify-content:space-between; height:72px; flex:none; border-bottom:1px solid var(--side-line); }
+.side-head img { width:144px; height:40px; display:block; object-fit:contain; filter:brightness(0) invert(1); }
+.side-head .iconbtn { color:var(--side-ink); }
+.side-head .iconbtn:hover { background:#343d3a; border-color:#46504a; }
+.side-scroll { overflow:auto; flex:1; min-height:0; padding:0 13px 22px; scrollbar-width:thin; scrollbar-color:#52605b transparent; }
+.side-caption { padding:24px 12px 10px; font-size:10px; font-weight:650; letter-spacing:.14em; color:#a0ada7; text-transform:uppercase; }
+.side-row + .side-caption { border-top:1px solid var(--side-line); margin-top:20px; padding-top:21px; }
+.side-menu .side-row,.side-menu .side-guide>.ui-btn { display:flex; align-items:center; justify-content:flex-start; min-height:43px; width:100%; gap:13px; padding:10px 12px; margin:3px 0; border:0; color:var(--side-ink); font-family:var(--font); font-size:14px; font-weight:550; line-height:1.35; text-align:left; background:transparent; border-radius:9px; white-space:nowrap; box-shadow:none; cursor:pointer; }
+.side-menu .side-row:hover,.side-menu .side-guide>.ui-btn:hover,.side-links a:hover { background:#313a37; color:#fff; }
+.side-row>svg,.side-guide>.ui-btn>svg { flex:none; width:19px; height:19px; stroke:currentColor; color:#abbab3; }
+.side-row[aria-current=page],.side-row[aria-current=page]:hover { color:#1b2415; background:var(--lime); font-weight:700; }
+.side-row[aria-current=page] svg,.side-row:hover svg,.side-row[data-selected=true] svg { color:inherit; }
+.side-row[data-selected=true],.side-links a[aria-current=page] { color:var(--lime); }
+.side-menu .side-caret { width:15px; height:15px; margin-left:auto; }
+.side-menu [aria-expanded=true] .side-caret { transform:rotate(90deg); }
+.side-menu :focus-visible { outline:2px solid var(--lime); outline-offset:2px; }
+.side-count { margin-left:auto; line-height:18px; font-size:11px; background:#44504b; color:#fff; border-radius:5px; padding:0 6px; }
+.side-count+.side-caret { margin-left:0; }
+.side-links { padding:1px 0 4px 11px; margin:0 0 6px 21px; border-left:1px solid #46514d; }
+.side-links a { display:flex; align-items:center; padding:8px; color:#c6d1cb; font-size:13px; border-radius:7px; }
+.side-links a.side-child { padding-left:19px; font-size:12px; color:#b0beb6; }
+.side-menu[data-compact=true] { width:74px; }
+[data-compact=true] .side-head { padding:0; justify-content:center; }
+[data-compact=true] .side-head img { width:38px; height:38px; filter:none; border-radius:9px; }
+[data-compact=true] .side-caption { font-size:0; padding:0; margin:14px 0; }
+[data-compact=true] :is(.side-text,.side-caret,.side-count) { display:none; }
+.side-menu[data-compact=true] .side-row,.side-menu[data-compact=true] .side-guide>.ui-btn { padding:10px; justify-content:center; }
+.side-drawer { position:fixed; inset:0 auto 0 0; height:100dvh; margin:0; width:min(286px,88vw); max-height:none; padding:0; border:0; background:var(--side-bg); }
+.side-drawer::backdrop { background:#101a19a1; }
+.side-drawer .side-menu { width:100%; }
+.side-app:has([data-scout-focus=true]) :is(.side-menu,.gheader) { display:none; }
+.side-body .main { background:var(--bg-app); }
+@media(max-width:960px) {
+  .side-app>.side-menu { display:none; }
+  .side-body .gheader { height:62px; padding:0 14px; gap:10px; }
+  .side-body .side-toggle { display:none; }
+  .side-body .side-open { display:flex; flex:none; }
+}
+@media(max-width:650px) {
+  .side-body .gheader { gap:5px; padding:0 8px; }
+  .side-body .gright { gap:2px; }
+  .side-body .gsearch { padding:0 8px; gap:6px; }
+  .side-body .gsearch kbd,.side-body .envpill { display:none; }
+  .side-body .gright :is(.iconbtn,.avatar) { width:32px; height:32px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .side-menu { transition:width 190ms cubic-bezier(.22,.8,.25,1); }
+  .side-menu .side-caret,.side-toggle svg { transition:transform 190ms ease; }
+  .side-body .side-toggle { transition:background-color 140ms, border-color 140ms, transform 120ms; }
+}
+
+[data-compact=true] .side-method { display:block; position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.side-body .gsearch:has(input:focus-visible) { outline:2px solid var(--lime-border); }
+.side-body .gsearch kbd { white-space:nowrap; }
+.side-body :is(.ui-cmd-scrim,.ui-cmd) { z-index:140; }

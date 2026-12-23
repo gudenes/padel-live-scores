@@ -1,0 +1,41 @@
+.hint {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 999;
+  width: min(245px, 90vw);
+  padding: 12px 15px;
+  pointer-events: none;
+  text-align: left;
+  font: normal 13px/1.45 var(--font);
+  text-transform: none;
+  white-space: normal;
+  letter-spacing: normal;
+  color: #d5dfdc;
+  background: #202827;
+  border: 1px solid #414c49;
+  border-radius: 11px;
+  box-shadow: 0 6px 22px #09121229;
+}
+.hint strong {
+  display: block;
+  font-size: 14px;
+  color: #d2f782;
+  margin-bottom: 3px;
+}
+.hint[hidden] {
+  display: none;
+}
+
+button .hint {
+  width: min(230px, 88vw);
+  box-sizing: border-box;
+  font-size: 12px;
+  line-height: 1.4;
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+button .hint strong {
+  font-size: 12px;
+  margin-bottom: 3px;
+}
