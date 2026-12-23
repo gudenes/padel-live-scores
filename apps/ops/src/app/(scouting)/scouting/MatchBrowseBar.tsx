@@ -12,6 +12,6 @@ export default function MatchBrowseBar({userId,filters}:{userId:string;filters:C
  <WatchlistFilter userId={userId} filters={filters}/>
  <Link className="ui-btn" data-variant="ghost" href="/scouting/projects">Projects</Link>
  </nav>
- <div className={styles.browseUtilities}><Link className="ui-btn" data-variant="ghost" href="/scouting/players?view=pairs">Explore pairs ↗</Link><Link className="ui-btn" data-variant="ghost" href="/scouting/players?filter=watch">Followed players ↗</Link><details className={styles.recentMenu}><summary className="ui-btn" data-variant="ghost">Recently viewed ⌄</summary><div><RecentMatches userId={userId}/></div></details></div>
+ <div className={styles.browseUtilities}><Link className="ui-btn" data-variant="ghost" prefetch={false} href="/scouting/shot-explorer">Shot Explorer ↗</Link><Link className="ui-btn" data-variant="ghost" href="/scouting/players?view=pairs">Explore pairs ↗</Link><Link className="ui-btn" data-variant="ghost" href="/scouting/players?filter=watch">Followed players ↗</Link><details className={styles.recentMenu}><summary className="ui-btn" data-variant="ghost">Recently viewed ⌄</summary><div><RecentMatches userId={userId}/></div></details></div>
  </div>
 }

@@ -1,0 +1,239 @@
+.dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--bg-surface);
+  color: var(--text-1);
+  width: min(810px, 96vw);
+  max-height: 96dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 24px 80px #0005;
+  font-size: 14px;
+}
+.dialog::backdrop {
+  background: #071010ae;
+  backdrop-filter: blur(8px);
+}
+.dialog header,
+.line,
+.playback,
+.panel label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dialog header {
+  padding: 14px 21px;
+  border-bottom: 1px solid var(--border);
+}
+.dialog h2,
+.dialog h3 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 720;
+  letter-spacing: -0.04em;
+}
+.dialog h3 {
+  margin: 5px 0 20px;
+  line-height: 1.15;
+  font-size: 24px;
+}
+.body {
+  display: grid;
+  grid-template-columns: 46% 54%;
+}
+.preview {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 18px;
+  background: var(--bg-sunken);
+}
+.screen {
+  position: relative;
+  background: #091315;
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 9/16;
+  width: min(100%, 40vh);
+}
+.screen canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.screen span {
+  position: absolute;
+  inset: 44% 0 auto;
+  text-align: center;
+  color: #fff;
+}
+.playback {
+  width: 100%;
+  font-size: 12px;
+}
+.dialog input {
+  accent-color: var(--lime-deep);
+  min-width: 0;
+  cursor: pointer;
+}
+.playback input {
+  flex: 1;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px;
+}
+.panel fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.panel small {
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.options {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  margin: 9px 0 13px;
+}
+.options button {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 5px;
+}
+.panel label {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+  font-weight: 550;
+  cursor: pointer;
+}
+.panel label input {
+  height: 18px;
+  width: 18px;
+}
+.panel hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 18px 0;
+}
+.panel p {
+  font-size: 13px;
+  color: var(--text-2);
+  margin: 6px 0;
+}
+.panel p[role='alert'] {
+  color: var(--text-1);
+  font-weight: 600;
+}
+.trim {
+  position: relative;
+  height: 28px;
+  margin: 5px 0;
+}
+.trim > div {
+  position: absolute;
+  inset: 6px 8px;
+  background: var(--border);
+  border-radius: 4px;
+}
+.trim i {
+  position: absolute;
+  inset: 0;
+  background: var(--lime);
+}
+.trim b {
+  position: absolute;
+  top: -3px;
+  height: 22px;
+  width: 2px;
+  background: #233528;
+  box-shadow: 0 0 0 1px #fff;
+}
+.trim input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  appearance: none;
+  pointer-events: none;
+  background: transparent;
+  margin: 0;
+}
+.trim input::-webkit-slider-thumb {
+  appearance: none;
+  pointer-events: auto;
+  background: var(--text-1);
+  width: 12px;
+  height: 28px;
+  border: 2px solid var(--bg-surface);
+  border-radius: 5px;
+  cursor: ew-resize;
+}
+.trim input::-moz-range-thumb {
+  pointer-events: auto;
+  background: var(--text-1);
+  width: 12px;
+  height: 28px;
+  cursor: ew-resize;
+}
+.actions {
+  margin-top: auto;
+  display: grid;
+  gap: 10px;
+  padding-top: 20px;
+}
+.actions progress {
+  width: 100%;
+  accent-color: var(--lime-deep);
+}
+.wait {
+  text-align: center;
+  padding: 70px 20px;
+}
+@media (max-width: 670px) {
+  .body {
+    grid-template-columns: 100%;
+  }
+  .screen {
+    width: 20vh;
+  }
+  .panel,
+  .preview {
+    padding: 14px;
+  }
+  .dialog header {
+    padding: 9px 14px;
+  }
+  .playback {
+    max-width: 320px;
+  }
+  .panel h3 {
+    margin-bottom: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialog {
+    animation: appear 0.24s ease-out;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.98);
+    }
+  }
+}

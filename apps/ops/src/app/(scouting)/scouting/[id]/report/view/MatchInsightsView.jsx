@@ -515,6 +515,9 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
               ))}
           </div>
           <span>{points.length} observed points</span>
+          {!shared && reviewContext?.matchId && !reviewContext.manual && data.processedVideoId && (
+            <Link className="ui-btn" data-size="sm" prefetch={false} href={"/scouting/shot-explorer?match="+reviewContext.matchId}>Shot Explorer</Link>
+          )}
 
         </div>
         </section>

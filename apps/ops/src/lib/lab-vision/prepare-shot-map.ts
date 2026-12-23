@@ -13,6 +13,13 @@ export async function shotMapInput(j:any,match:string,kind:string,db:any):Promis
   if(!source)return null;
   const annotations=(await db.query('select payload from lab_vision_annotations where job_id=$1 order by created_at,id',[j.id])).rows.map((r:{payload:unknown})=>r.payload);
   const reviewed=(await db.query('select payload from lab_vision_annotation_alignments where job_id=$1',[j.id])).rows[0]?.payload;
+  return resolveShotMapInput(j,match,source,annotations,reviewed);
+}
+
+// Batch profile queries and individual match reports must check the same publication revision.
+export function resolveShotMapInput(j:any,match:string,source:any,annotations:unknown[],reviewed:any):ShotMapInput|null{
+ const viewer=j.result?.viewer,manifest=viewer?.manifest;
+ if(!manifest||!viewer.prefix||!source)return null;
   let alignment:ScoutingAlignment|null=validScoutingAlignment(manifest.scoutingAlignment)?manifest.scoutingAlignment:null;
   const setup=j.calibration_setup??j.setup;
   if(!alignment?.segments?.length&&setup?.scoutingAnchor){try{alignment=anchorAlignment(setup,source);}catch{alignment=null;}}

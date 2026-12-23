@@ -1,0 +1,467 @@
+.root {
+  max-width: 1640px;
+  min-width: 0;
+  margin: auto;
+  padding: 16px 26px 52px;
+  font-size: 14px;
+  color: var(--text-1);
+  animation: appear 0.24s ease-out;
+}
+.top,
+.links,
+.shelf header,
+.modal header,
+.modes,
+.modal footer,
+.move {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.root h1,
+.root h2 {
+  margin: 0;
+  line-height: 1.2;
+  font-weight: 720;
+  letter-spacing: -0.045em;
+}
+.root h1 {
+  font-size: clamp(28px, 3.2vw, 40px);
+}
+.top h1 span {
+  color: var(--lime);
+}
+.top > span,
+.root small,
+.root p,
+.modal footer span {
+  color: var(--text-3);
+  font-size: 13px;
+}
+.links,
+.modes > button:last-child,
+.modal footer a {
+  margin-left: auto;
+}
+.links {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.shelf {
+  margin: 23px 0;
+  min-width: 0;
+}
+.root h2 {
+  font-size: 21px;
+  margin-right: auto;
+}
+.shelf h2 {
+  border-left: 4px solid var(--lime-deep);
+  padding-left: 10px;
+}
+.shelf header {
+  margin-bottom: 13px;
+  gap: 4px;
+}
+.shelf h2 small {
+  font-weight: 600;
+  letter-spacing: 0;
+  border-radius: 6px;
+  padding: 3px 7px;
+  background: var(--bg-hover);
+  margin-left: 5px;
+  vertical-align: middle;
+}
+.shelf header button[aria-label] {
+  padding: 0;
+  min-width: 30px;
+  font-size: 21px;
+  line-height: 1;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+.deck {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  padding: 7px 0 14px;
+  perspective: 1200px;
+}
+.deck article {
+  position: relative;
+  flex: none;
+  width: min(42%, 520px);
+  aspect-ratio: 16/8.5;
+  transition:
+    transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 0.3s;
+  z-index: 2;
+  box-shadow: 0 7px 15px #0002;
+  border-radius: 17px;
+}
+.deck article[data-position='-1'],
+.deck article[data-position='1'] {
+  position: absolute;
+  filter: brightness(0.76);
+  z-index: 1;
+}
+.deck article[data-position='-1'] {
+  transform: translateX(-84%) scale(0.88) rotateY(12deg) rotate(-2deg);
+}
+.deck article[data-position='1'] {
+  transform: translateX(84%) scale(0.88) rotateY(-12deg) rotate(2deg);
+}
+.deck article:hover {
+  filter: brightness(1);
+}
+.root .tile,
+.root .hero {
+  border: 0;
+  position: relative;
+  display: block;
+  padding: 0;
+  width: 100%;
+  height: auto;
+  text-align: left;
+  background: transparent;
+  overflow: hidden;
+  border-radius: 0;
+  color: inherit;
+  line-height: 1.35;
+  box-shadow: none;
+}
+.root .hero {
+  height: 100%;
+  color: white;
+  border-radius: 16px;
+}
+.deck article[data-position='0'] .hero {
+  box-shadow: 0 0 0 3px var(--lime);
+}
+.still,
+.still img,
+.still:after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.still {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 30% 0%, #3a6388, transparent 70%),
+    repeating-linear-gradient(115deg, #203b55 0 8px, #203951 8px 10px);
+  color: #e5f1ff;
+  font-size: clamp(17px, 2vw, 30px);
+  letter-spacing: -0.05em;
+}
+.still:after {
+  content: '';
+  background: linear-gradient(transparent 48%, #010714d9);
+}
+.still img {
+  transition: transform 0.35s ease;
+}
+.tile:hover img,
+.hero:hover img {
+  transform: scale(1.045);
+}
+.tag,
+.heroTitle,
+.caption,
+.root .add,
+.play {
+  position: absolute;
+  color: white;
+}
+.tag {
+  left: 16px;
+  top: 15px;
+  background: #0a1028b0;
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 7px;
+}
+.heroTitle {
+  left: 18px;
+  bottom: 18px;
+  font-size: clamp(17px, 1.75vw, 26px);
+  font-weight: 680;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  letter-spacing: -0.035em;
+}
+.heroTitle small,
+.root .tile small {
+  display: block;
+  font-weight: 450;
+  letter-spacing: 0;
+}
+.heroTitle small {
+  color: white;
+  opacity: 0.85;
+}
+.heroTitle b,
+.play {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--lime);
+  font-size: 17px;
+  color: #182100;
+  width: 43px;
+  height: 43px;
+  padding-left: 2px;
+}
+.play {
+  opacity: 0;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.15s;
+}
+.tile:hover .play,
+.tile:focus-visible .play {
+  opacity: 1;
+}
+.root .add {
+  right: 9px;
+  top: 9px;
+  min-width: 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  border-radius: 50%;
+  background: #030919aa;
+  border: 1px solid #fff6;
+  backdrop-filter: blur(8px);
+}
+.root .add:hover,
+.root .add[aria-pressed='true'] {
+  background: var(--lime);
+  color: #172007;
+}
+.row,
+.grid {
+  display: grid;
+  gap: 12px;
+}
+.row {
+  overflow: auto;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(206px, calc(20% - 12px));
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  padding: 3px 2px 6px;
+}
+.grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr));
+  row-gap: 22px;
+  margin-bottom: 20px;
+}
+.card {
+  min-width: 0;
+  position: relative;
+  scroll-snap-align: start;
+}
+.image {
+  display: block;
+  position: relative;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--bg-surface);
+  margin-bottom: 9px;
+}
+.caption {
+  display: flex;
+  justify-content: space-between;
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
+  font-size: 11px;
+  font-weight: 580;
+}
+.tile strong,
+.tile small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile strong {
+  font-size: 15px;
+  letter-spacing: -0.025em;
+  font-weight: 660;
+}
+.tile small {
+  font-size: 12px;
+  text-transform: capitalize;
+}
+.move {
+  justify-content: center;
+}
+.empty {
+  padding: 60px 10px;
+  text-align: center;
+  background: var(--bg-surface);
+  border-radius: 14px;
+}
+.modal {
+  margin: auto;
+  background: var(--bg-surface);
+  color: var(--text-1);
+  border: 1px solid var(--border);
+  width: min(900px, 96vw);
+  max-height: 95dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 20px;
+  box-shadow: 0 24px 80px #0005;
+  padding: 0;
+  animation: appear 0.23s ease;
+}
+.modal > div {
+  padding: 20px;
+}
+.modal::backdrop {
+  background: #050a12aa;
+  backdrop-filter: blur(8px);
+}
+.modal p {
+  margin: 4px 0 12px;
+}
+.modal video {
+  display: block;
+  width: 100%;
+  max-height: 52dvh;
+  aspect-ratio: 16/9;
+  background: #080b10;
+  border-radius: 11px;
+  margin-top: 12px;
+}
+.track {
+  height: 4px;
+  background: var(--border);
+  position: relative;
+  margin: 10px 4px 12px;
+}
+.track span {
+  position: absolute;
+  background: var(--lime-deep);
+  width: 4px;
+  top: -3px;
+  height: 10px;
+  border-radius: 3px;
+}
+.sequence {
+  display: flex;
+  gap: 6px;
+  overflow: auto;
+  padding: 5px 0 9px;
+}
+.sequence button {
+  display: block;
+  height: auto;
+  flex: none;
+  background: var(--bg-hover);
+  padding: 7px 11px;
+  text-align: left;
+}
+.sequence button small {
+  display: block;
+  font-weight: 450;
+}
+.sequence button[aria-pressed='true'] {
+  background: var(--bg-sel);
+  box-shadow: inset 0 0 0 1px var(--lime-deep);
+}
+.modal footer,
+.modes {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (max-width: 1100px) {
+  .deck article {
+    width: 55%;
+  }
+}
+@media (max-width: 740px) {
+  .root {
+    padding: 12px;
+  }
+  .top,
+  .shelf header {
+    flex-wrap: wrap;
+  }
+  .top > span {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .links {
+    margin-left: 0;
+    order: 4;
+    gap: 2px;
+  }
+  .deck article {
+    width: 88%;
+  }
+  .root h2 {
+    font-size: 18px;
+  }
+  .shelf header h2 {
+    flex-basis: 100%;
+    margin-bottom: 5px;
+  }
+  .heroTitle {
+    bottom: 10px;
+    left: 11px;
+    gap: 8px;
+  }
+  .heroTitle b {
+    height: 30px;
+    width: 30px;
+    font-size: 12px;
+  }
+  .modal > div {
+    padding: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .root,
+  .modal {
+    animation: none;
+  }
+  .deck article,
+  .still img {
+    transition: none;
+  }
+}
+
+.content[inert],
+.links[inert] {
+  opacity: 0.42;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .content,
+  .links {
+    transition: opacity 0.17s ease;
+  }
+  .content {
+    animation: appear 0.32s ease-out;
+  }
+}

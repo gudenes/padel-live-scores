@@ -5,7 +5,6 @@ vi.mock('@/lib/scouting-permissions', () => ({canViewReports: (user: unknown) =>
 vi.mock('@/lib/scouting/intelligence/data', () => ({intelligenceData: mocks.data}))
 vi.mock('@/lib/scouting/intelligence/model', () => ({aggregate: () => ({matches: 0}), pairKey: (ids: string[]) => ids.join('~')}))
 vi.mock('@/lib/scouting/intelligence/country-ranking', () => ({countryRanking: () => null}))
-vi.mock('@/lib/scouting/intelligence/benchmarks', () => ({benchmarks: () => ({})}))
 import {GET} from '@/app/api/internal/scouting-intelligence/route'
 const query = new URLSearchParams({rules: JSON.stringify({match: 'all', rules: [{field: 'birthplace', operator: 'contains', value: 'Barcelona'}]})})
 describe('player views directory API', () => {
@@ -46,6 +45,14 @@ describe('player views directory API', () => {
     const data=await (await GET(new Request('https://example.test/api?sort=matches:desc&year=2026'))).json()
     expect(data.rows.map((r:{id:string})=>r.id)).toEqual(['b','a'])
     expect(data.rows[0].totalMatches).toBe(1)
+  })
+  it('includes official pair and set details for previews without extra lookups',async()=>{
+    const people=['a','b','c','d'].map(id=>({id,name:id}))
+    const match={id:'m',status:'finished',date:'2026-01-01',winner:2,playerIds:['a','b','c','d'],names:['A','B','C','D'],countries:['ES','AR','ES','AR'],tournament:'Finals',tournamentId:'event',tournamentCountry:'ES',tournamentStart:'2025-12-29',tournamentEnd:'2026-01-01',level:'finals',score:'6–7 4–6',tiebreaks:{1:'4'}}
+    mocks.data.mockResolvedValue({people,matches:[],history:[match],excluded:0})
+    const data=await (await GET(new Request('https://example.test/api?year=2026&sort=name:asc'))).json()
+    expect(data.rows[0].recentForm[0]).toMatchObject({winner:2,won:false,tiebreaks:{1:'4'},countries:match.countries,tournamentCountry:'ES',tournamentId:'event'})
+    expect(data.rows[3].recentForm[0]).toMatchObject({winner:2,won:true})
   })
   it('returns 400 for invalid rules', async () => {
     expect((await GET(new Request('https://example.test/api?rules=invalid'))).status).toBe(400)

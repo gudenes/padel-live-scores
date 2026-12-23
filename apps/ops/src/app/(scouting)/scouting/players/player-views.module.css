@@ -1,24 +1,361 @@
-.panel { margin: 16px 0 14px; }
-.tabbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
-.tabbar>button { flex-shrink: 0; }
-.divider { width: 1px; height: 20px; margin: 0 8px; background: var(--border); }
-.savedTab { gap: 7px; max-width: 260px; }
-.tabName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.context { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 2px; }
-.context strong { font-size: 13px; }
-.context small { display: block; margin-top: 5px; color: var(--text-3); font-size: 11px; }
-.modified { font-size: 11px; margin-left: 10px; color: var(--text-2); }
-.toolbar, .rule { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
-.panel label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
-.panel input, .panel select { min-height: 40px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-1); font: inherit; max-width: 100%; }
-.panel p { font-size: 12px; line-height: 1.6; margin: 10px 0 0; }
-.editor { display: grid; gap: 18px; margin-top: 16px; padding: 22px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface); }
-.editorHeading { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
-.editorHeading h2 { margin: 0!important; font-size: 18px; }
-.searchSummary { color: var(--text-2); font-size: 12px; line-height: 1.7; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
-.rule label:last-of-type { flex: 1; min-width: 180px; }
-.previewLink { display: inline-block; margin-top: 12px; font-size: 11px; color: var(--text-3); }
-@media (max-width: 600px) { .toolbar label, .rule label { width: 100%; } .tabbar { flex-wrap: wrap; } .editor { padding: 16px; } .savedTab { max-width: 220px; } }
-
-.editorFields{display:contents;border:0;padding:0;margin:0;min-width:0}
+.panel {
+  margin: 10px 0;
+}
+.context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0 2px;
+}
+.context strong {
+  font-size: 13px;
+}
+.context small {
+  display: block;
+  margin-top: 5px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+.modified {
+  font-size: 11px;
+  margin-left: 10px;
+  color: var(--text-2);
+}
+.toolbar,
+.rule {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.panel label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.panel input,
+.panel select {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-1);
+  font: inherit;
+  max-width: 100%;
+}
+.panel p {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 10px 0 0;
+}
+.previewLink {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.editorFields {
+  display: contents;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.panel {
+  container-type: inline-size;
+  position: relative;
+  z-index: 3;
+}
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  padding: 6px 7px;
+  box-shadow: 0 1px 3px #15251b06;
+  border-radius: 11px;
+}
+.find,
+.gender {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.find {
+  flex: 1;
+  gap: 2px;
+  border-radius: 9px;
+  min-height: 32px;
+}
+.find:focus-within {
+  box-shadow: 0 0 0 2px var(--lime-text);
+}
+.find input {
+  font-size: 13px;
+  min-width: 0;
+  width: 100%;
+  padding: 0 4px;
+  box-shadow: none;
+  min-height: 30px;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.find input:focus {
+  outline: none;
+  box-shadow: none;
+}
+.find button,
+.filters .reset {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--text-2);
+  flex: none;
+}
+.gender {
+  background: var(--bg-app);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+  flex: none;
+}
+.gender button {
+  font-size: 12px;
+  border-radius: 6px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--text-2);
+  gap: 6px;
+  font-weight: 550;
+}
+.gender button[data-gender='men'] {
+  --gender: #4586ef;
+}
+.gender button[data-gender='women'] {
+  --gender: #be61c9;
+}
+.gender button:not([data-gender=''])::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gender);
+}
+.gender button[aria-pressed='true'] {
+  background: var(--bg-surface);
+  color: var(--text-1);
+  box-shadow: 0 1px 4px #0f25141a;
+  font-weight: 650;
+}
+.gender button:not([data-gender='']):is(:hover, [aria-pressed='true']) {
+  background: color-mix(in srgb, var(--gender) 15%, var(--bg-surface));
+  color: color-mix(in srgb, var(--gender) 44%, var(--text-1));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gender) 26%, transparent);
+}
+.picker {
+  width: 130px;
+  flex: none;
+}
+.picker + .picker {
+  width: 152px;
+}
+.picker > div {
+  min-width: 0;
+}
+.picker > div > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.picker > div > button,
+.filters .extra {
+  font-size: 12px;
+  gap: 6px;
+  min-height: 32px !important;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  flex: none;
+}
+.picker > div > button span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.picker [role='menu'] {
+  left: auto;
+  right: 0;
+  width: max(100%, 205px);
+  max-width: 84vw;
+}
+.picker [role='menuitemradio'] {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 825px) {
+  .filters { gap: 5px }
+  .filters .gender button { padding-inline: 8px }
+  .picker { width: 115px }
+  .picker + .picker { width: 126px }
+  .picker > div > button, .filters .extra { padding-inline: 9px }
+}
+@container (max-width: 700px) {
+  .filters { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto auto; gap: 8px }
+  .find { grid-column: 1 / 3 }
+  .filters .gender { grid-column: 3 / -1 }
+  .filters .gender button { flex: 1 }
+  .picker, .picker + .picker { width: auto; min-width: 0 }
+  .picker [role='menu'] { left: 0; right: auto }
+  .picker + .picker [role='menu'] { left: auto; right: 0 }
+  .filters .extra { justify-self: end }
+}
+@container (max-width: 500px) {
+  .filters { grid-template-columns: minmax(0,1fr) auto auto }
+  .find { grid-column: 1 / -1 }
+  .filters .gender { grid-column: 1; grid-row: 3 }
+  .filters .gender button { padding-inline: 4px }
+  .extra, .reset { grid-row: 3 }
+  .picker + .picker { grid-column: 2 / -1 }
+}
+.editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.scroll {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+  scrollbar-width: thin;
+}
+.scroll > * {
+  flex: none;
+}
+.scroll label,
+.genderGroup > span {
+  font-size: 12px;
+  color: var(--text-2);
+  font-weight: 550;
+  min-width: 0;
+}
+.scroll input,
+.scroll select {
+  font-size: 13px;
+  font-weight: 450;
+  min-width: 0;
+  width: 100%;
+  height: 40px;
+}
+.scroll :is(input, select):focus-visible {
+  outline: 2px solid var(--lime-text);
+  outline-offset: 1px;
+}
+.genderGroup .gender {
+  margin-top: 7px;
+  padding: 4px;
+  display: flex;
+}
+.genderGroup .gender button {
+  flex: 1;
+  min-height: 34px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ruleHeading,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ruleHeading,
+.save {
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.ruleHeading {
+  justify-content: space-between;
+}
+.ruleHeading strong {
+  font-size: 14px;
+}
+.scroll .help {
+  margin: -11px 0 0;
+  color: var(--text-2);
+}
+.rule {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 14px;
+  background: var(--bg-app);
+  border-radius: 11px;
+}
+.rule > div,
+.rule > label {
+  min-width: 0;
+}
+.rule > div > button span:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rule > div:nth-child(3),
+.rule > label {
+  grid-column: 1/-1;
+}
+.rule > button {
+  justify-self: start;
+}
+.save p {
+  color: var(--text-2);
+}
+.actions {
+  flex: none;
+  padding: 16px 18px max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  justify-content: flex-end;
+}
+.actions button {
+  font-size: 12px;
+  padding: 0 12px;
+}
+.actions button:first-child {
+  margin-right: auto;
+}
+.error {
+  padding: 10px 20px;
+  font-size: 13px;
+  color: var(--coral-text);
+  background: var(--bg-app);
+}
+@media (max-width: 450px) {
+  .actions {
+    padding: 10px;
+    gap: 4px;
+  }
+  .actions button {
+    padding-inline: 7px;
+  }
+  .scroll {
+    padding: 16px;
+  }
+  .rule {
+    grid-template-columns: 1fr;
+  }
+}

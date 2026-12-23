@@ -1,3 +1,5 @@
+import { rateBenchmarks } from './rate-benchmarks'
+import { directoryExtras } from './directory-extras'
 import type { HistoryMatch } from './data'
 import type { Snapshot } from './cache'
 import { aggregate, pairKey, type Match, type Person } from './model'
@@ -49,8 +51,10 @@ function buildDirectory(data: Snapshot, year: string, pairs: boolean) {
       }
     }
   }
+  const peers = pairs ? undefined : rateBenchmarks()
   for (const match of data.matches) {
     if (year && !match.date?.startsWith(year)) continue
+    peers?.record(match)
     for (const id of keys(
       match.players.map((p) => p.id),
       pairs,
@@ -90,15 +94,15 @@ function buildDirectory(data: Snapshot, year: string, pairs: boolean) {
     }
   const empty = aggregate([], [])
   const summaries = new Map(
-    records.map((r) => [
-      r.id,
-      byId.has(r.id)
-        ? aggregate(
-            byId.get(r.id)!,
-            r.people.map((p) => p.id),
-          )
-        : empty,
-    ]),
+    records.map((r) => {
+      const list = byId.get(r.id)
+      if (!list) return [r.id, empty] as const
+      const summary = aggregate(
+        list,
+        r.people.map((p) => p.id),
+      )
+      return [r.id, pairs ? summary : { ...summary, extra: directoryExtras(list, r.id) }] as const
+    }),
   )
-  return { records, summaries, historyStats, matchCount }
+  return { records, summaries, historyStats, matchCount, benchmarksFor: peers?.forPlayer }
 }
