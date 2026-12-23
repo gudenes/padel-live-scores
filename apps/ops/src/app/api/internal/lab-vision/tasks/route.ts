@@ -1,9 +1,12 @@
+import { accessUnavailableResponse } from '@/lib/access-unavailable'
 import {auth} from '@/lib/auth'
 import {pgPool} from '@/lib/db'
 import {jobJson as json} from '@/lib/lab-vision-jobs'
 import {estimateAnalysis} from '@/lib/scouting/analysis-estimate'
 export async function GET(){
- const user=(await auth())?.user
+ const session = await auth()
+ const user = session?.user
+ if (session?.accessUnavailable) return accessUnavailableResponse()
  if(!user?.id||!user.isOperator)return json({error:'Administrator access required.'},403)
  // Jobs themselves are the durable task record: no duplicate notification writes.
  const {rows}=await pgPool().query(`select j.id,j.worker_id,j.status,j.stage,j.progress,j.setup,j.updated_at,v.match_id,v.match_kind,v.file_name

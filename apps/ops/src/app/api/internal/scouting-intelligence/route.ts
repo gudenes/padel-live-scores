@@ -1,3 +1,4 @@
+import { accessUnavailableResponse } from '@/lib/access-unavailable'
 import { directory } from '@/lib/scouting/intelligence/directory'
 import { currentSeason } from '@/lib/scouting/intelligence/season'
 import {
@@ -14,7 +15,9 @@ import { benchmarks } from '@/lib/scouting/intelligence/benchmarks'
 import { parsePlayerRules, matchesPlayerRules } from '@/lib/scouting/intelligence/player-views'
 export const dynamic = 'force-dynamic'
 export async function GET(request: Request) {
-  if (!canViewReports((await auth())?.user))
+  const session = await auth()
+  if (session?.accessUnavailable) return accessUnavailableResponse()
+  if (!canViewReports(session?.user))
     return Response.json({ error: 'Sign in with scouting access.' }, { status: 401 })
   const q = new URL(request.url).searchParams
   let rules

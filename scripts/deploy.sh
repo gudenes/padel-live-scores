@@ -4,9 +4,9 @@
 # Usage:  ./scripts/deploy.sh <web|admin|cron> [--dry-run] [--yes]
 #                             [--allow-unmerged] [--allow-rollback]
 #
-# WHY: these services deploy from a LOCAL directory (`railway up`), not from
-# GitHub, so Railway records no commit for them. That made it easy to upload a
-# stale or unmerged tree and silently revert what prod was running. This script:
+# Local uploads have no GitHub metadata. Reuse an existing GitHub admin
+# deployment when possible. Guard local uploads against sending a
+# stale or unmerged tree that could silently revert production. This script:
 #   1. refuses a dirty tree or a commit that is not pushed,
 #   2. refuses a commit that is not on origin/main (unless --allow-unmerged),
 #   3. reads the SHA prod is running now and refuses to DROP commits it has
@@ -69,7 +69,17 @@ try: d=json.load(sys.stdin)
 except Exception: d={}
 print(d.get('$1') or '')" 2>/dev/null || true
 }
-CURRENT="$(var_of RELEASE_SHA)"
+if [[ "$KEY" == admin ]]; then
+  # The most recent GitHub deployment can be newer than the upload stamp.
+  CURRENT="$(curl -fsS --max-time 10 "$VERIFY_URL" | python3 -c '
+import sys,json
+info=json.load(sys.stdin)
+assert info.get("service") == "padelnachos-admin"
+print(info.get("sha") or "")
+')" || fail "could not verify the live admin version."
+else
+  CURRENT="$(var_of RELEASE_SHA)"
+fi
 [[ -n "$CURRENT" || "$KEY" != "web" ]] || CURRENT="$(var_of SENTRY_RELEASE)"
 if [[ -z "$CURRENT" ]]; then
   echo "NOTE: prod's current version is unknown (no RELEASE_SHA stamp). I cannot check that this deploy keeps what prod has." >&2
@@ -89,11 +99,32 @@ fi
 UPLOAD_DIR="."
 if [[ "$KEY" == "admin" ]] && ! grep -q 'padelnachos-admin' railway.toml 2>/dev/null; then UPLOAD_DIR="apps/ops"; fi
 
+# A merge touching apps/ops can already have started the Railway build.
+# Only reuse the latest matching deployment, never an older or failed one.
+AUTO_ID=""
+if [[ "$KEY" == admin ]]; then
+  AUTO_ID="$(railway deployment list --service "$SERVICE" --limit 1 --json | python3 -c '
+import json,sys
+latest=next(iter(json.load(sys.stdin)), {})
+meta=latest.get("meta") or {}
+if (meta.get("commitHash")==sys.argv[1] and meta.get("branch")=="main"
+    and latest.get("status") in {"INITIALIZING","QUEUED","BUILDING","DEPLOYING","SUCCESS"}):
+    print(latest["id"])
+' "$SHA")" || fail "could not check for a GitHub admin deployment."
+  if [[ -z "$AUTO_ID" && "$(git config --bool core.sparseCheckout || true)" == true ]]; then
+    fail "no matching GitHub deployment yet. A sparse checkout cannot upload the full admin app."
+  fi
+fi
+
 echo "==> plan"
 echo "    service : $SERVICE ($KEY)"
 echo "    commit  : $SHORT on $BRANCH (origin/main is $BEHIND ahead of this checkout)"
 echo "    prod now: ${CURRENT:0:9}${CURRENT:+ }$([[ $UNKNOWN -eq 1 ]] && echo '(unknown)')"
-echo "    upload  : $(cd "$UPLOAD_DIR" && pwd -P) (explicit archive root)"
+if [[ -n "$AUTO_ID" ]]; then
+  echo "    verify GitHub deployment $AUTO_ID (no second upload)"
+else
+  echo "    upload  : $(cd "$UPLOAD_DIR" && pwd -P) (explicit archive root)"
+fi
 echo "    verify  : ${VERIFY_URL:-cron startup log}"
 if [[ $DRY -eq 1 ]]; then echo "==> dry run: nothing changed."; exit 0; fi
 
@@ -102,6 +133,21 @@ if [[ $YES -ne 1 ]]; then
   read -r ANSWER
   WANT="deploy"; [[ $UNKNOWN -eq 1 ]] && WANT="unknown"
   [[ "$ANSWER" == "$WANT" ]] || fail "not confirmed."
+fi
+
+if [[ -n "$AUTO_ID" ]]; then
+  for _ in $(seq 1 180); do
+    if curl -fsS --max-time 10 "$VERIFY_URL" | python3 -c '
+import json,sys
+info=json.load(sys.stdin)
+sys.exit(0 if info.get("sha")==sys.argv[1] and info.get("deploymentId")==sys.argv[2] else 1)
+' "$SHA" "$AUTO_ID" 2>/dev/null; then
+      echo "OK — $SERVICE is serving $SHORT from $AUTO_ID"
+      exit 0
+    fi
+    sleep 5
+  done
+  fail "could not verify GitHub deployment $AUTO_ID for $SHORT. Check Railway before retrying."
 fi
 
 # Each app serves its own public directory; omit the other app's assets.

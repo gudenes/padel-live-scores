@@ -12,6 +12,18 @@ export interface ReleaseInfo {
 }
 
 export function releaseInfo(env: Record<string, string | undefined> = process.env): ReleaseInfo {
+  // The admin also builds from GitHub. RELEASE_* may be left over from
+  // a previous local upload, so use Railway's commit for repository builds.
+  if (env.RAILWAY_SERVICE_NAME === "padelnachos-admin" && env.RAILWAY_GIT_COMMIT_SHA) {
+    return {
+      service: env.RAILWAY_SERVICE_NAME,
+      sha: env.RAILWAY_GIT_COMMIT_SHA,
+      branch: env.RAILWAY_GIT_BRANCH || null,
+      releasedAt: null,
+      deploymentId: env.RAILWAY_DEPLOYMENT_ID || null,
+      source: "github",
+    }
+  }
   const sha = env.RELEASE_SHA || env.RAILWAY_GIT_COMMIT_SHA || env.SENTRY_RELEASE || null
   const source: ReleaseInfo["source"] = env.RELEASE_SHA
     ? "deploy-script"

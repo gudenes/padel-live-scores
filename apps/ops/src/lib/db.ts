@@ -21,21 +21,22 @@ function parseDbUrl(url: string) {
   }
 }
 
-let _pool: Pool | null = null
-// Keep the development pool across hot reloads instead of accumulating connections.
-const devGlobal=globalThis as typeof globalThis & {padelOpsDbPool?:Pool}
+// Instrumentation, route handlers and pages can load separate module copies.
+// Share the pool across those bundles and across development reloads.
+const runtime = globalThis as typeof globalThis & { padelOpsDbPool?: Pool }
 
 export function pgPool(): Pool {
-  if (_pool) return _pool
-  if(process.env.NODE_ENV==='development'&&devGlobal.padelOpsDbPool)return devGlobal.padelOpsDbPool
-  _pool = new Pool({
+  if (runtime.padelOpsDbPool) return runtime.padelOpsDbPool
+  const pool = new Pool({
     ...parseDbUrl(process.env.DATABASE_URL ?? ''),
-    // Railway runs a long-lived process. Allow a small number of concurrent queries.
-    max: Math.max(1,Math.min(10,Number.parseInt(process.env.ADMIN_DB_POOL_MAX ?? '5',10)||5)),
+    // Leave room for the previous replica, workers and other database users.
+    max: Math.max(1, Math.min(10, Number.parseInt(process.env.ADMIN_DB_POOL_MAX ?? '3', 10) || 3)),
     connectionTimeoutMillis: 10000,
-    idleTimeoutMillis: 30000,
+    idleTimeoutMillis: 5000,
     ssl: { rejectUnauthorized: false },
   })
-  if(process.env.NODE_ENV==='development')devGlobal.padelOpsDbPool=_pool
-  return _pool
+  // pg evicts broken idle clients. Don't let an idle disconnect kill the process.
+  pool.on('error', () => console.warn('Admin database idle connection dropped.'))
+  runtime.padelOpsDbPool = pool
+  return pool
 }

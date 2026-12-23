@@ -1,3 +1,4 @@
+import { accessUnavailableResponse } from '@/lib/access-unavailable'
 import { NextResponse, type NextRequest, type NextFetchEvent, type NextMiddleware } from 'next/server'
 import { auth } from '@/lib/auth'
 import { scouterRouteAllowed } from '@/lib/scouting-permissions'
@@ -8,6 +9,9 @@ const authenticatedProxy = auth((request) => {
   if (/^\/s\/[A-Za-z0-9_-]{22}$/.test(request.nextUrl.pathname) && ['GET','HEAD'].includes(request.method)) return NextResponse.next()
   // These handlers enforce their own report-scoped, email-verified visitor session.
   if (/^\/(?:s\/[A-Za-z0-9_-]{22}|shared\/report\/(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{43}))\/data\/.+$/.test(request.nextUrl.pathname) && ['GET','HEAD'].includes(request.method)) return NextResponse.next()
+  if (request.auth?.accessUnavailable) {
+    return accessUnavailableResponse(request.nextUrl.pathname.startsWith('/api/'))
+  }
   const user = request.auth?.user
   if ((user?.isScouter || user?.isViewer) && !user.isOperator) {
     const path = request.nextUrl.pathname.replace(/\/$/, '') || '/'

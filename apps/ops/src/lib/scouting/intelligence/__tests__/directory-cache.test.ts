@@ -122,3 +122,16 @@ it('checks versions after idle time and bounds reuse even when they match', asyn
   expect(await intelligenceData()).not.toBe(first)
   expect(query).toHaveBeenCalledTimes(11)
 })
+
+it('uses one outstanding directory query even when startup and users request it together', async () => {
+  let active = 0, peak = 0
+  query.mockImplementation(async () => {
+    peak = Math.max(peak, ++active)
+    await Promise.resolve()
+    active--
+    return {rows: []}
+  })
+  await Promise.all(Array.from({length: 12}, () => intelligenceData()))
+  expect(peak).toBe(1)
+  expect(query).toHaveBeenCalledTimes(5)
+})
