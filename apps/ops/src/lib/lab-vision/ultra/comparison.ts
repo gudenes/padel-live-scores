@@ -16,6 +16,7 @@ type Hit = {
   research: Record<string, unknown>
 }
 type Point = {
+  decision?: string | null
   ultra: Record<string, string>
   manual: Record<string, string>
   differences: string
@@ -35,6 +36,9 @@ export type Comparison = {
   videoId: string
   revision: number
   updated: string
+  reviewed?: boolean
+  blind?: { freeze: string; held: number[]; metrics: Comparison['metrics'] }
+  unseen?: number[]
   draft: boolean
   held: number[]
   players: { id: string; name: string }[]
@@ -154,6 +158,7 @@ export async function importComparison(id: string, raw: string, write: boolean, 
     points: r.points.filter((p) => p.ultra.point).length,
     contacts: r.contacts,
     revision: r.revision,
+    reviewed: !!r.reviewed,
     freeze: r.freeze,
     names: r.players.map((p) => p.name),
     sets: r.sets,

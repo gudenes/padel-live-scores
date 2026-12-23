@@ -11,6 +11,7 @@ type Preview = {
   freeze: string
   points: number
   contacts: number
+  reviewed: boolean
   revision: number
   names: string[]
   sets: { a: number; b: number }[]
@@ -75,6 +76,11 @@ function Upload({ id }: { id: string }) {
       />
       {preview && (
         <>
+          <p>
+            {preview.reviewed
+              ? 'Human-reviewed comparison with a separate blind baseline'
+              : 'Blind comparison'}
+          </p>
           <h3>{preview.names.join(' · ')}</h3>
           <p>
             {preview.sets.map((s) => s.a + '–' + s.b).join('  ·  ')} · {preview.points} points ·{' '}
@@ -127,10 +133,14 @@ function View({ r }: { r: Comparison }) {
   const [filter, choose] = useState('ending'),
     [i, pick] = useState(0),
     [search, set] = useState('')
-  const points = r.points.filter(
+  const [blind, setBlind] = useState(false)
+  const baseline = blind ? r.blind : undefined
+  const rows = baseline ? r.points.filter((p) => !baseline.held.includes(Number(p.ultra.point))) : r.points
+  const points = rows.filter(
     (p) =>
       (!search || [p.ultra.point, p.manual.point].includes(search)) &&
       (filter === 'all' ||
+        (filter === 'reviewed' && p.decision) ||
         (filter === 'ending'
           ? /outcome|player|shot|winner/.test(p.differences)
           : filter === 'different'
@@ -151,12 +161,44 @@ function View({ r }: { r: Comparison }) {
       void a.play().catch(() => {})
     }
   }
-  const primary = r.points.filter((p) => p.status === 'Comparable')
-  const total = r.points.filter((p) => p.ultra.point).length
+  const primary = rows.filter((p) => p.status === 'Comparable')
+  const total = rows.filter((p) => p.ultra.point).length
   return (
     <>
       <section className={css.box}>
-        <Pill tone="lime">Blind comparison</Pill>
+        <div className={css.line}>
+          <Pill tone={baseline ? 'warn' : 'lime'}>
+            {baseline ? 'Blind draft' : r.reviewed ? 'Human-reviewed comparison' : 'Blind comparison'}
+          </Pill>
+          {r.blind && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setBlind(!blind)
+                pick(0)
+                set('')
+                choose('ending')
+              }}
+            >
+              {blind ? 'Show reviewed version' : 'Show blind draft'}
+            </Button>
+          )}
+        </div>
+        {r.blind && (
+          <p>
+            {baseline
+              ? 'The original blind sample excludes ' +
+                baseline.held.length +
+                ' held points. Excluded point numbers are ' +
+                baseline.held.join(', ') +
+                '.'
+              : 'The reviewer resolved ' +
+                r.blind.held.length +
+                ' points after seeing both scouts. This version cannot measure blind agreement. ' +
+                (r.unseen?.length ?? 0) +
+                ' serve strikes were hidden by broadcast cuts. Those times are estimates and prior attempts remain unknown.'}
+          </p>
+        )}
         <h2>
           {r.players
             .slice(0, 2)
@@ -170,11 +212,12 @@ function View({ r }: { r: Comparison }) {
         </h2>
         <p>
           {r.sets.map((s) => s.a + '–' + s.b).join('  ·  ')} &nbsp; {total} points ·{' '}
-          {r.contacts.toLocaleString('en')} hits · manual revision {r.revision}
+          {rows.reduce((n, p) => n + p.hits.length, 0).toLocaleString('en')} hits · manual revision{' '}
+          {r.revision}
         </p>
         <div className={css.kpis}>
           {['winner', 'outcome', 'player', 'shot', 'family', 'count'].map((k) => {
-            const m = r.metrics.find((z) => z.field === k)!
+            const m = (baseline?.metrics ?? r.metrics).find((z) => z.field === k)!
             return (
               <div key={k}>
                 {fields[k]}
@@ -189,7 +232,11 @@ function View({ r }: { r: Comparison }) {
           manual scout is a fallible reference. This comparison leaves official statistics unchanged.
         </p>
         <details>
-          <summary>Outcome matrix and independent video checks</summary>
+          <summary>
+            {r.sample.length
+              ? 'Outcome matrix and independent video checks'
+              : 'Outcome matrix and review history'}
+          </summary>
           <div className={css.dual}>
             <table>
               <thead>
@@ -214,7 +261,15 @@ function View({ r }: { r: Comparison }) {
               </tbody>
             </table>
             <div>
-              <p>Separate blind video sample · comparable calls only</p>
+              {r.sample.length ? (
+                <p>Separate blind video sample · comparable calls only</p>
+              ) : (
+                <p>
+                  {baseline
+                    ? 'Frozen before consulting the manual scout.'
+                    : 'Use the blind draft above for the original comparison.'}
+                </p>
+              )}
               {r.sample
                 .filter((s) =>
                   [
@@ -243,7 +298,7 @@ function View({ r }: { r: Comparison }) {
             </div>
           </div>
           <small>
-            Frozen {r.created} · SHA-256 {r.freeze}
+            {!baseline && 'Frozen ' + r.created + ' · '}SHA-256 {baseline?.freeze ?? r.freeze}
           </small>
         </details>
       </section>
@@ -268,6 +323,7 @@ function View({ r }: { r: Comparison }) {
               count: 'Hit count',
               unmatched: 'Unmatched',
               different: 'All differences',
+              ...(r.reviewed && !blind ? { reviewed: 'Reviewed points' } : {}),
               all: 'All points',
             }).map(([v, n]) => (
               <option key={v} value={v}>
@@ -317,6 +373,11 @@ function View({ r }: { r: Comparison }) {
                 </Button>
                 <span>{p.status}</span>
               </div>
+              {p.decision && (
+                <p>
+                  <strong>Reviewed call</strong> · {p.decision}
+                </p>
+              )}
               <p>{p.evidence}</p>
               {p.hits.length > 0 && (
                 <details>
