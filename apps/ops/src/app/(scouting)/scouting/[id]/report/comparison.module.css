@@ -1,0 +1,110 @@
+.box {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.box h2 {
+  font-size: clamp(18px, 2.1vw, 25px);
+  margin: 10px 0;
+}
+.box p {
+  margin: 12px 0;
+}
+.box small {
+  display: block;
+  color: var(--text-2);
+  margin: 8px 0;
+}
+.box summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.kpis,
+.dual,
+.line {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.kpis > div {
+  border-left: 2px solid var(--border);
+  padding-left: 12px;
+  flex: 1 1 105px;
+  color: var(--text-2);
+}
+.kpis strong {
+  display: block;
+  font-size: 26px;
+  color: var(--text-1);
+  letter-spacing: -0.7px;
+}
+.line {
+  align-items: center;
+  gap: 9px;
+}
+.line select,
+.line input {
+  background: var(--bg-card);
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  max-width: 100%;
+  padding: 7px 10px;
+}
+.line input {
+  width: 138px;
+}
+.dual {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: start;
+  gap: 20px;
+  margin-top: 16px;
+}
+.dual > * {
+  min-width: 0;
+}
+.dual video {
+  width: 100%;
+  aspect-ratio: 16/9;
+  border-radius: 12px;
+  background: black;
+  margin-bottom: 10px;
+}
+.box table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.box td,
+.box th {
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  padding: 7px;
+  vertical-align: top;
+}
+.diff {
+  background: color-mix(in srgb, #efae30 15%, transparent);
+}
+.hit {
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+}
+@media (max-width: 850px) {
+  .dual {
+    grid-template-columns: 1fr;
+  }
+  .box {
+    padding: 12px;
+  }
+  .box td,
+  .box th {
+    padding: 5px;
+  }
+}
