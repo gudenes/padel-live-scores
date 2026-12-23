@@ -1,4 +1,5 @@
 'use client'
+import { usePendingCounts } from './usePendingCounts'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
@@ -42,35 +43,9 @@ export function Rail({ collapsed, onToggle }: { collapsed: boolean; onToggle: ()
   const togglePin = (label: string) => { setPinned(p => (p === label ? null : label)); setHovered(null) }
   useEffect(() => () => clearTimers(), [])
 
-  // Live nudge: count of pending player suggestions, polled lightly so the
-  // badge reflects new submissions and clears as the operator resolves them.
-  const [pendingSuggestions, setPendingSuggestions] = useState(0)
-  useEffect(() => {
-    let alive = true
-    const load = () =>
-      fetch('/api/internal/player-suggestions/count')
-        .then(r => r.json())
-        .then(d => { if (alive && typeof d.count === 'number') setPendingSuggestions(d.count) })
-        .catch(() => {})
-    load()
-    const id = setInterval(load, 60_000)
-    return () => { alive = false; clearInterval(id) }
-  }, [])
-
-  // Live nudge: count of pending player claims — an operator who can't see
-  // requests are waiting won't review them.
-  const [pendingClaims, setPendingClaims] = useState(0)
-  useEffect(() => {
-    let alive = true
-    const load = () =>
-      fetch('/api/internal/player-claims/count')
-        .then(r => r.json())
-        .then(d => { if (alive && typeof d.count === 'number') setPendingClaims(d.count) })
-        .catch(() => {})
-    load()
-    const id = setInterval(load, 60_000)
-    return () => { alive = false; clearInterval(id) }
-  }, [])
+  const counts = usePendingCounts()
+  const pendingSuggestions = counts['/player-suggestions'] ?? 0
+  const pendingClaims = counts['/player-claims'] ?? 0
   return (
     <nav className="rail">
       <div className="railtop">

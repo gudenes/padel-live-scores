@@ -112,7 +112,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth(async request => {
       if (userId && session.user) {
         session.user.id = userId
         session.user.mcpEmailVerified = token.mcpEmailVerified === true
-        const role = await sessionRole(userId)
+        // Auth.js clears the session cookie if this callback throws. A failed
+        // role read is not evidence that the signed identity is invalid.
+        let role
+        try {
+          role = await sessionRole(userId)
+        } catch {
+          console.warn('Admin role lookup unavailable. Access withheld.')
+          session.accessUnavailable = true
+          role = null
+        }
         session.user.isOperator = role === 'admin'
         session.user.isScouter = role === 'scouter'
         session.user.isViewer = role === 'viewer'

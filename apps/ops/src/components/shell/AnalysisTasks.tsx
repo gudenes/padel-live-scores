@@ -1,4 +1,5 @@
 'use client'
+import {pollAdmin} from './admin-poll'
 import {useEffect,useRef,useState} from 'react'
 import {analysisProgress} from '@/lib/scouting/analysis-progress'
 import styles from './analysis-tasks.module.css'
@@ -7,7 +8,33 @@ export default function AnalysisTasks(){
  const [tasks,setTasks]=useState<Task[]>([]),[open,setOpen]=useState(false),[error,setError]=useState(false),[allowed,setAllowed]=useState(false),[seen,setSeen]=useState<string[]>([]),[notice,setNotice]=useState('')
  const container=useRef<HTMLDivElement>(null),previous=useRef<Map<string,string>|null>(null),storageKey=useRef('')
  const key=(t:Task)=>`${t.id}:${t.status}`
- useEffect(()=>{let alive=true;const poll=async()=>{try{const r=await fetch('/api/internal/lab-vision/tasks',{cache:'no-store'});if(r.status===403){if(alive)setAllowed(false);return}if(!r.ok)throw Error('Status unavailable');const d=await r.json();if(!alive)return;setAllowed(true);setError(false);storageKey.current=`lab-vision-task-seen:${d.userId}`;try{const saved=JSON.parse(localStorage.getItem(storageKey.current)||'[]');setSeen(Array.isArray(saved)?saved:[])}catch{}const rows:Task[]=d.tasks;if(previous.current){const changed=rows.find(t=>previous.current?.get(t.id)&&previous.current.get(t.id)!==t.status&&['complete','failed'].includes(t.status));if(changed)setNotice(changed.status==='complete'?`Analysis ready: ${changed.name}`:`Analysis needs attention: ${changed.name}`)}previous.current=new Map(rows.map(t=>[t.id,t.status]));setTasks(rows)}catch{if(alive)setError(true)}};void poll();const timer=setInterval(poll,10000);window.addEventListener('lab-vision:jobs-changed',poll);return()=>{alive=false;clearInterval(timer);window.removeEventListener('lab-vision:jobs-changed',poll)}},[])
+ useEffect(() => pollAdmin<{userId:string; tasks:Task[]}>(
+   '/api/internal/lab-vision/tasks', 10_000,
+   ({userId,tasks:rows}) => {
+     setAllowed(true)
+     setError(false)
+     const nextKey = `lab-vision-task-seen:${userId}`
+     if (nextKey !== storageKey.current) {
+       storageKey.current = nextKey
+       previous.current = null
+       setNotice('')
+     }
+     try {
+       const saved = JSON.parse(localStorage.getItem(nextKey) || '[]')
+       setSeen(Array.isArray(saved) ? saved : [])
+     } catch { setSeen([]) }
+     if (previous.current) {
+       const changed = rows.find(t => previous.current?.has(t.id) &&
+         previous.current.get(t.id) !== t.status && ['complete','failed'].includes(t.status))
+       if (changed) setNotice(changed.status === 'complete'
+         ? `Analysis ready: ${changed.name}` : `Analysis needs attention: ${changed.name}`)
+     }
+     previous.current = new Map(rows.map(t => [t.id,t.status]))
+     setTasks(rows)
+   },
+   () => { setAllowed(false); setTasks([]); setNotice(''); setOpen(false) },
+   () => setError(true), 'lab-vision:jobs-changed',
+ ), [])
  useEffect(()=>{const close=(e:PointerEvent)=>{if(!container.current?.contains(e.target as Node))setOpen(false)};document.addEventListener('pointerdown',close);return()=>document.removeEventListener('pointerdown',close)},[])
  const active=tasks.filter(t=>['queued','running'].includes(t.status)).length,newCount=tasks.filter(t=>['complete','failed'].includes(t.status)&&!seen.includes(key(t))).length
  function markSeen(){const values=tasks.filter(t=>!['queued','running'].includes(t.status)).map(key);setSeen(values);try{localStorage.setItem(storageKey.current,JSON.stringify(values))}catch{}}

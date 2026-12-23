@@ -1,25 +1,15 @@
 'use client'
+import { usePendingCounts } from './usePendingCounts'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Icon } from '../IconSprite'
 import { GROUPS, activeDestination, tournamentLinks, workspaceGroups } from './navigation'
 
 export function HorizontalNav() {
   const pathname = usePathname(), active = activeDestination(pathname)
   const nav = useRef<HTMLElement>(null)
-  const [counts, setCounts] = useState<Record<string, number>>({})
-  useEffect(() => {
-    let alive = true
-    const load = async () => {
-      const entries = await Promise.all(['/player-suggestions', '/player-claims'].map(async route => {
-        try { const response = await fetch('/api/internal' + route + '/count'); if (!response.ok) return [route, 0] as const; const result = await response.json(); return [route, typeof result.count === 'number' ? result.count : 0] as const } catch { return [route, 0] as const }
-      }))
-      if (alive) setCounts(Object.fromEntries(entries))
-    }
-    void load(); const timer = setInterval(load, 60_000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [])
+  const counts = usePendingCounts()
   useEffect(() => {
     const outside = (event: PointerEvent) => { if (event.target instanceof Node && !nav.current?.contains(event.target)) nav.current?.querySelectorAll('details[open]').forEach(el => el.removeAttribute('open')) }
     document.addEventListener('pointerdown', outside)

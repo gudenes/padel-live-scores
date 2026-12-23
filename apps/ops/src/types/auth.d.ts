@@ -5,6 +5,7 @@ import 'next-auth'
 
 declare module 'next-auth' {
   interface Session {
+    accessUnavailable?: true
     user: {
       id: string
       email?: string | null

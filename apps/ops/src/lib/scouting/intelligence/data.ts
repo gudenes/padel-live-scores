@@ -115,20 +115,24 @@ from keyed`
 
 async function load(previous: Projections) {
   const db = pgPool()
-  const [profiles, sessions, official, privateMatches] = await Promise.all([
-    db.query<Person>(
-      `select p.id,coalesce(nullif(p.display_name,''),p.name) as name,p.country,p.ranking,p.avatar_url,p.category,p.hand,p.side,p.height,p.birthplace,p.birthdate::text,p.profile_url,n.status as birth_status,n.reason as birth_reason,m.name as birth_municipality,m.country_code as birth_country,case when m.id is not null then m.country_code || ':' || m.region_code end as birth_region from players p left join player_birthplaces n on n.player_id=p.id and n.raw_birthplace is not distinct from p.birthplace left join birthplace_municipalities m on m.id=n.municipality_id order by p.ranking nulls last,name,p.id`,
-    ),
-    db.query<SessionRow & { version: string }>(sessionsSQL, [[...previous.keys()], DEFAULT_METHODOLOGY]),
-    db.query<HistoryMatch>(`select m.id,false as manual,m.scheduled_at::text as date,coalesce(t.name,'Tournament match') as tournament,m.tournament_id as "tournamentId",t.level,m.round,m.status,m.duration,m.court,m.winner_pair as winner,
+  // One directory read at a time leaves connections available for sign-in
+  // and worker polling, including while two releases overlap.
+  const profiles = await db.query<Person>(
+    `select p.id,coalesce(nullif(p.display_name,''),p.name) as name,p.country,p.ranking,p.avatar_url,p.category,p.hand,p.side,p.height,p.birthplace,p.birthdate::text,p.profile_url,n.status as birth_status,n.reason as birth_reason,m.name as birth_municipality,m.country_code as birth_country,case when m.id is not null then m.country_code || ':' || m.region_code end as birth_region from players p left join player_birthplaces n on n.player_id=p.id and n.raw_birthplace is not distinct from p.birthplace left join birthplace_municipalities m on m.id=n.municipality_id order by p.ranking nulls last,name,p.id`,
+  )
+  const sessions = await db.query<SessionRow & { version: string }>(sessionsSQL, [
+    [...previous.keys()],
+    DEFAULT_METHODOLOGY,
+  ])
+  const official =
+    await db.query<HistoryMatch>(`select m.id,false as manual,m.scheduled_at::text as date,coalesce(t.name,'Tournament match') as tournament,m.tournament_id as "tournamentId",t.level,m.round,m.status,m.duration,m.court,m.winner_pair as winner,
  array[m.pair1_player1_id,m.pair1_player2_id,m.pair2_player1_id,m.pair2_player2_id] as "playerIds",
  array[m.pair1_player1_name,m.pair1_player2_name,m.pair2_player1_name,m.pair2_player2_name] as names,
  coalesce((select string_agg(s.pair1_games::text||'–'||s.pair2_games::text,'  ' order by s.set_number) from sets s where s.match_id=m.id and s.pair1_games is not null and s.pair2_games is not null),'') as score
- from matches m left join tournaments t on t.id=m.tournament_id`),
-    db.query(
-      `select id,match_date::text as date,tournament_label as tournament,players from operator_manual_scouting_matches`,
-    ),
-  ])
+ from matches m left join tournaments t on t.id=m.tournament_id`)
+  const privateMatches = await db.query(
+    `select id,match_date::text as date,tournament_label as tournament,players from operator_manual_scouting_matches`,
+  )
   const people = profiles.rows,
     rows = sessions.rows,
     history = official.rows,

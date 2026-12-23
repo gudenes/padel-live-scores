@@ -1,3 +1,4 @@
+import { accessUnavailableResponse } from '@/lib/access-unavailable'
 // apps/ops/src/app/api/internal/player-suggestions/count/route.ts
 // Lightweight pending-count for the Rail nudge badge. Head-only count query.
 // Auth: Auth.js session with isOperator check.
@@ -10,6 +11,7 @@ export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const session = await auth()
+  if (session?.accessUnavailable) return accessUnavailableResponse()
   if (!session?.user?.isOperator) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
