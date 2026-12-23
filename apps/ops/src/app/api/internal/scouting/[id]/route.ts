@@ -1,3 +1,4 @@
+import {invalidateIntelligence} from '@/lib/scouting/intelligence/cache'
 import {canViewReports} from '@/lib/scouting-permissions'
 import { auth } from '@/lib/auth'
 import { serviceClient } from '@/lib/supabase'
@@ -51,6 +52,7 @@ export async function POST(req:Request,ctx:{params:Promise<{id:string}>}){
     const saved=old.data?await db.from('operator_scouting_sessions').update(row).eq('match_id',id).eq('revision',body.revision).select('revision').maybeSingle():await db.from('operator_scouting_sessions').insert(row).select('revision').single()
     if(saved.error?.code==='23505'||!saved.error&&!saved.data)return json({error:'This session changed in another window. Download your local copy, then reload.'},409)
     if(saved.error)throw Error('Could not save. Your local copy is retained.')
+    invalidateIntelligence()
     return json({revision:saved.data!.revision})
   }catch(e){return json({error:e instanceof Error?e.message:'Could not save.'},503)}
 }

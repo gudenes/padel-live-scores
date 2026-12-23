@@ -1,3 +1,4 @@
+import {invalidateIntelligence} from '@/lib/scouting/intelligence/cache'
 import { isDeepStrictEqual as same } from 'node:util'
 import { auth } from '@/lib/auth'
 import { hasAdminRequestOrigin } from '@/lib/admin-request-origin'
@@ -95,6 +96,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         throw new ImportError('Verification failed. The import was rolled back.')
     }
     await db.query('COMMIT')
+    if (write) invalidateIntelligence()
     return json({
       saved: write,
       matchId: id,

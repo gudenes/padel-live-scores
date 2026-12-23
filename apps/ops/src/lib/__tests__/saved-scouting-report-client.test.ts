@@ -82,3 +82,16 @@ it('previews a frozen file before permitting a save, then blocks a conflicting s
  expect(fetch.mock.calls[1][0]).toBe('/api/internal/lab-vision/ultra/target?action=publish')
  expect(new Headers(fetch.mock.calls[1][1].headers).get('X-Ultra-Digest')).toBe(preview.digest)
 })
+
+it('uses the server session without repeating either scouting request',async()=>{
+ const fetch=vi.fn(async(_url:string)=>Response.json({}));vi.stubGlobal('fetch',fetch)
+ render(createElement(SavedScoutingReport,{matchId:'match',initialReport:{source:'video',session:row,canResume:false}}))
+ await screen.findByText('1 observed points')
+ expect(fetch.mock.calls.filter(([url])=>url.includes('scouting/'))).toHaveLength(0)
+})
+it('opens an unscouted match without requesting fallback sessions',async()=>{
+ const fetch=vi.fn();vi.stubGlobal('fetch',fetch)
+ render(createElement(SavedScoutingReport,{matchId:'match',initialReport:null}))
+ await screen.findByText('No saved scouting for this match')
+ expect(fetch).not.toHaveBeenCalled()
+})

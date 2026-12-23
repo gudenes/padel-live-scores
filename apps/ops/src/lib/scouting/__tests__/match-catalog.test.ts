@@ -118,3 +118,13 @@ it('preserves All dates when clearing the default day',()=>{
  expect(url.searchParams.get('date')).toBe('')
  expect(url.searchParams.get('league')).toBe('premier')
 })
+
+it('uses saved scores for compact cards and calendar boundaries for Madrid dates',async()=>{
+ const query=vi.fn().mockResolvedValueOnce({rows:[row(1,true)]}).mockResolvedValueOnce({rows:[
+  {match_id:'1',kind:'match',source:'video',players:[],document:null,phase:'finished',saved_sets:[{a:6,b:2}]}
+ ]})
+ const data=await loadMatchCatalog({query} as any,catalogFilters({date:'2026-03-29'}))
+ expect(data.rows[0].cardSummary).toEqual({completed:true,failed:false,sets:[{a:6,b:2}]})
+ expect(query.mock.calls[0][0]).toContain("::date+1)::timestamp at time zone 'Europe/Madrid'")
+ expect(catalogFilters({date:'2026-02-31'}).date).toBe('')
+})

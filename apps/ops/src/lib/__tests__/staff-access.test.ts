@@ -29,3 +29,15 @@ it('fails closed when the migration is missing, but propagates unexpected failur
 it('resolves each active role without treating viewers as scouters',async()=>{
  for(const role of ['viewer','admin','scouter']){query.mockResolvedValue({rows:[{role}]});expect(await staffRole('a')).toBe(role);expect(await isUserScouter('a')).toBe(role==='scouter')}
 })
+
+it('resolves operator precedence and active grants in one request, without caching revoked roles',async()=>{
+ const {sessionRole}=await import('../staff-access')
+ query.mockResolvedValueOnce({rows:[{role:'viewer'}]}).mockResolvedValueOnce({rows:[{role:null}]})
+ expect(await sessionRole('a')).toBe('viewer')
+ expect(query).toHaveBeenCalledTimes(1)
+ expect(query.mock.calls[0][0]).toContain("status='active'")
+ expect(query.mock.calls[0][0]).toContain('public.operators')
+ expect(await sessionRole('a')).toBeNull()
+ query.mockRejectedValueOnce({code:'42P01'}).mockResolvedValueOnce({rowCount:1})
+ expect(await sessionRole('a')).toBe('admin')
+})
