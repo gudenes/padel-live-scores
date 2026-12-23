@@ -67,6 +67,11 @@ export function contactLog(points:TimelinePoint[],rallies:ContactRally[]){
         first.side??=o.serve.side;first.t??=o.serve.t;first.confidence??=o.serve.confidence;first.order??=o.serve.order
       }else contacts.unshift({...o.serve,shot:'serve'})
     }
+    const reply=contacts.find(c=>c.shot==='return')
+    if(reply&&p.opening){
+      reply.side??=p.opening.returnSide
+      reply.returnType??=p.opening.returnType
+    }
     for(const c of contacts){
       const stats=players[c.player]
       stats.contacts++

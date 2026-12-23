@@ -73,7 +73,8 @@ export function scoutingUI({$,act,getState}){
  const undoKey=keyEditor.label('undo');
  for(const badge of document.querySelectorAll('[data-undo-key]'))badge.textContent=undoKey;
  globalThis.__pnMediaKeys.attachUndo({target:document,control:()=> $('shot-dialog').open?$('shot-undo'):$('undo')});
- for(const type of ['first-fault','double-fault'])$(type).addEventListener('click',()=>act({type}));
+ $('first-fault').addEventListener('click',()=>act({type:'first-fault'}));
+ $('double-fault').addEventListener('click',()=>act({type:'double-fault',...contacts.faults.values()}));
  let quickSave=preferences?.getItem('pn-quick-save')==='true';
  $('quick-save').checked=quickSave;
  function setQuick(value){quickSave=value;$('quick-save').checked=value;preferences?.setItem('pn-quick-save',String(value));}
@@ -256,6 +257,7 @@ export function scoutingUI({$,act,getState}){
   $('touch-status').textContent=state.pending?.touches?.length?`${state.pending.touches.length} shot${state.pending.touches.length===1?'':'s'} tapped · last: ${setup.names[state.pending.touches.at(-1).player]}`:'';
   $('rally-status').textContent=issue|| (state.pending?state.pending.finish?'Outcome selected · save the shot details':`${Math.max(0,(sample?.time??state.pending.start.time)-state.pending.start.time).toFixed(1)}s · ${sample?.paused?'paused':'recording'}`:m.score.phase==='finished'?'Review the final score':'Start at the first serve');
   document.body.classList.toggle('mobile-second-serve',!!state.pending?.firstFault);
+  contacts.faults.show(state.pending);
   $('first-fault').disabled=!enabled||!!state.pending?.firstFault;$('double-fault').disabled=!enabled||!state.pending?.firstFault;const noUndo=busy||(!state.history?.length&&(!m.points||!!state.pending));
   for(const id of ['undo','shot-undo']){$(id).disabled=noUndo;$(id).title=noUndo?'No action to undo':`Undo last action · ${state.history?.length??0} recent actions · ${undoKey}`;}
   const sk=JSON.stringify([setup.names,m.server]);

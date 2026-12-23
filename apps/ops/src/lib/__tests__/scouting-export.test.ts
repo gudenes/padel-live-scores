@@ -14,3 +14,13 @@ it('includes shot, side, assist and recovery in JSON and CSV',()=>{
  const csv=pointsCsv(players,doc)
  expect(csv).toContain('"smash_recovery","net_cord"');expect(csv).toContain('"true","true","lucky"');expect(csv).toContain('"outside_court_recovery"');expect(csv).toContain('"volley","backhand","1","Tapia","true"')
 })
+it('preserves both service fault reasons and exports opening fields only when recorded',()=>{
+ const original={...freshDoc(),events}
+ expect(pointsCsv(players,original)).not.toContain('serve_placement')
+ const opening={firstFaultReason:'wide',secondFaultReason:'net'} as const
+ const enriched={...original,events:events.map(e=>e.kind==='double_fault'?{...e,opening}:e)}
+ expect(replay(enriched).tracking.timeline[0].opening).toEqual(opening)
+ expect(pointsCsv(players,enriched)).toContain('"first_fault_reason","second_fault_reason"')
+ expect(pointsCsv(players,enriched)).toContain('"wide","net"')
+ expect(replay(enriched).score).toEqual(replay(original).score)
+})

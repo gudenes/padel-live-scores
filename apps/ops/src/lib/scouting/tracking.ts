@@ -1,3 +1,4 @@
+import {validateOpening,type Opening} from './opening'
 import {apply,isStarPoint,type MatchState,type TeamId} from './scoring'
 import type {Shot,ShotSide,ReturnType,ReturnFailure} from './shots'
 import type {Event,Player} from './model'
@@ -10,7 +11,7 @@ export function pressure(s:MatchState){
   return {breakPoint:s.phase==='playing'&&gameEnded(s,next[receiver])?receiver:null,star:isStarPoint(s),setPoint:{a:setEnded(s,next.a),b:setEnded(s,next.b)},matchPoint:{a:next.a.phase==='finished',b:next.b.phase==='finished'}}
 }
 export interface TimedGame {set:number;game:number;server:Player|null;startedAt:string|null;endedAt:string;durationMs:number|null;winner:TeamId;tieBreak:boolean;partial:boolean}
-export interface TimelinePoint {id:string;at:string;number:number;winner:TeamId;server:Player;player:Player|null;outcome:string;smash:boolean;shot?:Shot;side?:ShotSide;returnType?:ReturnType;returnFailure?:ReturnFailure;assistBy?:Player;forcedBy?:Player;previousPlayer?:Player;previousShot?:Shot;netTouch?:boolean;outsideRecoveryBy?:Player[];recovery?:boolean;smashRecovery?:boolean;recoveredSmashBy?:Player;netCord?:'lucky'|'unlucky';lead:number;before:MatchState;after:MatchState;star:boolean;breakPoint:TeamId|null;breakConverted:boolean;setPoint:{a:boolean;b:boolean};matchPoint:{a:boolean;b:boolean};rallyStartedAt:string|null;durationMs:number|null;firstFaultAt:string|null}
+export interface TimelinePoint {opening?:Opening;id:string;at:string;number:number;winner:TeamId;server:Player;player:Player|null;outcome:string;smash:boolean;shot?:Shot;side?:ShotSide;returnType?:ReturnType;returnFailure?:ReturnFailure;assistBy?:Player;forcedBy?:Player;previousPlayer?:Player;previousShot?:Shot;netTouch?:boolean;outsideRecoveryBy?:Player[];recovery?:boolean;smashRecovery?:boolean;recoveredSmashBy?:Player;netCord?:'lucky'|'unlucky';lead:number;before:MatchState;after:MatchState;star:boolean;breakPoint:TeamId|null;breakConverted:boolean;setPoint:{a:boolean;b:boolean};matchPoint:{a:boolean;b:boolean};rallyStartedAt:string|null;durationMs:number|null;firstFaultAt:string|null}
 export interface Rally {server:Player;startedAt:string;firstFaultAt:string|null}
 export interface CompletedRally extends Rally {endedAt:string;durationMs:number;doubleFault:boolean;winner:TeamId}
 export interface ServiceTurn {player:Player;startedAt:string|null;endedAt:string;durationMs:number|null}
@@ -69,6 +70,7 @@ export function createTracking(){
     }
     if(e.kind==='smash'){hasPlay=true;if(!data.gameStartedAt)data.gamePartial=true;return}
     if(!winner)return
+    const opening='opening' in e&&e.opening!==undefined?validateOpening(e.opening,!!data.rally?.firstFaultAt,e.kind==='double_fault',e.kind==='point'&&e.shot==='serve'):undefined
     const completedRally=data.rally
     if(data.rally){
       const r=data.rally
@@ -85,7 +87,7 @@ export function createTracking(){
     if(p.star){for(const team of ['a','b'] as const)data.pairs[team].starPoints++;data.pairs[winner].starPointsWon++}
     for(const team of ['a','b'] as const){if(p.setPoint[team]){data.pairs[team].setPoints++;if(winner===team)data.pairs[team].setPointsWon++}if(p.matchPoint[team]){data.pairs[team].matchPoints++;if(winner===team)data.pairs[team].matchPointsWon++}}
     const ended=gameEnded(before,after)
-    data.timeline.push({id:e.id,at:e.at,number:data.timeline.length+1,winner,server:player(before),player:e.kind==='point'?e.player:e.kind==='double_fault'?player(before):null,outcome:e.kind==='point'?e.outcome:e.kind,smash:e.kind==='point'&&e.smash,...(e.kind==='point'?{shot:e.shot,side:e.side,returnType:e.returnType,returnFailure:e.returnFailure,assistBy:e.assistBy,forcedBy:e.forcedBy,previousPlayer:e.previousPlayer,previousShot:e.previousShot,netTouch:e.netTouch,outsideRecoveryBy:e.outsideRecoveryBy,recovery:e.recovery,smashRecovery:e.smashRecovery,netCord:e.netCord}:{}),lead:(data.timeline.at(-1)?.lead??0)+(winner==='a'?1:-1),before,after,star:p.star,breakPoint:p.breakPoint,breakConverted:ended&&before.phase==='playing'&&winner===receiving,setPoint:p.setPoint,matchPoint:p.matchPoint,rallyStartedAt:completedRally?.startedAt??null,durationMs:completedRally?duration(completedRally.startedAt,e.at):null,firstFaultAt:completedRally?.firstFaultAt??null})
+    data.timeline.push({id:e.id,...(opening?{opening}:{}),at:e.at,number:data.timeline.length+1,winner,server:player(before),player:e.kind==='point'?e.player:e.kind==='double_fault'?player(before):null,outcome:e.kind==='point'?e.outcome:e.kind,smash:e.kind==='point'&&e.smash,...(e.kind==='point'?{shot:e.shot,side:e.side,returnType:e.returnType,returnFailure:e.returnFailure,assistBy:e.assistBy,forcedBy:e.forcedBy,previousPlayer:e.previousPlayer,previousShot:e.previousShot,netTouch:e.netTouch,outsideRecoveryBy:e.outsideRecoveryBy,recovery:e.recovery,smashRecovery:e.smashRecovery,netCord:e.netCord}:{}),lead:(data.timeline.at(-1)?.lead??0)+(winner==='a'?1:-1),before,after,star:p.star,breakPoint:p.breakPoint,breakConverted:ended&&before.phase==='playing'&&winner===receiving,setPoint:p.setPoint,matchPoint:p.matchPoint,rallyStartedAt:completedRally?.startedAt??null,durationMs:completedRally?duration(completedRally.startedAt,e.at):null,firstFaultAt:completedRally?.firstFaultAt??null})
     if(ended){
       const set=before.sets.at(-1)!
       data.games.push({set:before.sets.length,game:set.a+set.b+1,server:before.phase==='playing'?(data.gameServer??player(before)):null,startedAt:data.gameStartedAt,endedAt:e.at,durationMs:duration(data.gameStartedAt,e.at),winner,tieBreak:before.phase!=='playing',partial:data.gamePartial})

@@ -1,4 +1,5 @@
 // Generated from admin scouting. Run node extensions/scouting-video-overlay/sync-scoring.cjs
+import { validateOpening } from './opening.mjs';
 import { shots, returnTypes, returnFailures } from './shots.mjs';
 import { apply, createInitialState } from './scoring.mjs';
 import { createTracking } from './tracking.mjs';
@@ -49,6 +50,11 @@ export function validateDoc(raw) {
             if (!c || !['star-point', 'golden-point', 'advantage'].includes(c.rule) || !player(c.firstServer) || !player(c.otherServer) || teamOf(c.firstServer) === teamOf(c.otherServer) || !['a', 'b'].includes(c.near))
                 throw Error('Invalid court setup.');
         }
+        if ('opening' in e && e.opening !== undefined) {
+            if (e.kind !== 'point' && e.kind !== 'double_fault')
+                throw Error('Details require a completed point.');
+            validateOpening(e.opening, true, e.kind === 'double_fault', e.kind === 'point' && e.shot === 'serve');
+        }
         if (e.kind === 'point') {
             if (e.shot !== undefined && (!Object.hasOwn(shots, e.shot) || (e.shot === 'smash') !== e.smash))
                 throw Error('Invalid shot type.');
@@ -66,6 +72,8 @@ export function validateDoc(raw) {
                 throw Error('Previous player and forced-error credit must agree.');
             if (e.outsideRecoveryBy !== undefined && (!Array.isArray(e.outsideRecoveryBy) || e.outsideRecoveryBy.length > 4 || new Set(e.outsideRecoveryBy).size !== e.outsideRecoveryBy.length || e.outsideRecoveryBy.some(p => !player(p))))
                 throw Error('Invalid outside recovery attempt players.');
+            if (e.shot === 'return' && ((e.opening?.returnSide && e.side && e.opening.returnSide !== e.side) || (e.opening?.returnType && e.returnType && e.opening.returnType !== e.returnType)))
+                throw Error('Conflicting return observations.');
             if (e.returnType !== undefined && (e.shot !== 'return' || !Object.hasOwn(returnTypes, e.returnType)))
                 throw Error('Invalid return type.');
             if (e.returnFailure !== undefined && (e.shot !== 'return' || !['forced', 'unforced'].includes(e.outcome) || !Object.hasOwn(returnFailures, e.returnFailure)))

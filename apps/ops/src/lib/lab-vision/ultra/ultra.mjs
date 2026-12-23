@@ -1,4 +1,5 @@
-// LabVision Ultra 1.2 · Pure replay of the local rules using the deployed scoring engine.
+import {validateOpening} from '../../../../../../extensions/scouting-video-overlay/generated/opening.mjs';
+// LabVision Ultra 1.2 and 1.3 · Pure replay of the local rules using the deployed scoring engine.
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import {
@@ -56,7 +57,7 @@ function rallyId(run, n) {
 export function compile(input) {
   const version = input.version
   const { matchId, players, rule, near, firstServer, otherServer, source, points } = input
-  requireThat(version === '1.2' && idPattern.test(matchId), 'Match UUID and method version are required')
+  requireThat(['1.2', '1.3'].includes(version) && idPattern.test(matchId), 'Match UUID and method version are required')
   requireThat(
     players.length === 4 &&
       new Set(players.map((x) => x.id)).size === 4 &&
@@ -109,7 +110,7 @@ export function compile(input) {
   let previousEnd = -1
   for (const [index, p] of points.entries()) {
     const n = index + 1,
-      id = version === '1.2' ? rallyId(run, n) : run + '-' + n,
+      id = ['1.2', '1.3'].includes(version) ? rallyId(run, n) : run + '-' + n,
       need = (ok, s) => requireThat(ok, 'Point ' + n + ' · ' + s)
     const c = p.contacts,
       df = p.outcome === 'double_fault'
@@ -122,7 +123,7 @@ export function compile(input) {
     const before = match(doc)
     need(before.score.phase !== 'finished', 'After match end')
     need(valid(p.server), 'Server missing')
-    const verifiedTurn = version === '1.2' && p.serviceReview != null && reviewedTurn(before, p, n)
+    const verifiedTurn = ['1.2', '1.3'].includes(version) && p.serviceReview != null && reviewedTurn(before, p, n)
     if (p.serviceReview != null) need(verifiedTurn, 'Invalid tiebreak service review')
     if (before.server !== p.server) {
       need(
@@ -235,6 +236,16 @@ export function compile(input) {
       prev = c.at(-2),
       player = df ? p.server : last.player
     const point = { player, outcome: p.outcome }
+    if (p.opening !== undefined) need(version === '1.3', 'Opening fields require Ultra 1.3')
+    if (version === '1.3') {
+      const opening = p.opening === undefined ? {} : validateOpening(p.opening, p.firstFault != null, df, !c[1])
+      for (const [key, source] of [['returnSide', 'side'], ['returnType', 'returnType']]) {
+        const observed = c[1]?.[source]
+        need(!opening[key] || opening[key] === observed, 'Use the return contact for ' + key)
+        if (observed != null) opening[key] = observed
+      }
+      if (Object.keys(opening).length) point.opening = opening
+    }
     need(
       p.winner === (p.outcome === 'winner' ? team(player) : team(player) === 'a' ? 'b' : 'a'),
       'Wrong winning pair'
@@ -365,7 +376,7 @@ export function compile(input) {
     )
     if (x.unresolved || (x.confidence === 'low' && !x.reviewed)) review.push([x.point, 'position change'])
   }
-  if (version !== '1.2')
+  if (!['1.2', '1.3'].includes(version))
     for (const change of changes) {
       if (
         !positionChanges.some(
@@ -449,7 +460,7 @@ export function compile(input) {
     }
   })
   let strict = {}
-  if (version === '1.2') {
+  if (['1.2', '1.3'].includes(version)) {
     strict = audit(input, review, stats)
     strict.scoreCheckpoints = model.tracking.timeline.map(({ before, after, server, winner }, index) => ({
       point: index + 1,
