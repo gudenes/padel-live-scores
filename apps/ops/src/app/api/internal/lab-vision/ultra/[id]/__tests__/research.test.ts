@@ -83,6 +83,58 @@ describe('separate research reports', () => {
     expect(() => checkFlags(chart, packet, [[0, 'Unreviewed source interval']], false)).toThrow()
     expect(() => checkFlags(chart, packet, [[1, 'assist decision']], false)).toThrow()
   })
+  it('permits a flagged opening only with a full audit, contacts, evidence and an explicit provisional package', () => {
+    const p = {
+      ...chart.points[0],
+      incomplete: true,
+      reason: 'Pass',
+      ending: { evidence: 'Pass visible' },
+      contacts: [
+        { pending: true, player: 0, order: [0, 1, 2, 3], t: 1, shot: 'serve' },
+        { player: 2, order: [0, 1, 2, 3], t: 3, shot: 'return' },
+      ],
+    }
+    const window = { start: 0, end: 5, count: 1, checked: true, gap: true }
+    const draft = {
+      ...chart,
+      source: { duration: 5, sha256: digest },
+      windows: [window],
+      fullCoverage: false,
+      points: [p],
+    }
+    const flagged = { ...packet, provisional: true as const }
+    const issues = [
+      [1, 'unresolved or partial'],
+      [0, 'Check timeline at 0'],
+      [1, 'Unresolved contact 1'],
+    ]
+    expect(() => checkFlags(draft, flagged, issues, false)).not.toThrow()
+    expect(() => checkFlags(draft, packet, issues, false)).toThrow()
+    for (const change of [{ checked: false }, { start: 1 }, { end: 4 }, { count: 2 }, { gap: false }]) {
+      expect(() =>
+        checkFlags({ ...draft, windows: [{ ...window, ...change }] }, flagged, issues, false),
+      ).toThrow()
+    }
+    for (const change of [
+      { reason: '' },
+      { ending: {} },
+      { contacts: p.contacts.slice(0, 1) },
+      { contacts: p.contacts.slice(1) },
+    ]) {
+      expect(() => checkFlags({ ...draft, points: [{ ...p, ...change }] }, flagged, issues, false)).toThrow()
+    }
+    for (const issue of [
+      [0, 'Check timeline at 1'],
+      [0, 'Reconcile reviewed and native counts for player 0'],
+      [1, 'Review overhead 1'],
+      [1, 2, 'low confidence'],
+      [1, 'assist decision'],
+    ]) {
+      expect(() => checkFlags(draft, flagged, [...issues, issue], false)).toThrow()
+    }
+    expect(() => checkFlags(draft, { ...flagged, clips: {} }, issues, false)).toThrow()
+    expect(() => checkFlags(draft, { ...flagged, held: [] }, issues, false)).toThrow()
+  })
   it('rejects existing scouts or drift in the roster or set score', async () => {
     const row = { roster: summary.names, sets: summary.sets, status: 'finished', scout: false }
     query.mockResolvedValueOnce({ rows: [row] })

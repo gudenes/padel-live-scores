@@ -22,8 +22,13 @@ assert(
 )
 const d = join(directory, id),
   r = json(join(d, 'Freeze receipt.json'))
+const { clips = {}, stoppages = [], provisional = false } = optionsFile ? json(optionsFile) : {}
 assert(
-  !r.partial && r.complete && r.matchId === id && r.digest === receipt,
+  (provisional === true
+    ? r.partial === true && r.complete === false && r.held.length > 0
+    : !r.partial && r.complete) &&
+    r.matchId === id &&
+    r.digest === receipt,
   'A complete recording and matching receipt are required',
 )
 const manifest = read(join(d, 'Frozen Ultra/manifest.json')),
@@ -36,7 +41,7 @@ const c = JSON.parse(chart),
 assert.equal(c.version, '1.4')
 assert.equal(c.purpose, 'benchmark')
 assert.equal(c.matchId, id)
-assert.equal(c.fullCoverage, true)
+assert.equal(c.fullCoverage, provisional !== true)
 assert.equal(a.ready, r.ready)
 assert.equal(a.score.phase, 'finished')
 assert.equal(
@@ -54,10 +59,11 @@ for (const kind of ['openings', 'rallies']) {
 }
 // Use a separately checked clip map for held points. Only original, verified
 // source intervals belong here. Stoppages count for score continuity only.
-const { clips = {}, stoppages = [] } = optionsFile ? json(optionsFile) : {}
+
 assert.deepEqual(Object.keys(clips), r.held.map(String), 'Attach the review clip map for these points')
 const raw = JSON.stringify({
   format: 'labvision-ultra/research-1.4',
+  ...(provisional === true ? { provisional: true } : {}),
   matchId: id,
   freeze: receipt,
   manifest,
