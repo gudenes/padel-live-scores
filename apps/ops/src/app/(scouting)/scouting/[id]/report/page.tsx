@@ -1,3 +1,6 @@
+import {loadResearch,researchView,researchSummary} from '@/lib/lab-vision/ultra/research'
+import ResearchReport from './ResearchReport'
+import Link from 'next/link'
 import {reportSession} from '@/lib/scouting/report-session'
 import MatchWorkspace from './MatchWorkspace'
 import ComparisonPage from './Comparison'
@@ -13,6 +16,12 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
  const query=await searchParams
  const liveReview=process.env.SCOUT_LIVE_EXPERIMENT==='1'&&query.liveReview==='1'
  const {id}=await params
+ if(query.tab==='research'&&!liveReview){
+   const user=(await scoutingSession())?.user
+   if(!user?.id||!canViewReports(user))return <p>Sign in to view this report.</p>
+   const data=await loadResearch(id).then(r=>r?researchView(r,!!user.isOperator):null).catch(()=>undefined)
+   return data?<ResearchReport key={data.s.digest+data.tag} data={data}/>:<p>{data===null?'No published Ultra report.':'Ultra report temporarily unavailable.'} <Link href="/scouting/ultra">All Ultra reports</Link></p>
+ }
  if(query.tab==='ultra14' && approvedDigest(id) && !liveReview){
    const user=(await scoutingSession())?.user
    if(!user?.id || !canViewReports(user))return <p>Sign in to view this comparison.</p>
@@ -23,7 +32,8 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
    reportContext(id), scoutingSession(), liveReview ? undefined : reportSession(id)
  ])
  const user=session?.user
+ const study=!liveReview&&user?.id&&canViewReports(user)&&!initialReport ? await researchSummary(id).catch(()=>null) : null
  const names=(context.players??[]).map(p=>p.display_name||p.name);
  const label=names.length?names.slice(0,2).join(' / ')+' vs '+names.slice(2).join(' / '):'';
- return <>{label&&<RecordRecentMatch userId={user?.id??''} id={id} label={label} tournament={context.meta.tournament??''} players={(context.players??[]).map(p=>({name:compactPlayerName(p.display_name||p.name),avatar:p.avatar_url??null}))}/>}<MatchWorkspace key={id+':'+(query.tab??'')} initialLive={query.tab==='live'} matchId={id} enabled={canScout(user)} localTest={process.env.SCOUT_LIVE_EXPERIMENT==='1'}><>{liveReview&&<p role="status" style={{padding:"12px 24px",background:"#eaf5c6"}}>Local server review · Test data only; not published to production.</p>}<SavedScoutingReport comparisonAvailable={!liveReview&&!!approvedDigest(id)&&canViewReports(user)} initialReport={initialReport} liveReview={liveReview} canShare={!liveReview&&!!user?.isOperator} userId={user?.id??''} matchId={id} context={context}/></></MatchWorkspace></>
+ return <>{label&&<RecordRecentMatch userId={user?.id??''} id={id} label={label} tournament={context.meta.tournament??''} players={(context.players??[]).map(p=>({name:compactPlayerName(p.display_name||p.name),avatar:p.avatar_url??null}))}/>}<MatchWorkspace key={id+':'+(query.tab??'')} initialLive={query.tab==='live'} matchId={id} enabled={canScout(user)} localTest={process.env.SCOUT_LIVE_EXPERIMENT==='1'}><>{liveReview&&<p role="status" style={{padding:"12px 24px",background:"#eaf5c6"}}>Local server review · Test data only; not published to production.</p>} {study&&<Link className="ui-btn" data-variant="secondary" href={'/scouting/'+id+'/report?tab=research'}>Ultra 1.4 · {study.held.length?'Review flagged points':'View research report'}</Link>}<SavedScoutingReport comparisonAvailable={!liveReview&&!!approvedDigest(id)&&canViewReports(user)} initialReport={initialReport} liveReview={liveReview} canShare={!liveReview&&!!user?.isOperator} userId={user?.id??''} matchId={id} context={context}/></></MatchWorkspace></>
 }

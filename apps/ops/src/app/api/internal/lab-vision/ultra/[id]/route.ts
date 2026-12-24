@@ -1,3 +1,4 @@
+import {importResearch, ResearchError, saveDecision} from '@/lib/lab-vision/ultra/research'
 import {invalidateIntelligence} from '@/lib/scouting/intelligence/cache'
 import { isDeepStrictEqual as same } from 'node:util'
 import { importComparison, ComparisonError } from '@/lib/lab-vision/ultra/comparison'
@@ -54,12 +55,30 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return json({error:'Could not verify the comparison. Refresh the report before retrying.'},503)
     }
   }
+  if (videoUuid.test(id) && action === 'review-point') {
+    try {
+      const body = await jobBody(req, 5000)
+      return json(await saveDecision(id, body, user.id))
+    } catch (e) {
+      if (e instanceof ResearchError) return json({error:e.message},409)
+      return json({error:'Save unconfirmed. Refresh the review before trying again.'},503)
+    }
+  }
   if (!videoUuid.test(id) || !['preview', 'publish'].includes(action ?? ''))
     return json({ error: 'Choose a match and an action.' }, 400)
   const write = action === 'publish'
   let r: ReturnType<typeof readReport>
   try {
-    r = readReport(id, await jobBody(req, 6000000))
+    const payload = await jobBody(req, 6000000)
+    if (payload?.format === 'labvision-ultra/research-1.4') {
+      try {
+        return json(await importResearch(id,JSON.stringify(payload),write,req.headers.get('x-ultra-digest')))
+      } catch(e) {
+        if(e instanceof ResearchError) return json({error:e.message},409)
+        return json({error:'Unable to verify this release. Check the Ultra library before retrying.'},503)
+      }
+    }
+    r = readReport(id, payload)
     if (write && req.headers.get('x-ultra-digest') !== r.digest)
       throw new ImportError('Preview this file before publishing.')
   } catch (e) {

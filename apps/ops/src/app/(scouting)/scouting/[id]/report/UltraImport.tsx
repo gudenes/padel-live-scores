@@ -12,6 +12,8 @@ type Preview = {
   contacts: number
   attempts: number
   file: string
+  research?: boolean
+  held?: number[]
   saved: boolean
 }
 export default function UltraImport({ matchId }: { matchId: string }) {
@@ -52,7 +54,8 @@ export default function UltraImport({ matchId }: { matchId: string }) {
       if (data.matchId !== matchId || data.saved !== !!preview || (preview && data.digest !== preview.digest))
         throw Error()
       if (data.saved) {
-        window.location.reload()
+        if (data.research) window.location.assign('/scouting/' + matchId + '/report?tab=research')
+        else window.location.reload()
         return
       }
       setPreview(data)
@@ -61,7 +64,7 @@ export default function UltraImport({ matchId }: { matchId: string }) {
       setError(
         preview
           ? 'Save unconfirmed. Refresh the server copy before trying again.'
-          : 'Preview unavailable. Check your connection and file.'
+          : 'Preview unavailable. Check your connection and file.',
       )
     } finally {
       setBusy(false)
@@ -88,8 +91,8 @@ export default function UltraImport({ matchId }: { matchId: string }) {
           <h2 id="ultra-title">Publish LabVision Ultra</h2>
         </div>
         <p>
-          Choose the frozen report for this match. The preview checks the score, all four players and the
-          completed video analysis. Existing scouting and drafts are protected.
+          Choose a frozen 1.2 or 1.3 first report with linked tracking, or a 1.4 research package. The preview
+          verifies the score and roster. Research reports stay separate from official statistics.
         </p>
         <input
           ref={file}
@@ -117,16 +120,29 @@ export default function UltraImport({ matchId }: { matchId: string }) {
               <dd>{preview.points}</dd>
               <dt>Contacts</dt>
               <dd>{preview.contacts}</dd>
-              <dt>Smash attempts</dt>
-              <dd>{preview.attempts}</dd>
-              <dt>Linked video</dt>
-              <dd>{preview.file}</dd>
+              {preview.research ? (
+                <>
+                  <dt>Points held for review</dt>
+                  <dd>{preview.held?.length}</dd>
+                </>
+              ) : (
+                <>
+                  <dt>Smash attempts</dt>
+                  <dd>{preview.attempts}</dd>
+                  <dt>Linked video</dt>
+                  <dd>{preview.file}</dd>
+                </>
+              )}
               <dt>SHA-256</dt>
               <dd>
                 <code>{preview.digest}</code>
               </dd>
             </dl>
-            <p>Publishing saves the first scout and makes it visible to people with report access.</p>
+            <p>
+              {preview.research
+                ? 'Publishes a separate Ultra report to authorized viewers. Held points are excluded from player totals.'
+                : 'Publishing saves the first scout and makes it visible to people with report access.'}
+            </p>
           </>
         )}
         {busy && <p role="status">{preview ? 'Saving and verifying…' : 'Checking the frozen report…'}</p>}
@@ -136,7 +152,7 @@ export default function UltraImport({ matchId }: { matchId: string }) {
             Cancel
           </Button>
           <Button type="button" variant="primary" disabled={!preview || busy} onClick={() => void submit()}>
-            Publish first report
+            {preview?.research ? 'Publish research report' : 'Publish first report'}
           </Button>
         </div>
       </dialog>

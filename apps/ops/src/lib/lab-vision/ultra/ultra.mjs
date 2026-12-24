@@ -1,5 +1,5 @@
 import {validateOpening} from '../../../../../../extensions/scouting-video-overlay/generated/opening.mjs';
-// LabVision Ultra 1.2 and 1.3 · Pure replay of the local rules using the deployed scoring engine.
+// LabVision Ultra 1.2 through 1.4 · Pure replay of the local rules using the deployed scoring engine.
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import {
@@ -19,6 +19,7 @@ const hash = (x) => createHash('sha256').update(x).digest('hex')
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const iso = (t) => new Date(t * 1000).toISOString()
 const time = (t) => Number.isFinite(t) && t >= 0
+import { inspect } from './tactical.mjs'
 import { audit } from './consistency.mjs'
 // A confirmed same-pair change uses the manual scorer's server event. Only
 // accept it at the beginning of a two-serve turn, before the rally starts.
@@ -57,7 +58,7 @@ function rallyId(run, n) {
 export function compile(input) {
   const version = input.version
   const { matchId, players, rule, near, firstServer, otherServer, source, points } = input
-  requireThat(['1.2', '1.3'].includes(version) && idPattern.test(matchId), 'Match UUID and method version are required')
+  requireThat(['1.2', '1.3', '1.4'].includes(version) && idPattern.test(matchId), 'Match UUID and method version are required')
   requireThat(
     players.length === 4 &&
       new Set(players.map((x) => x.id)).size === 4 &&
@@ -110,7 +111,7 @@ export function compile(input) {
   let previousEnd = -1
   for (const [index, p] of points.entries()) {
     const n = index + 1,
-      id = ['1.2', '1.3'].includes(version) ? rallyId(run, n) : run + '-' + n,
+      id = ['1.2', '1.3', '1.4'].includes(version) ? rallyId(run, n) : run + '-' + n,
       need = (ok, s) => requireThat(ok, 'Point ' + n + ' · ' + s)
     const c = p.contacts,
       df = p.outcome === 'double_fault'
@@ -123,7 +124,7 @@ export function compile(input) {
     const before = match(doc)
     need(before.score.phase !== 'finished', 'After match end')
     need(valid(p.server), 'Server missing')
-    const verifiedTurn = ['1.2', '1.3'].includes(version) && p.serviceReview != null && reviewedTurn(before, p, n)
+    const verifiedTurn = ['1.2', '1.3', '1.4'].includes(version) && p.serviceReview != null && reviewedTurn(before, p, n)
     if (p.serviceReview != null) need(verifiedTurn, 'Invalid tiebreak service review')
     if (before.server !== p.server) {
       need(
@@ -236,8 +237,8 @@ export function compile(input) {
       prev = c.at(-2),
       player = df ? p.server : last.player
     const point = { player, outcome: p.outcome }
-    if (p.opening !== undefined) need(version === '1.3', 'Opening fields require Ultra 1.3')
-    if (version === '1.3') {
+    if (p.opening !== undefined) need(['1.3', '1.4'].includes(version), 'Opening fields require Ultra 1.3')
+    if (['1.3', '1.4'].includes(version)) {
       const opening = p.opening === undefined ? {} : validateOpening(p.opening, p.firstFault != null, df, !c[1])
       for (const [key, source] of [['returnSide', 'side'], ['returnType', 'returnType']]) {
         const observed = c[1]?.[source]
@@ -376,7 +377,7 @@ export function compile(input) {
     )
     if (x.unresolved || (x.confidence === 'low' && !x.reviewed)) review.push([x.point, 'position change'])
   }
-  if (!['1.2', '1.3'].includes(version))
+  if (!['1.2', '1.3', '1.4'].includes(version))
     for (const change of changes) {
       if (
         !positionChanges.some(
@@ -460,7 +461,7 @@ export function compile(input) {
     }
   })
   let strict = {}
-  if (['1.2', '1.3'].includes(version)) {
+  if (['1.2', '1.3', '1.4'].includes(version)) {
     strict = audit(input, review, stats)
     strict.scoreCheckpoints = model.tracking.timeline.map(({ before, after, server, winner }, index) => ({
       point: index + 1,
@@ -473,6 +474,7 @@ export function compile(input) {
     if (strict.payloadBytes > 1500000) review.push([0, 'Admin payload exceeds 1.5 MB'])
     ready = ready && review.length === 0
   }
+  if (version === '1.4') strict.tactical = inspect(input)
   return {
     ...strict,
     version,
