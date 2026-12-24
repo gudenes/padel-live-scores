@@ -7,6 +7,7 @@ import {durationScale,durationPercent,type PregameData} from '@/lib/scouting/int
 import type {HistoryMatch} from '@/lib/scouting/intelligence/data'
 import {playerProfileHref} from '@/lib/scouting/navigation'
 import styles from './pregame.module.css'
+import {createPregameStore} from './pregame-store'
 const number=(v:number)=>new Intl.NumberFormat('en-GB',{maximumFractionDigits:1}).format(v)
 const rate=(wins:number,total:number)=>total?`${number(wins/total*100)}%`:'Not recorded'
 const duration=(ms:number|null)=>{if(ms===null)return 'Not recorded';const m=Math.round(ms/60000);return `${Math.floor(m/60)}h ${String(m%60).padStart(2,'0')}m`}
@@ -16,19 +17,34 @@ export function Meetings({matches}:{matches:HistoryMatch[]}) {
  const scored=matches.filter(m=>m.score.trim()).length
  return <><p className={styles.note}>{matches.length} results · {scored} with set scores{scored<matches.length?' · Winners are recorded for the remaining matches, but their set scores are missing from our historical data.':''}</p><div className={styles.meetings}>{matches.map(m=><Link key={m.id} href={`/scouting/${m.id}/report`}><span><b>{m.tournament}</b><small>{m.date?.slice(0,10)} · {m.round}</small></span><span className={styles.resultTeams}>{[0,1].map(team=><span key={team} className={m.winner===team+1?styles.winner:undefined}>{m.names.slice(team*2,team*2+2).join(' / ')}{m.winner===team+1&&<small className={styles.winnerBadge}>Winner</small>}</span>)}</span><span className={styles.score}>{m.score?<strong>{m.score}</strong>:<><strong>Result recorded</strong><small>Set scores unavailable</small></>}</span></Link>)}</div></>
 }
-export default function PreGameComparison({matchId}:{matchId:string}) {
- const [data,setData]=useState<PregameData|null>(null),[year,setYear]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true),[attempt,setAttempt]=useState(0)
- useEffect(()=>{const controller=new AbortController();setLoading(true);setError('');setData(null)
-  fetch(`/api/internal/scouting/${encodeURIComponent(matchId)}/pregame${year?'?year='+encodeURIComponent(year):''}`,{signal:controller.signal,cache:'no-store'}).then(async r=>{const body=await r.json();if(!r.ok)throw Error(body.error||'Could not load comparison.');return body}).then(body=>{if(!controller.signal.aborted)setData(body)}).catch(e=>{if(!controller.signal.aborted)setError(e.message)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)})
-  return ()=>controller.abort()
- },[matchId,year,attempt])
- if(loading)return <section className="panel" role="status">Loading pre-game comparison…</section>
- if(error||!data)return <section className="panel"><p role="alert">{error||'Comparison unavailable.'}</p><button className="ui-btn" data-variant="secondary" onClick={()=>setAttempt(v=>v+1)}>Retry comparison</button></section>
- return <PreGameComparisonView data={data} onYearChange={setYear}/>
+type Store=ReturnType<typeof createPregameStore>
+export default function PreGameComparison({matchId,store}:{matchId:string;store:Store}) {
+ const [year,setYear]=useState('')
+ return <Season key={matchId+':'+year} matchId={matchId} year={year} store={store} onYearChange={setYear}/>
+}
+
+function Season({matchId,year,store,onYearChange}:{matchId:string;year:string;store:Store;onYearChange:(year:string)=>void}){
+ const [data,setData]=useState(()=>store.peek(matchId,year))
+ const [error,setError]=useState('')
+ const [attempt,setAttempt]=useState(0)
+ useEffect(()=>{
+   if(data)return
+   let active=true
+   store.load(matchId,year).then(value=>{if(active)setData(value)},e=>{if(active)setError(e instanceof Error?e.message:'Comparison unavailable.')})
+   return ()=>{active=false}
+ },[matchId,year,store,data,attempt])
+ if(error)return <section className="panel"><p role="alert">{error}</p><button className="ui-btn" data-variant="secondary" onClick={()=>{setError('');setAttempt(v=>v+1)}}>Retry comparison</button></section>
+ if(!data)return <section className={styles.loading} role="status" aria-busy="true">
+   <span>Loading pre-game comparison…</span>
+   <div aria-hidden="true">{[0,1].map(team=><article key={team}>
+     <div><i/><i/></div>{[0,1,2,3].map(row=><b key={row}/>)}
+   </article>)}</div>
+ </section>
+ return <PreGameComparisonView data={data} onYearChange={onYearChange}/>
 }
 export function PreGameComparisonView({data,onYearChange}:{data:PregameData;onYearChange:(year:string)=>void}) {
  const [section,setSection]=useState<typeof sections[number]>('Comparison'),[player,setPlayer]=useState(0),[encounter,setEncounter]=useState(0)
- const names=data.players.map(p=>p.person.name),pairNames=[names.slice(0,2).join(' / '),names.slice(2).join(' / ')],active=data.players[player],s=active.summary,b=active.benchmarks
+ const names=data.players.map(p=>p.person.name),active=data.players[player],s=active.summary,b=active.benchmarks
  const scale=durationScale(data.players.map(p=>p.duration.ms===null?null:p.duration.ms/60000))
  const benchmarks=<section className={`panel ${styles.benchmarks}`}><div className={styles.heading}><div className={styles.playerHeading}><Avatar key={active.person.id} p={active.person}/><h2>Profile benchmarks</h2></div><label>Player<select value={player} onChange={e=>setPlayer(Number(e.target.value))}>{names.map((name,i)=><option key={i} value={i}>{name}</option>)}</select></label></div><p>History before this match · {s.matches} scouted matches · {s.points} recorded points</p>{s.matches?<div className={styles.metrics}>
   <Metric label="Average impact" value={number(s.impact/s.matches)} detail="v1.5 · per scouted match" benchmark={{metric:b.impact,actual:s.impact/s.matches,unit:'impact'}}/>

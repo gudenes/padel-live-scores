@@ -1,0 +1,44 @@
+.dialog {
+  width: min(840px, 94vw);
+  max-height: 85dvh;
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--text-1);
+  box-shadow: 0 20px 70px #08130f38;
+}
+.dialog::backdrop {
+  background: #0b211f66;
+  backdrop-filter: blur(4px);
+}
+.dialog > div {
+  padding: 0 clamp(12px, 3vw, 26px) 12px;
+}
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--card);
+  padding: 16px 0;
+}
+.top h2 {
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] {
+    animation: enter 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.99);
+    }
+  }
+}

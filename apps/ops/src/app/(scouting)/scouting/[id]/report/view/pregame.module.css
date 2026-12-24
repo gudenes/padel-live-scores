@@ -30,3 +30,22 @@
 .pairMatchup{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:40px;margin:20px 0}.pairTeam{border:1px solid var(--border);border-radius:10px;padding:12px}.pairTeam[data-team="lime"]{background:color-mix(in srgb,var(--team-lime) 16%,var(--bg-surface));border-top:3px solid var(--team-lime)}.pairTeam[data-team="coral"]{background:color-mix(in srgb,var(--team-coral) 12%,var(--bg-surface));border-top:3px solid var(--team-coral)}.pairVersus{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:12px;color:var(--text-2)}
 .root [data-profile-avatar]{display:flex;width:52px!important;height:52px!important;min-width:52px;aspect-ratio:1;flex:none;border-radius:50%!important;overflow:hidden}.root [data-profile-avatar] img{display:block;width:100%!important;height:100%!important;aspect-ratio:1;object-fit:cover;border-radius:50%!important}.root [data-team="coral"] [data-profile-avatar]{border-color:var(--team-coral)}.root [data-team="lime"] [data-profile-avatar]{border-color:var(--team-lime)}
 @media(max-width:600px){.pairMatchup{grid-template-columns:1fr;gap:32px}.pairTeam{padding:8px}.pairVersus{top:50%}}
+
+.loading {padding:24px 0;color:var(--text-2);font-size:13px}
+.loading>div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+.loading article {position:relative;overflow:hidden;padding:clamp(12px,3vw,28px);border:1px solid var(--border);border-radius:14px;background:var(--card)}
+.loading article>div {display:flex;justify-content:space-around;gap:8px;margin-bottom:32px}
+.loading i,.loading b {display:block;background:color-mix(in srgb,var(--text-2) 12%,transparent);border-radius:8px}
+.loading i {width:clamp(36px,5vw,62px);aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 3px color-mix(in srgb,var(--lime,#c9f43b) 55%,transparent)}
+.loading article+article i {box-shadow:0 0 0 3px color-mix(in srgb,var(--coral,#ff8a7a) 55%,transparent)}
+.loading b {height:13px;width:86%;margin:20px auto}
+.loading b:nth-child(odd) {width:62%}
+@media (prefers-reduced-motion:no-preference){
+ .loading {animation:appear .24s .1s both}
+ .loading article::after {content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 25%,#ffffff24 50%,transparent 75%);animation:sweep 1.45s ease-in-out infinite}
+ .root>section,.root>.split,.root>.navigation{animation:appear .28s cubic-bezier(.2,.8,.2,1) both}
+ .root>section:nth-of-type(2){animation-delay:.045s}
+ .root>.split{animation-delay:.08s}
+ @keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+ @keyframes appear{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+}

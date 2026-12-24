@@ -1,31 +1,297 @@
-'use client';
-import {linkedTrack} from '@/lib/scouting/tracking-roster';
-import type {MatchReviewContext} from '@/lib/scouting/review-context';
-import {useEffect,useState} from 'react';
-import type {MovementPoint} from '@/lib/scouting/movement-breakdown';
-import {MovementDetails} from './MovementCharts';
-import './movement-dashboard.css';
-import {useAnalysisResult} from '@/lib/scouting/use-analysis-result';
-type Movement={distance_m:number;inferred_distance_m:number;max_speed_kmh:number|null;average_speed_kmh:number|null;average_coverage_s:number};
-type Result={matchId:string;duration_s:number;players:Record<string,Movement>};
-function LegacyMovementPerformance({players,scope,focusedPlayer,context}:{players:{id:string;name:string;avatar:string}[];scope:string;points?:MovementPoint[];focusedPlayer:number|null;onReviewMovement?:(t:number,playerKey:string)=>void;context?:MatchReviewContext}){
- const state=useAnalysisResult(context),[legacy,setLegacy]=useState<Result|null>(null),result=state.result;
- useEffect(()=>{if(!context||context.shareToken||context.matchId!=='53969a2c-431f-4ccc-a0e0-fc4cc84bcdfa'||!state.loaded||state.videoId)return;let active=true;fetch('/lab-vision/match1/performance.json').then(r=>r.json()).then(d=>{if(active)setLegacy(d)}).catch(()=>{});return()=>{active=false}},[context?.matchId,context?.shareToken,state.loaded,state.videoId]);
- if(!context||(!result&&(!legacy||state.videoId)))return null;
- const manifest=result?.manifest,summary=manifest?`${manifest.partial?'Sample':'Match analysis'} · ${Math.round(manifest.end-manifest.start)} seconds processed · ${Math.floor(manifest.start/60)}:${String(Math.floor(manifest.start%60)).padStart(2,'0')}–${Math.floor(manifest.end/60)}:${String(Math.floor(manifest.end%60)).padStart(2,'0')}`:'Full match';
- const metric=(p:{id:string;name:string},i:number)=>{if(!manifest)return legacy?.players[p.id];const identity=linkedTrack(p,i,manifest.players);return identity?manifest.performance[identity.key] as Movement:undefined};
- return <section className="movement-performance" aria-label="Player movement metrics"><header><div><h3>Movement performance</h3><p>{summary} · Lab Vision estimates{scope!=='all'?' · set filtering does not apply to these totals':''}</p></div><span>Beta</span></header><div className="movement-player-grid">{players.map((p,i)=>{const m=metric(p,i);if(!m||(focusedPlayer!=null&&focusedPlayer!==i))return null;return <article key={p.id}><div className="movement-player-name"><img src={p.avatar} alt=""/><strong>{p.name}</strong></div><dl><div><dt>{manifest?.partial?'Sample distance':'Total distance'}</dt><dd>{m.distance_m<1000?m.distance_m.toFixed(1):(m.distance_m/1000).toFixed(2)} <small>{m.distance_m<1000?'m':'km'}</small></dd></div><div><dt>Peak speed</dt><dd>{m.max_speed_kmh==null?'—':m.max_speed_kmh.toFixed(1)} <small>km/h</small></dd></div><div><dt>Average speed</dt><dd>{m.average_speed_kmh==null?'—':m.average_speed_kmh.toFixed(1)} <small>km/h</small></dd></div></dl><p>{Math.floor(m.average_coverage_s/60)}m {Math.floor(m.average_coverage_s%60)}s valid speed coverage · {Math.round(m.inferred_distance_m)} m inferred distance</p></article>})}</div>{manifest&&players.some((p,i)=>!metric(p,i))&&<p role="status">Some player identities could not be linked. Review the player assignments in Video review.</p>}<details><summary>How these measurements work</summary><p>Total distance covers tracked sections and short, bounded gap estimates—not all movement in the broadcast. Peak speed is the highest one-second observed speed. Average speed is observed distance divided by valid observed time, including stationary intervals; gaps and camera cuts are excluded. Tracking identities after cuts remain provisional, and some replay footage may remain.</p></details></section>
+'use client'
+import Image from 'next/image'
+import { linkedTrack } from '@/lib/scouting/tracking-roster'
+import type { MatchReviewContext } from '@/lib/scouting/review-context'
+import { useEffect, useRef, useState } from 'react'
+import type { MovementPoint } from '@/lib/scouting/movement-breakdown'
+import OverviewMovement from './OverviewMovement'
+import { MovementDetails } from './MovementCharts'
+import './movement-dashboard.css'
+import MovementComparison, { courtModes, type CourtMode } from './MovementComparison'
+import { loadDistance, matchLoad, missingLoad } from '@/lib/scouting/movement-load'
+import { useMovementOverview } from '@/lib/scouting/use-published-movement'
+import { useAnalysisResult, type AnalysisResult } from '@/lib/scouting/use-analysis-result'
+type Movement = {
+  distance_m: number
+  inferred_distance_m: number
+  max_speed_kmh: number | null
+  average_speed_kmh: number | null
+  average_coverage_s: number
+}
+type Result = { matchId: string; duration_s: number; players: Record<string, Movement> }
+function LegacyMovementPerformance({
+  players,
+  scope,
+  focusedPlayer,
+  context,
+  state,
+}: {
+  state: ReturnType<typeof useAnalysisResult>
+  players: { id: string; name: string; avatar: string }[]
+  scope: string
+  points?: MovementPoint[]
+  focusedPlayer: number | null
+  onReviewMovement?: (t: number, playerKey: string) => void
+  context?: MatchReviewContext
+}) {
+  const legacyMatchId = context?.matchId
+  const [legacy, setLegacy] = useState<Result | null>(null),
+    result = state.result
+  useEffect(() => {
+    if (
+      context?.shareToken ||
+      legacyMatchId !== '53969a2c-431f-4ccc-a0e0-fc4cc84bcdfa' ||
+      !state.loaded ||
+      state.videoId
+    )
+      return
+    let active = true
+    fetch('/lab-vision/match1/performance.json')
+      .then((r) => r.json())
+      .then((d) => {
+        if (active) setLegacy(d)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [legacyMatchId, context?.shareToken, state.loaded, state.videoId])
+  if (!context || (!result && (!legacy || state.videoId))) return null
+  const manifest = result?.manifest,
+    summary = manifest
+      ? `${manifest.partial ? 'Sample' : 'Match analysis'} · ${Math.round(manifest.end - manifest.start)} seconds processed · ${Math.floor(manifest.start / 60)}:${String(Math.floor(manifest.start % 60)).padStart(2, '0')}–${Math.floor(manifest.end / 60)}:${String(Math.floor(manifest.end % 60)).padStart(2, '0')}`
+      : 'Full match'
+  const metric = (p: { id: string; name: string }, i: number) => {
+    if (!manifest) return legacy?.players[p.id]
+    const identity = linkedTrack(p, i, manifest.players)
+    return identity ? (manifest.performance[identity.key] as Movement) : undefined
+  }
+  return (
+    <section className="movement-performance" aria-label="Player movement metrics">
+      <header>
+        <div>
+          <h3>Movement performance</h3>
+          <p>
+            {summary} · Lab Vision estimates
+            {scope !== 'all' ? ' · set filtering does not apply to these totals' : ''}
+          </p>
+        </div>
+        <span>Beta</span>
+      </header>
+      <div className="movement-player-grid">
+        {players.map((p, i) => {
+          const m = metric(p, i)
+          if (!m || (focusedPlayer != null && focusedPlayer !== i)) return null
+          return (
+            <article key={p.id}>
+              <div className="movement-player-name">
+                <Image unoptimized width={40} height={40} src={p.avatar} alt="" />
+                <strong>{p.name}</strong>
+              </div>
+              <dl>
+                <div>
+                  <dt>{manifest?.partial ? 'Sample distance' : 'Observed distance'}</dt>
+                  <dd>
+                    {loadDistance(matchLoad(m).distance)} <small>km</small>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Peak speed</dt>
+                  <dd>
+                    {m.max_speed_kmh == null ? '—' : m.max_speed_kmh.toFixed(1)} <small>km/h</small>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Average speed</dt>
+                  <dd>
+                    {m.average_speed_kmh == null ? '—' : m.average_speed_kmh.toFixed(1)} <small>km/h</small>
+                  </dd>
+                </div>
+              </dl>
+              <p>
+                {Math.floor(m.average_coverage_s / 60)}m {Math.floor(m.average_coverage_s % 60)}s valid speed
+                coverage · {Math.round(m.inferred_distance_m)} m inferred distance
+              </p>
+            </article>
+          )
+        })}
+      </div>
+      {manifest && players.some((p, i) => !metric(p, i)) && (
+        <p role="status">
+          Some player identities could not be linked. Review the player assignments in Video review.
+        </p>
+      )}
+      <details>
+        <summary>How these measurements work</summary>
+        <p>
+          Observed distance excludes gap estimates. Peak speed is the highest one-second observed speed.
+          Average speed is observed distance divided by valid observed time, including stationary intervals;
+          gaps and camera cuts are excluded. Tracking identities after cuts remain provisional, and some
+          replay footage may remain.
+        </p>
+      </details>
+    </section>
+  )
 }
 
-export default function MovementPerformance(props:Parameters<typeof LegacyMovementPerformance>[0]){
- const {result}=useAnalysisResult(props.context);const [selected,setSelected]=useState(props.focusedPlayer??0);
- useEffect(()=>{if(props.focusedPlayer!=null)setSelected(props.focusedPlayer)},[props.focusedPlayer]);
- if(!result)return <LegacyMovementPerformance {...props}/>;
- const available=props.players.map((p,i)=>({p,i,identity:linkedTrack(p,i,result.manifest.players)})).filter(v=>v.identity);
- if(props.focusedPlayer!=null&&!available.some(v=>v.i===props.focusedPlayer))return <p role="status">No movement track is linked to this player. Check the assignments in Video review.</p>;
- const current=available.find(v=>v.i===selected)??available[0];if(!current)return <LegacyMovementPerformance {...props}/>;
- const m=result.manifest.performance[current.identity!.key];const observed=m.observed_distance_m??Math.max(0,m.distance_m-m.inferred_distance_m);
- return <section className="mv-dashboard" aria-label="Movement load"><div className="mv-top"><div><h3>Movement load</h3><p>{result.manifest.partial?'Sample analysis':'Match analysis'} · Lab Vision estimates · full analysed interval{props.scope!=='all'?' (not filtered by set)':''}</p></div><span className="mv-beta">Beta</span></div>{available.length<4&&<p role="status">{available.length} of 4 players linked. Check the assignments in Video review.</p>}<div className="mv-selectors mv-player-switch"><label>Player <select aria-label="Movement player" value={current.i} onChange={e=>setSelected(Number(e.target.value))}>{available.map(({p,i})=><option key={p.id} value={i}>{p.name}</option>)}</select></label>{available.map(({p,i})=><button className="ui-btn" data-variant={current.i===i?'primary':'default'} aria-pressed={current.i===i} key={p.id} onClick={()=>setSelected(i)}><img src={p.avatar} alt=""/>{p.name}</button>)}</div>
- <div className="mv-kpis">{[['Observed distance',(observed/1000).toFixed(2),'km'],['Gap estimate','+'+Math.round(m.inferred_distance_m??0),'m'],['Peak speed (1 s)',m.max_speed_kmh?.toFixed(1)??'—','km/h'],['Average speed',m.average_speed_kmh?.toFixed(1)??'—','km/h']].map(([label,value,unit])=><article key={label}><span>{label}</span><strong>{value} <small>{unit}</small></strong></article>)}</div>
- <article className="mv-comparison"><h4>Observed distance · all players</h4><p>Valid tracked sections only. Coverage differs between players.</p>{available.map(({p,identity})=>{const v=result.manifest.performance[identity!.key],d=v.observed_distance_m??Math.max(0,v.distance_m-v.inferred_distance_m),max=Math.max(1,...available.map(a=>{const n=result.manifest.performance[a.identity!.key];return n.observed_distance_m??Math.max(0,n.distance_m-n.inferred_distance_m)}));return <div className="mv-compare-row" key={p.id}><span>{p.name}</span><div><i style={{width:`${d/max*100}%`}}/></div><b>{(d/1000).toFixed(2)} km</b><small>{Math.round((v.average_coverage_s??0)/60)} min valid speed</small></div>})}</article><MovementDetails playerPicker={<select aria-label="Court player" value={current.i} onChange={e=>setSelected(Number(e.target.value))}>{available.map(({p,i})=><option key={p.id} value={i}>{p.name}</option>)}</select>} playerTeam={current.i<2?'a':'b'} points={props.points} result={result} playerKey={current.identity!.key}/><details><summary>How to read these measurements</summary><p>Headline metrics come from the published worker. Charts use observed court positions sampled in uninterrupted one-second windows; camera cuts and inferred positions are excluded. Chart displacement differs from path distance and is not a new peak-speed estimate. Zone times include brief position holds. Identity after camera cuts remains provisional. These describe movement, not fatigue, joint loading or injury risk.</p></details></section>;
+type Props = Omit<Parameters<typeof LegacyMovementPerformance>[0], 'state'>
+export default function MovementPerformance(props: Props) {
+  const state = useAnalysisResult(props.context),
+    { result } = state
+  const [selected, setSelected] = useState(props.focusedPlayer ?? 0)
+  if (!result) return <LegacyMovementPerformance state={state} {...props} />
+  const available = props.players
+    .map((p, i) => ({ p, i, identity: linkedTrack(p, i, result.manifest.players) }))
+    .filter((v) => v.identity)
+  if (props.focusedPlayer != null && !available.some((v) => v.i === props.focusedPlayer))
+    return (
+      <p role="status">No movement track is linked to this player. Check the assignments in Video review.</p>
+    )
+  const current = available.find((v) => v.i === selected) ?? available[0]
+  if (!current) return <LegacyMovementPerformance state={state} {...props} />
+  return (
+    <LoadDashboard
+      {...props}
+      result={result}
+      current={current.i}
+      playerKey={current.identity!.key}
+      onPlayer={setSelected}
+    />
+  )
+}
+function LoadDashboard({
+  result,
+  players,
+  scope,
+  current,
+  points = [],
+  playerKey,
+  onPlayer,
+}: Props & { result: AnalysisResult; current: number; playerKey: string; onPlayer: (i: number) => void }) {
+  const { view, groups, ready, error } = useMovementOverview(result, players, points, scope)
+  const available = view.rows.map((row) => ({ p: players[row.i], i: row.i }))
+  const m = result.manifest.performance[playerKey]
+  const load = view.rows.find((row) => row.i === current) ?? (scope === 'all' ? matchLoad(m) : missingLoad)
+  const [mode, setMode] = useState<'3D density' | 'Sprint paths' | CourtMode>('3D density')
+  const dashboard = useRef<HTMLElement>(null)
+  // Wait for the saved report to replace the short loading state before framing the court.
+  useEffect(() => {
+    const panel = dashboard.current
+    if (!panel || panel.getBoundingClientRect().top < window.innerHeight * 0.4) return
+    panel.scrollIntoView?.({
+      block: 'start',
+      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }, [])
+  const single = mode === '3D density' || mode === 'Sprint paths'
+  const playerPicker = (
+    <div role="group" aria-label="Movement player" className="mc-switch ml-picker">
+      {available.map(({ p, i }) => {
+        const surname = p.name.trim().split(/\s+/).at(-1)
+        const unique = available.every(
+          ({ p: other, i: index }) => index === i || other.name.trim().split(/\s+/).at(-1) !== surname,
+        )
+        return (
+          <button
+            type="button"
+            className="ui-btn"
+            data-size="sm"
+            key={p.id}
+            aria-label={p.name}
+            title={p.name}
+            aria-pressed={i === current}
+            data-variant={i === current ? 'primary' : 'ghost'}
+            onClick={() => onPlayer(i)}
+          >
+            <Image unoptimized width={30} height={30} src={p.avatar} alt="" />
+            <span>{unique ? surname : p.name}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+  return (
+    <section ref={dashboard} className="mv-dashboard ml-dashboard" aria-label="Movement load">
+      <div className="mv-top ml-top">
+        <div>
+          <h3>Movement load</h3>
+          <span>
+            {scope === 'all' ? (result.manifest.partial ? 'Sample' : 'Full match') : 'Set ' + scope} ·{' '}
+            {loadDistance(view.distance)} km across {available.length} players
+          </span>
+        </div>
+        <div className="mc-switch ml-modes" role="group" aria-label="Court view">
+          {(['3D density', 'Sprint paths', ...courtModes] as const).map((label) => (
+            <button
+              type="button"
+              className="ui-btn"
+              data-size="sm"
+              key={label}
+              aria-pressed={mode === label}
+              data-variant={mode === label ? 'primary' : 'ghost'}
+              onClick={() => setMode(label)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {ready && available.length < 4 && <p role="status">Check unlinked players in Video review.</p>}
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !ready ? (
+        <p role="status">Loading movement…</p>
+      ) : single ? (
+        <MovementDetails
+          key={scope}
+          scope={scope}
+          result={result}
+          playerKey={playerKey}
+          points={points}
+          playerTeam={current < 2 ? 'a' : 'b'}
+          playerPicker={playerPicker}
+          load={load}
+          density={mode === '3D density'}
+          onPaths={() => setMode('Sprint paths')}
+        />
+      ) : (
+        <MovementComparison
+          mode={mode}
+          players={players}
+          view={view}
+          scope={scope}
+          selected={current}
+          onPlayer={(i) => {
+            onPlayer(i)
+            setMode('3D density')
+          }}
+        />
+      )}
+      {ready && !error && (
+        <OverviewMovement
+          view={view}
+          scope={scope}
+          players={players}
+          excluded={groups.excluded}
+          partial={result.manifest.partial}
+        />
+      )}
+      <details className="ml-info">
+        <summary>Measurement notes</summary>
+        <p>
+          Distance excludes gaps. Match peak speed uses a rolling second. Sprint speed is estimated over
+          roughly half a second. A sprint lasts at least 0.5 s at 12 km/h or more.
+        </p>
+        <p>
+          Both ends are combined. Court surfaces are smoothed. Labels show the measured values per area. Time
+          on court, speed bands and intensity use complete one-second observations. Gaps and camera cuts may
+          split efforts or affect player identity.
+        </p>
+        <p>
+          Full analysis includes time between points. Set and game views use aligned points. Break-point
+          comparisons include the selected player’s partner and depend on rally length and tracking coverage.
+        </p>
+      </details>
+    </section>
+  )
 }

@@ -1,10 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import UltraImport from "./UltraImport";
 import ShareReport from "./ShareReport";
 import MethodologyGuide from "@/components/scouting/MethodologyGuide";
-import {ScoutingBackLink} from "@/components/scouting/ScoutingNavigation";
+import ReportTrail from "./view/ReportTrail";
 import { useRouter } from "next/navigation";
 import type {InitialReport} from "@/lib/scouting/report-session";
 import { savedReport, type SavedSession } from "@/lib/scouting/saved-report";
@@ -18,8 +18,8 @@ import {
   type MethodologyId,
 } from "@/lib/scouting/methodology";
 import { pbpAnalysis, pbpCsv, officialPoints } from "@/lib/scouting/pbp-report";
+import BrandedSelect from "../../players/BrandedSelect";
 import ScoutLaunchMenu from "../../ScoutLaunchMenu";
-import Insights from "../Insights";
 import { MatchInsightsView } from "./view/MatchInsightsView";
 import PbpInsightsView from "./view/PbpInsightsView";
 import { ReportActions } from "./view/ReportActions";
@@ -42,6 +42,7 @@ export default function SavedScoutingReport({
   matchId,
   userId = "",
   canShare = false,
+  canViewCoverage = false,
   comparisonAvailable = false,
   manual = false,
   liveReview = false,
@@ -51,6 +52,7 @@ export default function SavedScoutingReport({
   matchId: string;
   userId?: string;
   canShare?: boolean;
+  canViewCoverage?: boolean;
   comparisonAvailable?: boolean;
   manual?: boolean;
   liveReview?: boolean;
@@ -133,7 +135,9 @@ export default function SavedScoutingReport({
       controller.abort();
     };
   }, [matchId, manual, liveReview, attempt, initialReport]);
-  const data = report ? reportView(report, context, methodology) : null;
+  const data = useMemo(() => report ? reportView(report, context, methodology) : null, [report, context, methodology]);
+  const [coverageOpen, setCoverageOpen] = useState(false);
+  const closeCoverage = canViewCoverage && coverageOpen ? () => setCoverageOpen(false) : undefined;
   const pbp = officialPoints(context),
     hasMatch = (context.players?.length ?? 0) > 0,
     canExport = !loading && !error && (!!report || hasMatch);
@@ -215,25 +219,28 @@ export default function SavedScoutingReport({
   return (
     <main className={layout.page} data-navigation-loading={loading}>
       <header className={layout.header}>
-        <div className={layout.headerIntro}>
-          <ScoutingBackLink/>
-          <h1>Match insights</h1>
-          <p>
-            {manual
-              ? "Private scouting"
-              : report
-              ? "Saved scouting & official match data"
-              : "Official match & point-by-point"}
-            {manual && privateMatch?.tournament_label
-              ? " · " + privateMatch.tournament_label
-              : ""}
-            {manual && privateMatch?.match_date
-              ? " · " + privateMatch.match_date
-              : ""}
-          </p>
+        <ReportTrail
+          manual={manual}
+          tournament={manual ? privateMatch?.tournament_label : context.meta.tournament}
+          finished={data?.finished}
+          status={loading || error ? "" : manual ? ["Private scouting", privateMatch?.match_date].filter(Boolean).join(" · ")
+            : data ? data.finished ? "Scouted" : "Scouting in progress"
+            : hasMatch ? pbp.length ? "PBP available · Not scouted" : "Official match · Not scouted" : ""}
+        />
           {comparisonAvailable && report && !manual && <Link className="ui-btn" data-variant="secondary" href={`/scouting/${matchId}/report?tab=ultra14`}>Compare with Ultra 1.4</Link>}
-        </div>
         <ReportActions
+          onCoverage={canViewCoverage && canExport ? () => setCoverageOpen(true) : undefined}
+          settings={report && (
+            <div className={layout.methodBar}>
+              <BrandedSelect
+                label="Report methodology"
+                value={methodology}
+                options={methodologies.map(({ id, label }) => ({ value: id, label }))}
+                onChange={(value) => setMethodology(value as MethodologyId)}
+              />
+              <MethodologyGuide label="How scoring works" methodology={methodology}/>
+            </div>
+          )}
           shareAction={canShare&&!loading&&!error&&!manual&&!liveReview&&hasMatch&&!report ? <UltraImport matchId={matchId}/> : canShare&&report?<ShareReport manual={manual} matchId={matchId} firstPointId={data?.scopes.all.points[0]?.id}/>:undefined}
           resumeAction={!loading&&!error&&canResume&&report?.model.score.phase!=='finished'?data?.processedVideoId?<Link className="ui-btn" data-variant="secondary" href={`/scouting/${manual?'manual/':''}${matchId}/report?tab=live`}>Resume video scouting</Link>:<ScoutLaunchMenu matchId={matchId} continuing extension={resumeInExtension} label="Scouting options" placement="below"/>:undefined}
           loading={loading}
@@ -242,6 +249,7 @@ export default function SavedScoutingReport({
           hasScout={!!report}
           hasPbp={!!pbp.length}
           onRefresh={() => {
+            setCoverageOpen(false);
             router.refresh();
             if (initialReport === undefined) setAttempt((n) => n + 1);
           }}
@@ -267,25 +275,6 @@ export default function SavedScoutingReport({
       </header>
       {exporting && <p role="status">{exportProgress}</p>}
       {exportError && <p role="alert">{exportError}</p>}
-      {report && (
-        <div className={layout.methodBar}>
-          <label>
-            Methodology
-            <select
-              aria-label="Report methodology"
-              value={methodology}
-              onChange={(e) => setMethodology(e.target.value as MethodologyId)}
-            >
-              {methodologies.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <MethodologyGuide label="How scoring works" methodology={methodology}/>
-        </div>
-      )}
       {loading ? (
         <p role="status">Loading saved match data…</p>
       ) : error ? (
@@ -295,21 +284,12 @@ export default function SavedScoutingReport({
           data={data}
           pregameMatchId={manual ? undefined : matchId}
           matchFinished={context.status === "finished" || data.finished}
-          reviewContext={{matchId,manual,userId}}
+          reviewContext={{matchId,manual,userId,reportRevision:report.source==="video"?report.revision:undefined}}
           onScopeChange={setScope}
-          reports={
-            <Insights
-              model={report.model}
-              players={report.players}
-              doc={report.doc}
-              reviewedPointIds={report.reviewedPointIds}
-              methodology={methodology}
-              onMethodologyChange={setMethodology}
-            />
-          }
+          onCloseCoverage={closeCoverage}
         />
       ) : hasMatch ? (
-        <PbpInsightsView reviewContext={{matchId,manual,userId}} matchId={manual ? undefined : matchId} context={context} onScopeChange={setScope} />
+        <PbpInsightsView onCloseCoverage={closeCoverage} reviewContext={{matchId,manual,userId}} matchId={manual ? undefined : matchId} context={context} onScopeChange={setScope} />
       ) : (
         <section className={`ui-panel ${styles.chartPanel}`}>
           <h2>No saved scouting for this match</h2>

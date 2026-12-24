@@ -1,33 +1,154 @@
-'use client';
-import type {MatchReviewContext} from '@/lib/scouting/review-context';
-import {useMemo,useState} from 'react';
-import {useAnalysisResult,type AnalysisResult} from '@/lib/scouting/use-analysis-result';
-import {useMovementSeries} from '@/lib/scouting/use-movement-series';
-import {linkedTrack} from '@/lib/scouting/tracking-roster';
-import {movementGroups,summarizeMovement,type MovementPoint} from '@/lib/scouting/movement-breakdown';
-import {effortSummary} from '@/lib/scouting/movement-efforts';
-import {intensityBins} from '@/lib/scouting/movement-series';
-import './movement-dashboard.css';
-type Player={id:string;name:string;avatar:string};
-type Props={context?:MatchReviewContext;players:Player[];points:MovementPoint[];scope:string;onScope:(scope:string)=>void;onDetails:()=>void};
-export default function OverviewMovement(props:Props){const {result}=useAnalysisResult(props.context);return result?<Widget {...props} result={result}/>:null;}
-function Widget({result,players,points,scope,onScope,onDetails}:Props&{result:AnalysisResult}){
- const {data,motion,progress,error}=useMovementSeries(result);const [sort,setSort]=useState<'peak'|'sprints'|'distance'>('peak');
- const m=result.manifest;
- const groups=useMemo(()=>movementGroups(points,'set',m.start,m.end,m.broadcastOffset,m.scoutingAlignment),[points,m.start,m.end,m.broadcastOffset,m.scoutingAlignment]);
- const group=groups.groups.find(g=>g.id===`s${scope}`),windows=scope==='all'?undefined:group?.windows??[];
- const ranked=useMemo(()=>players.flatMap((p,i)=>{const identity=linkedTrack(p,i,m.players);if(!identity)return [];const summary=summarizeMovement(data?.[identity.key]??[],windows);return [{...p,i,...summary,sprints:effortSummary(motion?.[identity.key]??[],windows).sprints.length}]}).sort((a,b)=>(b[sort]??-1)-(a[sort]??-1)),[players,m.players,data,motion,windows,sort]);
- const seconds=ranked.reduce((a,p)=>a+p.seconds,0),distance=ranked.reduce((a,p)=>a+p.distance,0),sprints=ranked.reduce((a,p)=>a+p.sprints,0),fastest=ranked.filter(p=>p.peak!==null).sort((a,b)=>b.peak!-a.peak!)[0];
- const start=group?.windows[0]?.start??m.start,end=group?.windows.at(-1)?.end??m.end;
- const series=[0,1].map(team=>intensityBins(ranked.filter(p=>Math.floor(p.i/2)===team).flatMap(p=>p.samples),start,end));
- const max=Math.max(60,...series.flatMap(s=>s.map(b=>b.value??0))),span=Math.max(1,end-start),x=(t:number)=>45+(t-start)/span*1035,y=(v:number)=>160-v/max*130;
- const linked=ranked.length;
- const available=!!data&&seconds>0,fmt=(n:number)=>`${Math.floor(n/60)}:${String(Math.floor(n%60)).padStart(2,'0')}`;
- return <section className="ov-movement" aria-label="Match movement overview"><div className="ov-movement-header"><div><small>LAB VISION · ESTIMATES</small><h2>Match movement</h2></div><div className="ov-movement-actions"><div role="group" aria-label="Movement overview set">{[['all','Full match'],...groups.groups.map(g=>[g.id.slice(1),g.label])].map(([value,label])=><button key={value} className="ui-btn" data-variant={scope===value?'primary':'default'} aria-pressed={scope===value} onClick={()=>onScope(value)}>{label}</button>)}</div><button className="ui-btn" onClick={onDetails}>View movement details →</button></div></div>
- {linked<4&&<p role="status">Tracking is saved. {linked} of 4 players linked. Check player assignments in Video review.</p>}
- {error?<p role="alert">{error}</p>:!data?<p role="status">Loading saved tracking… {progress}%</p>:null}
- <div className="ov-movement-kpis">{[['Match intensity',available?(distance/seconds*60).toFixed(0):'—','m/min tracked','Weighted across observed player time'],['Sprint efforts',available?String(sprints):'—','','All linked players · ≥12 km/h for ≥0.5 s'],['Fastest effort',fastest?.peak?.toFixed(1)??'—','km/h',fastest?`${fastest.name} · 1-second peak`:'No observed speed'],['Total displacement',available?(distance/1000).toFixed(2):'—','km','All linked players · observed 1-second windows']].map(([label,value,unit,note])=><div key={label}><h3>{label}</h3><strong>{value} <span>{unit}</span></strong><p>{note}</p></div>)}</div>
- <h3>Player movement ranking</h3><p>Sorted by {sort==='peak'?'peak speed':sort==='sprints'?'sprint efforts':'displacement'} ↓</p><div className="ov-movement-table"><table><thead><tr><th>Player</th>{(['peak','sprints','distance'] as const).map(key=><th key={key} aria-sort={sort===key?'descending':'none'}><button className="ui-btn" onClick={()=>setSort(key)}>{key==='peak'?'Peak speed':key==='sprints'?'Sprints':'Displacement'}{sort===key?' ↓':''}</button></th>)}<th>Tracked time</th></tr></thead><tbody>{ranked.map((p,i)=><tr key={p.id}><td><div className="ov-movement-player"><b>{i+1}</b><img src={p.avatar} alt=""/><i style={{background:p.i<2?'#c9f43b':'#ff8a7a'}}/><span>{p.name}</span></div></td><td><div className="ov-movement-speed"><div><i style={{width:`${(p.peak??0)/(fastest?.peak||1)*100}%`,background:p.i<2?'#c9f43b':'#ff8a7a'}}/></div><span>{p.peak?.toFixed(1)??'—'} km/h</span></div></td><td>{data&&p.seconds?p.sprints:'—'}</td><td>{p.seconds?(p.distance/1000).toFixed(2)+' km':'—'}</td><td>{p.seconds?fmt(p.seconds):'—'}</td></tr>)}</tbody></table></div>
- <h3>How intensity changed</h3><p>m/min tracked · each team weighted by observed player time · 30-second intervals</p>{available?<><div className="mv-plot"><svg viewBox="0 0 1100 200" role="img" aria-label="Team movement intensity over time, lime versus coral">{[0,.5,1].map(f=><g key={f}><line x1="45" x2="1080" y1={y(max*f)} y2={y(max*f)} stroke="#e2e6dc"/><text x="0" y={y(max*f)+4}>{Math.round(max*f)}</text></g>)}{series.map((bins,team)=>bins.map((b,i)=>{const prev=bins[i-1];return b.value!==null&&prev?.value!==null&&prev?<line key={`${team}-${i}`} x1={x(prev.time)} x2={x(b.time)} y1={y(prev.value!)} y2={y(b.value)} stroke={team===0?'#a9d52e':'#ff8a7a'} strokeWidth="2.5"><title>{fmt(b.time)} · {b.value.toFixed(1)} m/min tracked</title></line>:null}))}{Array.from({length:5},(_,i)=>start+span*i/4).map((t,i)=><text key={t} x={x(t)} y="190" textAnchor={i===0?'start':i===4?'end':'middle'}>{fmt(t)}</text>)}</svg></div><div className="mv-break-legend">{[0,1].map(team=><span key={team}><i style={{background:team===0?'#c9f43b':'#ff8a7a'}}/>{players.slice(team*2,team*2+2).map(p=>p.name).join(' / ')}</span>)}</div></>:data&&linked>0?<p>No observed tracking in this selection.</p>:null}
- <footer>Observed tracking only · {ranked.length} of 4 players linked. Missing sections are excluded; coverage differs by player. Displacement sums 1-second straight-line steps and can be lower than full path distance. Sprint estimates use smoothed tracking. {scope==='all'?'Full analysis includes between-point movement.':'Set views use aligned scouted point intervals only.'}{m.partial?' This analysis covers a sample.':''}{scope!=='all'&&groups.excluded>0?` ${groups.excluded} points have unavailable alignment.`:''}</footer></section>;
+'use client'
+import Image from 'next/image'
+import { useState } from 'react'
+import type { MovementScope } from '@/lib/scouting/movement-report'
+import { loadPeak, loadDistance } from '@/lib/scouting/movement-load'
+import MovementWave from './MovementWave'
+
+type Props = {
+  players: { id: string; name: string; avatar: string }[]
+  view: MovementScope
+  scope: string
+  excluded: number
+  partial?: boolean
+}
+export default function OverviewMovement(props: Props) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details className="ml-info" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Match movement · {props.scope === 'all' ? 'Full match' : 'Set ' + props.scope}</summary>
+      {open && <MatchSummary {...props} />}
+    </details>
+  )
+}
+function MatchSummary({ players, view, scope, excluded, partial }: Props) {
+  const [sort, setSort] = useState<'peak' | 'sprints' | 'distance'>('peak')
+  const { start, end, series } = view
+  const ranked = view.rows
+    .map((row) => ({ ...players[row.i], ...row }))
+    .sort((a, b) => (b[sort] ?? -1) - (a[sort] ?? -1))
+  const { distance, intensity, sprints } = view
+  const fastest = ranked.find((row) => row.i === view.fastest)
+  const linked = ranked.length
+  const available = intensity != null,
+    fmt = (n: number) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`
+  return (
+    <section className="ov-movement" aria-label="Match movement overview">
+      <div className="ov-movement-kpis">
+        {[
+          [
+            'Match intensity',
+            available ? intensity.toFixed(0) : '—',
+            'm/min tracked',
+            'Weighted across observed player time',
+          ],
+          [
+            'Sprint efforts',
+            available ? String(sprints) : '—',
+            '',
+            'All linked players · ≥12 km/h for ≥0.5 s',
+          ],
+          [
+            'Fastest effort',
+            loadPeak(fastest?.peak ?? null),
+            'km/h',
+            fastest ? `${fastest.name} · rolling 1-second peak` : 'No observed speed',
+          ],
+          ['Observed distance', loadDistance(distance), 'km', 'All linked players · gap estimates excluded'],
+        ].map(([label, value, unit, note]) => (
+          <div key={label}>
+            <h3>{label}</h3>
+            <strong>
+              {value} <span>{unit}</span>
+            </strong>
+            <p>{note}</p>
+          </div>
+        ))}
+      </div>
+      <h3>Player movement ranking</h3>
+      <p>Sorted by {sort === 'peak' ? 'peak speed' : sort === 'sprints' ? 'sprint efforts' : 'distance'} ↓</p>
+      <div className="ov-movement-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Player</th>
+              {(['peak', 'sprints', 'distance'] as const).map((key) => (
+                <th key={key} aria-sort={sort === key ? 'descending' : 'none'}>
+                  <button
+                    type="button"
+                    className="ui-btn"
+                    data-variant="ghost"
+                    data-size="sm"
+                    onClick={() => setSort(key)}
+                  >
+                    {key === 'peak' ? 'Peak speed' : key === 'sprints' ? 'Sprints' : 'Distance'}
+                    {sort === key ? ' ↓' : ''}
+                  </button>
+                </th>
+              ))}
+              <th>Tracked time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ranked.map((p, i) => (
+              <tr key={p.id}>
+                <td>
+                  <div className="ov-movement-player">
+                    <b>{i + 1}</b>
+                    <Image unoptimized width={36} height={36} src={p.avatar} alt="" />
+                    <i style={{ background: p.i < 2 ? '#c9f43b' : '#ff8a7a' }} />
+                    <span>{p.name}</span>
+                  </div>
+                </td>
+                <td>
+                  <div className="ov-movement-speed">
+                    <div>
+                      <i
+                        style={{
+                          width: `${((p.peak ?? 0) / (fastest?.peak || 1)) * 100}%`,
+                          background: p.i < 2 ? '#c9f43b' : '#ff8a7a',
+                        }}
+                      />
+                    </div>
+                    <span>{loadPeak(p.peak)} km/h</span>
+                  </div>
+                </td>
+                <td>{p.seconds ? p.sprints : '—'}</td>
+                <td>{p.distance != null ? loadDistance(p.distance) + ' km' : '—'}</td>
+                <td>{p.seconds ? fmt(p.seconds) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3>How intensity changed</h3>
+      <p>
+        30-second intervals · metres per tracked minute, weighted by observed player time. Gaps indicate
+        insufficient tracking.
+      </p>
+      {available ? (
+        <MovementWave
+          key={scope}
+          start={start}
+          end={end}
+          step={30}
+          lanes={series.map((bins, team) => ({
+            label: players
+              .slice(team * 2, team * 2 + 2)
+              .map((p) => p.name)
+              .join(' / '),
+            values: bins.map((b) => b.value),
+          }))}
+        />
+      ) : linked > 0 ? (
+        <p>No observed tracking in this selection.</p>
+      ) : null}
+      <footer>
+        {linked} of 4 players linked ·{' '}
+        {scope === 'all' ? 'Includes time between points.' : 'Aligned points only.'}
+        {partial ? ' This analysis covers a sample.' : ''}
+        {scope !== 'all' && excluded > 0 ? ` ${excluded} points have unavailable alignment.` : ''}
+      </footer>
+    </section>
+  )
 }

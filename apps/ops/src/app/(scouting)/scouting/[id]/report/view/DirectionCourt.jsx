@@ -122,9 +122,9 @@ export function DirectionCourt({
     <section className="panel directionExplorer">
       <div className="directionHeading">
         <div>
-          <h2>Direction & player involvement</h2>
+          <h2>Shot direction</h2>
           <p className="muted">
-            Compare recorded hits and identifiable incoming exchanges.
+            Select a player to see who received their shots.
           </p>
         </div>
         <span className="detailbadge">Inferred directions</span>

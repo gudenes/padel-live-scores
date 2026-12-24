@@ -85,15 +85,16 @@ function Tracker(){
 export function ScoutingNavigation({children,userId}:{children:React.ReactNode;userId:string}){
  return <StorageKey.Provider value={'pn-scout-navigation:'+userId}><Suspense><Tracker/></Suspense>{children}</StorageKey.Provider>
 }
-export function ScoutingBackLink({fallback='/scouting?view=all',fallbackLabel='matches',className='ui-btn'}:{fallback?:string;fallbackLabel?:string;className?:string}){
+export function ScoutingBackLink({fallback='/scouting?view=all',fallbackLabel='matches',className='ui-btn',children}:{children?:React.ReactNode;fallback?:string;fallbackLabel?:string;className?:string}){
  const key=useContext(StorageKey),pathname=usePathname(),params=useSearchParams(),route=pathname+'?'+params.toString()
  const [crumb,setCrumb]=useState<Crumb|null>(null)
  useEffect(()=>{const trail=read(key).trails[scoutingEntity(here())]||[];const legacy=scoutingPath(params.get('returnTo'));setCrumb(trail.at(-1)|| (legacy?{href:legacy,label:legacy.startsWith('/scouting/projects')?'projects':legacy.startsWith('/scouting/players')?'player analysis':'matches'}:null))},[route,key])
  const target=crumb?.href||scoutingPath(fallback)||'/scouting?view=all'
- return <Link className={className} data-variant="ghost" data-scout-back="true" href={target} scroll={false} onClick={e=>{
+ const backLabel="Back to "+(crumb?.label||fallbackLabel)
+ return <Link className={className} title={children?backLabel:undefined} aria-label={children?backLabel:undefined} data-variant="ghost" data-scout-back="true" href={target} scroll={false} onClick={e=>{
   if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return
   const state=read(key),trail=state.trails[scoutingEntity(here())]||[]
   if(crumb&&trail.at(-1)?.href===target)state.trails[scoutingEntity(target)]=trail.slice(0,-1)
   state.pending=target;write(key,state)
- }}>← Back to {crumb?.label||fallbackLabel}</Link>
+ }}>{children??('← '+backLabel)}</Link>
 }

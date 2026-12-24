@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import PreGameComparison from "./PreGameComparison";
+import { createPregameStore } from "./pregame-store";
+import CoverageDialog from "./CoverageDialog";
 import {playerProfileHref} from "@/lib/scouting/navigation";
 import { useEffect, useState } from "react";
 import VideoReview from "./VideoReview";
@@ -9,6 +11,7 @@ import {compactPlayerName, type ReportContext } from "@/lib/scouting/report-view
 import { pbpAnalysis } from "@/lib/scouting/pbp-report";
 import { Clock, CaretDown } from "./Icons";
 import "./report-view.css";
+import ReportControls from "./ReportControls";
 const last = (name: string) => name.split(" ").at(-1) ?? name;
 function Unavailable({ title }: { title: string }) {
   return (
@@ -23,13 +26,16 @@ export default function PbpInsightsView({
   context,
   matchId,
   onScopeChange,
+  onCloseCoverage,
   reviewContext,
 }: {
   context: ReportContext;
   matchId?: string;
   reviewContext?: ReviewContext;
+  onCloseCoverage?: () => void;
   onScopeChange: (scope: string) => void;
 }) {
+  const [pregameStore]=useState(createPregameStore);
   const [scope, setScope] = useState("all"),
     [tab, setTab] = useState(matchId && context.status === "scheduled" ? "Pre-game" : "Overview"),
     [selected, setSelected] = useState<string | null>(null);
@@ -38,7 +44,7 @@ export default function PbpInsightsView({
     try {
       const saved = JSON.parse(sessionStorage.getItem('pn-pbp-view:' + location.pathname) || '{}');
       if (reviewContext && (new URLSearchParams(location.search).get('analysis')==='1' || saved.tab==='Video review')) setTab('Video review');
-      else if (['Pre-game','Overview','Match flow','Players','Points & shots','Data coverage'].includes(saved.tab) && (saved.tab !== 'Pre-game' || matchId)) setTab(saved.tab);
+      else if (['Pre-game','Overview','Match flow','Players','Points & shots'].includes(saved.tab) && (saved.tab !== 'Pre-game' || matchId)) setTab(saved.tab);
       if (saved.scope === 'all' || /^[1-5]$/.test(saved.scope)) { setScope(saved.scope); onScopeChange(saved.scope); }
       if (typeof saved.selected === 'string') setSelected(saved.selected);
     } catch { /* Browsing works without storage. */ }
@@ -192,16 +198,7 @@ export default function PbpInsightsView({
   return (
     <div className="matchInsights">
       <div className="reportBody">
-        <div className="crumb">
-          <span>
-            Matches / {context.meta.tournament ?? "Match"} /{" "}
-            <b>Match insights</b>
-          </span>
-          <span className="badge">
-            {all.records ? "PBP available" : "Official match"} · Not scouted
-          </span>
-        </div>
-        <section className="hero">
+        <section className="hero report-hero">
           <div className="heroTeam">
             {players.slice(0, 2).map((p) => (
               <div key={p.id}>
@@ -269,45 +266,25 @@ export default function PbpInsightsView({
             {playerProfileHref(players.slice(2, 4).map(p=>p.existingPlayerId??p.id))&&<Link className="pairConnection" href={playerProfileHref(players.slice(2, 4).map(p=>p.existingPlayerId??p.id))!} aria-label={`View pair: ${players.slice(2, 4).map(p=>p.name).join(" / ")}`}>View pair ↗</Link>}
           </div>
         </section>
-        <div className="tabs">
-          {[
+        <ReportControls
+          tabs={[
             ...(matchId && context.status !== "finished" ? ["Pre-game"] : []),
             "Overview",
             "Match flow",
             "Players",
             "Points & shots",
-            "Data coverage",
             ...(reviewContext ? ["Video review"] : []),
             ...(matchId && context.status === "finished" ? ["Pre-game"] : []),
-          ].map((t) => (
-            <button
-              key={t}
-              className={tab === t ? "active" : ""}
-              onClick={() => setTab(t)}
-            >
-              {t === "Players" ? "Player performance" : t}
-            </button>
-          ))}
-        </div>
-        {tab !== "Video review" && tab !== "Pre-game" && <div className="toolbar">
-          <div className="seg">
-            {["all", ...availableSets.map(String)].map((key) => (
-              <button
-                key={key}
-                className={scope === key ? "active" : ""}
-                onClick={() => {
-                  setScope(key);
-                  onScopeChange(key);
-                }}
-              >
-                {key === "all" ? "Full match" : "Set " + key}
-              </button>
-            ))}
-          </div>
-          <span>{data.records} PBP records · No scouting</span>
-        </div>}
-        {data.excludedRecords>0&&<p className="coverageNotice">{data.excludedRecords} PBP record(s) fall outside the official finished set’s game count and are excluded from summary stats. Raw exports retain them.</p>}<div className="tabContent" key={tab}>
-          {tab === "Pre-game" && matchId && <PreGameComparison matchId={matchId}/>}
+          ]}
+          tab={tab}
+          changeTab={setTab}
+          scopes={tab==="Video review"||tab==="Pre-game"?[]:["all", ...availableSets.map(String)]}
+          scope={scope}
+          changeScope={next=>{setScope(next);onScopeChange(next)}}
+          caption={data.records+" PBP records · No scouting"}
+        />
+        {data.excludedRecords>0&&<p className="coverageNotice">{data.excludedRecords} PBP record(s) fall outside the official finished set’s game count and are excluded from summary stats. Raw exports retain them.</p>}<div className="tabContent report-panel" key={tab}>
+          {tab === "Pre-game" && matchId && <PreGameComparison store={pregameStore} matchId={matchId}/>}
           {tab === "Video review" && reviewContext && <VideoReview scope="all" reviewContext={reviewContext} data={{
             meta:context.meta, sets, videoUrl:null, replayAlignment:null, scopes:{all:{points:[],taps:[]}},
             players:players.map(p=>({...p,shortName:compactPlayerName(p.display_name||p.name),avatar:context.avatars[p.id]||p.avatar_url||"/scouting/player-placeholder.svg"}))
@@ -503,7 +480,9 @@ export default function PbpInsightsView({
               <Unavailable title="Rally length" />
             </>
           )}
-          {tab === "Data coverage" && (
+        </div>
+        {onCloseCoverage && (
+          <CoverageDialog onClose={onCloseCoverage}>
             <section className="panel">
               <h2>Data available for this match</h2>
               <div className="bigstat">
@@ -520,8 +499,8 @@ export default function PbpInsightsView({
                 records are created by opening this report.
               </p>
             </section>
-          )}
-        </div>
+          </CoverageDialog>
+        )}
       </div>
     </div>
   );

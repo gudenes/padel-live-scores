@@ -1,6 +1,6 @@
 import {scoutToVideo,type ScoutingAlignment} from './scouting-alignment';
 import type {SpeedSample} from './movement-series';
-export type MovementPoint={id:string;number:number;breakPoint?:'a'|'b'|null;breakConverted?:boolean;start:number|null;end:number|null;before:{sets:{a:number;b:number}[];currentGame:{a:number|string;b:number|string}}};
+export type MovementPoint={id:string;number:number;breakPoint?:'a'|'b'|null;breakConverted?:boolean;start:number|null;end:number|null;before:{servingTeam?:'a'|'b';sets:{a:number;b:number}[];currentGame:{a:number|string;b:number|string}}};
 export type MovementGroup={id:string;label:string;windows:{start:number;end:number}[];points:number};
 export function movementGroups(points:MovementPoint[],level:'set'|'game'|'point',start:number,end:number,offset:number,alignment?:ScoutingAlignment){
  const groups=new Map<string,MovementGroup>();let excluded=0;

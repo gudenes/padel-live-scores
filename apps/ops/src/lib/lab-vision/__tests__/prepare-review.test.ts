@@ -32,11 +32,11 @@ it('resolves the scouted recording after a replacement upload, while respecting 
  const db=new PGlite(),second=crypto.randomUUID()
  try{
   await db.exec(`create table match_video_uploads(id uuid,match_id uuid,match_kind text,status text,calibration_setup jsonb,completed_at int);
-   create table operator_video_scouting_sessions(match_id uuid,document jsonb);`)
+   create table operator_video_scouting_sessions(match_id uuid,document jsonb,revision int default 1);`)
   await db.query("insert into match_video_uploads values ($1,$3,'canonical','ready',null,1),($2,$3,'canonical','ready',null,2)",[rallyId,second,matchId])
   expect((await reviewUpload(matchId,'canonical',null,db)).id).toBe(second)
   await db.query('insert into operator_video_scouting_sessions values ($1,$2)',[matchId,{setup:{processedVideoId:rallyId}}])
-  expect(await reviewUpload(matchId,'canonical',null,db)).toMatchObject({id:rallyId,source_clock:true})
+  expect(await reviewUpload(matchId,'canonical',null,db)).toMatchObject({id:rallyId,source_clock:true,scout_revision:1})
   expect(await reviewUpload(matchId,'canonical',second,db)).toMatchObject({id:second,source_clock:false})
   expect(await reviewUpload(second,'canonical',rallyId,db)).toBeUndefined()
  }finally{await db.close()}

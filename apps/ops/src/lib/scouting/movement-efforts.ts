@@ -1,6 +1,6 @@
 import type {TrackRow} from './movement-series';
 export type MotionSample={time:number;start:number;end:number;x:number;y:number;speed:number;acceleration:number|null;run:number};
-export type Sprint={start:number;end:number;from:[number,number];to:[number,number];peak:number;distance:number;direction:string};
+export type Sprint={path?:[number,number][];start:number;end:number;from:[number,number];to:[number,number];peak:number;distance:number;direction:string};
 /** Local estimates from saved observations; regression reduces frame-to-frame position jitter. */
 export function motionSeries(rows:TrackRow[],keys:string[]):Record<string,MotionSample[]>{
  const out:Record<string,MotionSample[]>={};
@@ -24,12 +24,14 @@ export function motionSeries(rows:TrackRow[],keys:string[]):Record<string,Motion
  }flush();out[key]=samples;
  }return out;
 }
-export function effortSummary(all:MotionSample[],windows?:{start:number;end:number}[]){
+export function effortSummary(all:MotionSample[],windows?:{start:number;end:number}[],includePaths=false){
  const samples=windows?all.filter(s=>windows.some(w=>s.start>=w.start&&s.end<=w.end)):all;
  const sprints:Sprint[]=[];let active:MotionSample[]=[];
  const flush=()=>{if(active.length>1&&active.at(-1)!.time-active[0].time>=.499){const first=active[0],last=active.at(-1)!,dx=last.x-first.x,dy=last.y-first.y;const forward=dy*(first.y<10?1:-1),angle=Math.atan2(Math.abs(dx),Math.abs(forward))*180/Math.PI;
  const direction=angle>67.5?'Lateral':angle<22.5?(forward>=0?'Toward net':'Toward back glass'):(forward>=0?'Diagonal toward net':'Diagonal toward back glass');
- sprints.push({start:first.time,end:last.time,from:[first.x,first.y],to:[last.x,last.y],peak:Math.max(...active.map(s=>s.speed)),distance:active.slice(1).reduce((sum,s,i)=>sum+Math.hypot(s.x-active[i].x,s.y-active[i].y),0),direction});}active=[];};
+ sprints.push({
+   ...(includePaths ? {path:active.map((s):[number,number]=>[Math.round(s.x*1000)/1000,Math.round(s.y*1000)/1000])} : {}),
+   start:first.time,end:last.time,from:[first.x,first.y],to:[last.x,last.y],peak:Math.max(...active.map(s=>s.speed)),distance:active.slice(1).reduce((sum,s,i)=>sum+Math.hypot(s.x-active[i].x,s.y-active[i].y),0),direction});}active=[];};
  for(const s of samples){const prev=active.at(-1);if(prev&&(prev.run!==s.run||s.time-prev.time>.15))flush();if(s.speed>=12)active.push(s);else flush();}flush();
  const accelerations=samples.flatMap(s=>s.acceleration===null?[]:[s.acceleration]);
  return {samples,sprints,acceleration:accelerations.length?accelerations.reduce((max,a)=>Math.max(max,a),0):null,braking:accelerations.length?accelerations.reduce((max,a)=>Math.max(max,-a),0):null};

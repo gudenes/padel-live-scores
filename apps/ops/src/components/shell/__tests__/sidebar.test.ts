@@ -30,6 +30,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -83,4 +84,60 @@ it.each([false, true])('shows contextual hints without expanding the menu (scope
   expect(screen.getByRole('tooltip').textContent).toContain('scouting reports')
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.queryByRole('tooltip')).toBeNull()
+})
+
+it.each([false, true])(
+  'replays the mark without replacing the logo button on quick toggles (scoped=%s)',
+  (scoped) => {
+    render(createElement(AppShell, { ...page, scoped }))
+    const home = screen.getByRole('button', { name: 'Padel Labs' })
+    expect(home.hasAttribute('href')).toBe(false)
+    const wordmark = home.querySelector('.side-wordmark')
+    expect(wordmark).toBeTruthy()
+    let mark = home.querySelector('svg')
+    for (const action of ['Collapse', 'Expand', 'Collapse', 'Expand']) {
+      fireEvent.click(screen.getByRole('button', { name: action + ' sidebar' }))
+      expect(screen.getByRole('button', { name: 'Padel Labs' })).toBe(home)
+      expect(home.querySelector('.side-wordmark')).toBe(wordmark)
+      expect(home.querySelector('svg')).not.toBe(mark)
+      mark = home.querySelector('svg')
+      expect(mark?.querySelectorAll('circle')).toHaveLength(7)
+    }
+  },
+)
+
+it.each([false, true])('reveals the invitation only after five recent logo taps (compact=%s)', (compact) => {
+  render(createElement(AppShell, { ...page, scoped: compact }))
+  if (compact) fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+  const logo = screen.getByRole('button', { name: 'Padel Labs' })
+  const dialog = document.querySelector<HTMLDialogElement>('.labs-invite')!
+  dialog.showModal = vi.fn(() => {
+    dialog.open = true
+  })
+  dialog.close = vi.fn(() => {
+    dialog.open = false
+  })
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(100)
+  const tap = () => fireEvent.click(logo.querySelector('svg')!)
+  for (let i = 0; i < 4; i++) tap()
+  expect(dialog.showModal).not.toHaveBeenCalled()
+  clock.mockReturnValue(4101)
+  tap()
+  expect(dialog.open).toBe(false)
+  for (let i = 0; i < 4; i++) tap()
+  expect(dialog.showModal).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('dialog', { name: 'Congratulations!' })).toBe(dialog)
+  const connect = screen.getByRole('link', { name: 'Connect on LinkedIn' })
+  expect(connect.getAttribute('href')).toBe('https://www.linkedin.com/company/padel-labs')
+  expect(connect.getAttribute('target')).toBe('_blank')
+  expect(connect.getAttribute('rel')).toContain('noopener')
+  fireEvent.click(screen.getByRole('button', { name: 'Maybe later' }))
+  expect(dialog.open).toBe(false)
+  for (let i = 0; i < 4; i++) tap()
+  expect(dialog.open).toBe(false)
+  tap()
+  expect(dialog.showModal).toHaveBeenCalledTimes(2)
+  fireEvent.click(dialog)
+  expect(dialog.open).toBe(false)
+  expect(screen.getByRole('navigation').dataset.compact).toBe(String(compact))
 })
