@@ -73,7 +73,9 @@ export default function ResearchReport({ data: d }: { data: Study }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const video = useRef<HTMLVideoElement>(null)
-  const eligible = d.points.filter((p) => !s.held.includes(p.n) && !d.stoppages.includes(p.n))
+  const [includeEstimates, setIncludeEstimates] = useState(true)
+  const estimates = s.provisional && includeEstimates
+  const eligible = d.points.filter((p) => (estimates || !s.held.includes(p.n)) && !d.stoppages.includes(p.n))
   function select(f: string) {
     return d.points.filter(
       (p) =>
@@ -161,7 +163,7 @@ export default function ResearchReport({ data: d }: { data: Study }) {
                 ? 'Reviewed · revision pending'
                 : 'Complete'}
           </Pill>
-          <strong>LabVision Ultra 1.4 · Video research</strong>
+          <strong>LabVision Ultra 1.4 · {s.provisional ? 'Provisional research' : 'Video research'}</strong>
         </div>
         <h2>
           {players.slice(0, 2).join(' / ')} vs {players.slice(2).join(' / ')}
@@ -179,9 +181,30 @@ export default function ResearchReport({ data: d }: { data: Study }) {
             </div>
           ))}
         </div>
+        {s.provisional && (
+          <>
+            <p>
+              All points are scored. Broadcast cuts can hide a serve or part of a rally. The suggested calls
+              below may change after review. Smash totals include uncertain overheads when flagged points are
+              included.
+            </p>
+            <label>
+              <input
+                type="checkbox"
+                checked={includeEstimates}
+                onChange={(e) => setIncludeEstimates(e.target.checked)}
+              />{' '}
+              Include provisional calls in this table
+            </label>
+          </>
+        )}
         <p>
           The score covers the whole match. Player totals below use {eligible.length} points
-          {s.held.length ? ' and exclude all ' + s.held.length + ' flagged points' : ''}
+          {estimates
+            ? ', including ' + s.held.length + ' flagged points'
+            : s.held.length
+              ? ' and exclude all ' + s.held.length + ' flagged points'
+              : ''}
           {d.stoppages.length ? ' and exclude stoppages at point ' + d.stoppages.join(', ') : ''}. Official
           scouts and player statistics are unchanged.
         </p>
@@ -309,6 +332,15 @@ export default function ResearchReport({ data: d }: { data: Study }) {
                   Point to {players.slice(p.winner === 'a' ? 0 : 2, p.winner === 'a' ? 2 : 4).join(' / ')} ·{' '}
                   {p.hits.length} contacts
                 </p>
+                {s.provisional && held && (
+                  <p>
+                    <strong>Suggested call</strong> · {players[p.hits.at(-1)!.player]} ·{' '}
+                    {call(p.hits.at(-1)!.shot)} · {outcomes[p.outcome]}
+                  </p>
+                )}
+                {s.provisional && (p.incomplete || p.hits[0]?.pending) && (
+                  <p>Opening uncertain. The first contact or its timing may be estimated.</p>
+                )}
                 <p>{p.reason}</p>
                 {p.ending && <p>{p.ending}</p>}
                 {p.hits.map(

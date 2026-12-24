@@ -53,6 +53,7 @@ export default async function Page() {
             </Pill>
             <strong>
               {r.event} · {r.round}
+              {r.provisional ? ' · Provisional' : ''}
             </strong>
           </div>
           <h2>

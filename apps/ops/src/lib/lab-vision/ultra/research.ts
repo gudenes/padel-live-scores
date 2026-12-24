@@ -22,6 +22,7 @@ type Hit = {
   smashType?: string
   confidence?: string
   pending?: boolean
+  unresolved?: boolean
   secondLook?: string
   order: number[]
   research?: Record<string, { value?: unknown }>
@@ -38,7 +39,7 @@ type Point = {
   assistBy?: number
   forcedBy?: number
   reason: string
-  ending: { unresolved?: boolean; secondLook?: string }
+  ending: { evidence?: string; unresolved?: boolean; secondLook?: string }
   incomplete?: boolean
   unresolved?: boolean
   contacts: Hit[]
@@ -51,12 +52,14 @@ type Chart = {
   source: { sha256: string; duration: number }
   players: { id: string; name: string }[]
   points: Point[]
+  windows?: { start: number; end: number; count: number; checked: boolean; gap?: boolean }[]
   fullCoverage: boolean
   observedSets: { a: number; b: number }[]
   positionChanges: { point: number; kind: string; t: number }[]
 }
 type Clip = { sha: string; bytes: number; from: number; length: number }
 type ResearchPackage = {
+  provisional?: true
   format: string
   matchId: string
   freeze: string
@@ -80,6 +83,7 @@ export type Summary = {
   points: number
   contacts: number
   held: number[]
+  provisional?: true
   published: string
 }
 export type Decision = { point: number; action: 'accept' | 'correct' | 'reopen'; note: string; time: string }
@@ -124,12 +128,12 @@ export function decodeResearch(id: string, raw: string) {
     c.version === '1.4' &&
       c.purpose === 'benchmark' &&
       c.matchId === id &&
-      c.fullCoverage === true &&
+      (b.provisional === true ? c.fullCoverage === false : c.fullCoverage === true) &&
       c.points.length > 0 &&
       c.points.length <= 500 &&
       c.points.every(
         (p) =>
-          !p.incomplete &&
+          (b.provisional === true || !p.incomplete) &&
           Number.isFinite(p.start) &&
           Number.isFinite(p.end) &&
           p.ending &&
@@ -141,9 +145,103 @@ export function decodeResearch(id: string, raw: string) {
   )
   return { b, c, manifest }
 }
+// Only opt in after a full pass. A broadcaster cut can hide an opening, never the entire point.
+function provisionalChecks(c: Chart, b: ResearchPackage, review: unknown[]) {
+  check(
+    b.held.length > 0 &&
+      c.fullCoverage === false &&
+      c.windows?.length &&
+      Number.isFinite(c.source.duration) &&
+      c.source.duration > 0,
+    'Missing provisional evidence.',
+  )
+  const gaps = new Set<string>(),
+    overheads = new Set<string>()
+  let cursor = 0
+  for (const w of c.windows) {
+    const points = c.points.filter((p) => p.start >= w.start && p.start < w.end)
+    check(
+      w.checked === true &&
+        w.start === cursor &&
+        Number.isFinite(w.end) &&
+        w.end > w.start &&
+        w.end - w.start <= 600.001 &&
+        points.length === w.count,
+      'Unchecked interval or point count mismatch.',
+    )
+    if (w.gap) {
+      check(
+        points.some(
+          (p) =>
+            b.held.includes(c.points.indexOf(p) + 1) &&
+            (p.incomplete || p.contacts[0]?.pending || p.contacts[0]?.confidence === 'low'),
+        ),
+        'Missing footage must be tied to a flagged opening.',
+      )
+      gaps.add('Check timeline at ' + w.start)
+    }
+    cursor = w.end
+  }
+  check(cursor === c.source.duration, 'Unreviewed source interval.')
+  let prev = 0
+  for (const [i, p] of c.points.entries()) {
+    check(
+      p.start >= prev &&
+        p.end > p.start &&
+        p.end <= cursor &&
+        p.ending.evidence?.trim() &&
+        p.reason.trim() &&
+        p.contacts.length > 0 &&
+        (!p.incomplete ||
+          (p.contacts.length > 1 &&
+            b.held.includes(i + 1) &&
+            (p.contacts[0].pending || p.contacts[0].confidence === 'low'))),
+      'Missing point evidence or invalid boundaries.',
+    )
+    prev = p.end
+  }
+  for (const issue of review) {
+    if (!Array.isArray(issue) || issue.length !== 2 || !b.held.includes(issue[0])) continue
+    const hit = /^Review overhead ([1-9][0-9]*)$/.exec(issue[1])
+    if (hit) {
+      const h = c.points[issue[0] - 1]?.contacts[Number(hit[1]) - 1]
+      check(
+        h && ['smash', 'bandeja', 'vibora', 'rulo', 'gancho'].includes(h.shot),
+        'Missing disputed overhead.',
+      )
+      overheads.add('Reconcile reviewed and native counts for player ' + h.player)
+    }
+  }
+  return { gaps, overheads }
+}
 export function checkFlags(c: Chart, b: ResearchPackage, review: unknown[], ready: boolean) {
+  const provisional = b.provisional === true ? provisionalChecks(c, b, review) : null
   const held = new Set<number>()
   for (const issue of review) {
+    if (provisional && Array.isArray(issue)) {
+      const [n, contact, why] = issue
+      if (
+        n === 0 &&
+        issue.length === 2 &&
+        (provisional.gaps.has(contact) || provisional.overheads.has(contact))
+      )
+        continue
+      if (Number.isInteger(n) && n > 0 && n <= c.points.length) {
+        if (
+          issue.length === 3 &&
+          why === 'low confidence' &&
+          Number.isInteger(contact) &&
+          c.points[n - 1].contacts[contact - 1]?.confidence === 'low'
+        ) {
+          held.add(n)
+          continue
+        }
+        if (issue.length === 2 && /^Review overhead [1-9][0-9]*$/.test(contact) && b.held.includes(n)) {
+          held.add(n)
+          continue
+        }
+      }
+    }
     check(
       Array.isArray(issue) &&
         Number.isInteger(issue[0]) &&
@@ -158,7 +256,12 @@ export function checkFlags(c: Chart, b: ResearchPackage, review: unknown[], read
     held.add(issue[0])
   }
   const flagged = c.points.flatMap((p, j) =>
-    p.ending.unresolved || p.unresolved || p.contacts.some((h) => h.pending) ? [j + 1] : [],
+    p.ending.unresolved ||
+    p.unresolved ||
+    p.contacts.some((h) => h.pending) ||
+    (provisional && (p.incomplete || held.has(j + 1)))
+      ? [j + 1]
+      : [],
   )
   check(
     ready === (held.size === 0) &&
@@ -231,6 +334,7 @@ export function replayResearch(id: string, raw: string) {
       points: c.points.length,
       contacts: a.ledger.length,
       held: b.held,
+      ...(b.provisional === true ? { provisional: true as const } : {}),
       published: new Date().toISOString(),
     }
     return { summary, c, b }
@@ -447,6 +551,7 @@ export async function researchView(
     reviews: b.reviews,
     points: c.points.map((p, j) => ({
       n: j + 1,
+      incomplete: !!p.incomplete,
       start: p.start,
       end: p.end,
       winner: p.winner,
@@ -470,8 +575,10 @@ export async function researchView(
         side: x.side,
         smash: x.smashType,
         flight: x.returnType ?? x.research?.flight?.value,
-        pending: x.pending,
-        note: x.pending ? x.secondLook : undefined,
+        pending:
+          x.pending ||
+          (b.provisional === true && s.held.includes(j + 1) && (x.unresolved || x.confidence === 'low')),
+        note: x.pending || (b.provisional === true && s.held.includes(j + 1)) ? x.secondLook : undefined,
         confidence: x.confidence,
         labels: Object.fromEntries(Object.entries(x.research ?? {}).map(([k, v]) => [k, v.value])),
       })),
