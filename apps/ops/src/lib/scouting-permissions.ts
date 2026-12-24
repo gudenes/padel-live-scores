@@ -17,6 +17,7 @@ export function scouterRouteAllowed(path: string, method: string, viewer = false
   if (['GET','HEAD','POST'].includes(method) && ['/api/internal/player-views','/api/internal/scouting-projects'].includes(path)) return true // Account-owned preferences only.
   const read = method === 'GET' || method === 'HEAD'
   if (['GET','HEAD','POST','DELETE'].includes(method) && /^\/api\/internal\/scouting-review-notes\/[0-9a-f-]{36}$/i.test(path)) return true
+  if(read&&path==='/scouting/ultra')return true
   if(read&&['/scouting/shot-explorer','/scouting/shot-explorer/frame','/scouting/shot-explorer/reel','/scouting/projects','/scouting/players','/api/internal/scouting-intelligence','/api/internal/scouting-player-search'].includes(path))return true
   if(read && ['/scouting/academy','/training-media/milano.mp4'].includes(path)) return true
   if (read && /^\/flags\/[a-z]{2}\.png$/.test(path)) return true
