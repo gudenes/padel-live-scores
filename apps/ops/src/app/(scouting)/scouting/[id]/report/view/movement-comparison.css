@@ -1,0 +1,240 @@
+.mc-compare {
+  container-type: inline-size;
+  margin: 16px 0 22px;
+  --mc-line: var(--border, #dce3d1);
+  --mc-muted: var(--text-2, #536353);
+  color: var(--text-1);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.mc-toolbar,
+.mc-note,
+.mc-scale,
+.mc-switch,
+.mc-mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mc-toolbar {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.mc-toolbar span,
+.mc-note,
+.mc-compare > small,
+.mc-column dt,
+.mc-column small,
+.mc-value {
+  color: var(--mc-muted);
+  font-weight: 400;
+}
+.mc-switch,
+.mc-mode {
+  border: 1px solid var(--border);
+  padding: 3px;
+  border-radius: 11px;
+  gap: 3px;
+  width: fit-content;
+}
+.mc-switch .ui-btn,
+.mc-mode .ui-btn {
+  font-size: 12px;
+  min-height: 30px;
+}
+.mc-mode {
+  margin-top: 16px;
+}
+.mc-columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block: 1px solid var(--mc-line);
+}
+.mc-column {
+  min-width: 0;
+  padding: 16px clamp(8px, 1.3cqw, 20px);
+}
+.mc-column + .mc-column {
+  box-shadow: inset 1px 0 var(--mc-line);
+}
+.mc-column button.mc-name {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 50px;
+  padding: 4px 6px;
+  white-space: normal;
+  line-height: 1.2;
+  font-size: 13px;
+  font-weight: 650;
+}
+.mc-name[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--lime) 17%, transparent);
+}
+.mc-name span:last-child {
+  margin-left: auto;
+}
+.mc-name img {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 2px solid #b9ee48;
+}
+.mc-column[data-team='b'] .mc-name img {
+  border-color: #ff8a7a;
+}
+.mc-column dl {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.mc-column dl {
+  margin: 14px 4px 4px;
+}
+.mc-column dt,
+.mc-column small,
+.mc-compare > small {
+  font-size: 11px;
+}
+.mc-column dd {
+  margin: 2px 0 0;
+  font-size: clamp(16px, 2.1cqw, 24px);
+  font-weight: 650;
+  letter-spacing: -0.4px;
+}
+.mc-column .mv-half-court {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 320px;
+  margin: auto;
+  cursor: crosshair;
+}
+.mc-value {
+  text-align: center;
+  padding: 5px 0;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.mc-value[data-active='true'] {
+  background: color-mix(in srgb, var(--lime) 17%, transparent);
+  color: var(--text-1);
+  font-weight: 600;
+}
+.mc-column .mc-distribution {
+  cursor: pointer;
+}
+.mc-distribution g:focus-visible {
+  outline: 2px solid #18322b;
+  outline-offset: -3px;
+}
+.mc-empty {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  color: var(--mc-muted);
+}
+.mc-note {
+  min-height: 40px;
+  gap: 14px;
+}
+.mc-scale i {
+  background: linear-gradient(to right, #42b169, #f9d648, #e74f41);
+  width: 80px;
+  height: 6px;
+  border-radius: 5px;
+}
+.mc-compare > small {
+  display: block;
+  line-height: 1.5;
+}
+@container (max-width:740px) {
+  .mc-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mc-column:nth-child(odd) {
+    padding-inline: 4px;
+    box-shadow: none;
+  }
+  .mc-column:nth-child(even) {
+    padding-inline: 4px;
+  }
+  .mc-column:nth-child(n + 3) {
+    border-top: 1px solid var(--mc-line);
+  }
+  .mc-note {
+    padding: 10px 0;
+  }
+}
+@container (max-width:420px) {
+  .mc-column button.mc-name {
+    padding: 0 3px;
+    font-size: 11px;
+    gap: 5px;
+  }
+  .mc-column .mc-name img {
+    width: 26px;
+    height: 26px;
+  }
+  .mc-column .mc-name span:last-child {
+    display: none;
+  }
+  .mc-column dl {
+    margin: 8px 0 2px;
+  }
+  .mc-column dd {
+    font-size: 15px;
+  }
+  .mc-column small {
+    font-size: 9px;
+  }
+  .mc-column dt {
+    font-size: 10px;
+  }
+  .mc-switch .ui-btn {
+    padding: 5px 9px;
+  }
+}
+@container (max-width:300px) {
+  .mc-compare .mc-column {
+    padding-inline: 4px;
+  }
+  .mc-column dd small {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mc-distribution rect {
+    transition: opacity 160ms ease;
+  }
+  .mc-map {
+    animation: mapIn 0.2s ease-out;
+  }
+  @keyframes mapIn {
+    from {
+      opacity: 0.55;
+      transform: translateY(3px);
+    }
+  }
+}
+.mc-total {
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: right;
+}
+.mc-total strong {
+  display: block;
+  color: var(--text-1);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 600px) {
+  .mc-mode .ui-btn {
+    font-size: 11px;
+    padding: 5px 7px;
+  }
+}

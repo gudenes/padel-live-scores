@@ -1,5 +1,7 @@
 /** Matches the published net-depth-5-7-v2 analysis schema. */
-export const COURT_ZONES=[{key:'defence',label:'Defence',near:7,far:10,color:'#8da9ed'},{key:'transition',label:'Transition',near:5,far:7,color:'#e2b97d'},{key:'attack',label:'Attack',near:0,far:5,color:'#53d4c5'}] as const;
+export const COURT_ZONES=[{key:'defence',label:'Back court',near:7,far:10,color:'#8da9ed'},{key:'transition',label:'Transition',near:5,far:7,color:'#e2b97d'},{key:'attack',label:'Attack',near:0,far:5,color:'#53d4c5'}] as const;
+// Movement reports store zone seconds from the net towards the back glass.
+export const MOVEMENT_ZONES = [...COURT_ZONES].reverse()
 export function savedPressureIndex(performance:unknown):number|null{
  if(!performance||typeof performance!=='object')return null;
  const score=(performance as Record<string,unknown>).pressure_index;

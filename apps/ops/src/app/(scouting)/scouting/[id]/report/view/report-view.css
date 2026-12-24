@@ -2203,10 +2203,6 @@
 
 .matchInsights .unavailableWidget{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px;min-height:200px}.matchInsights .unavailableWidget p{color:var(--muted);font-size:12px;line-height:1.6;margin:0}.matchInsights .unavailableLabel{padding:6px 10px;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:12px;background:var(--bg)}
 
-.match-header-sentinel{height:1px;margin-bottom:-1px}.matchInsights .match-sticky-hero{position:sticky;top:var(--match-header-offset,76px);z-index:25;background:var(--card,var(--bg-card,#fff));transition:padding .2s,box-shadow .2s}.matchInsights .match-sticky-hero.is-compact{padding:8px 14px;box-shadow:0 4px 14px #00000012;gap:12px}.matchInsights .match-sticky-hero.is-compact .heroTeam img{width:32px;height:32px;min-width:32px}.matchInsights .match-sticky-hero.is-compact .heroTeam{gap:10px}.matchInsights .match-sticky-hero.is-compact .heroTeam>div{display:flex;align-items:center;gap:6px}.matchInsights .match-sticky-hero.is-compact .heroTeam b{font-size:10px;max-width:110px}.matchInsights .match-sticky-hero.is-compact .result>small,.matchInsights .match-sticky-hero.is-compact .result>span,.matchInsights .match-sticky-hero.is-compact .result>strong{display:none}.matchInsights .match-sticky-hero.is-compact .setScores{font-size:24px;margin:0;gap:12px}@media(max-width:700px){.matchInsights .match-sticky-hero.is-compact{display:flex;justify-content:space-between}.matchInsights .match-sticky-hero.is-compact .heroTeam{display:flex;flex-direction:column;gap:3px}.matchInsights .match-sticky-hero.is-compact .heroTeam img{width:20px;height:20px;min-width:20px}.matchInsights .match-sticky-hero.is-compact .heroTeam b{max-width:90px;font-size:9px}.matchInsights .match-sticky-hero.is-compact .setScores{font-size:18px;gap:6px}}@media(prefers-reduced-motion:reduce){.matchInsights .match-sticky-hero{transition:none}}
-/* Avoid browser scroll anchoring fighting the header's compact transition. */
-main.main:has(.match-sticky-hero){overflow-anchor:none}.matchInsights .match-sticky-hero{transition:box-shadow .2s}
-
 /* Give team comparison bars the same solid visual weight as momentum. */
 .matchInsights .compareTracks > div{height:10px;border-radius:2px}
 .matchInsights .compareFill{border-radius:2px}
@@ -2222,19 +2218,7 @@ main.main:has(.match-sticky-hero){overflow-anchor:none}.matchInsights .match-sti
 .matchInsights .compareAvatars img+img{margin-left:-6px}
 .matchInsights .compareAvatars[data-team="1"] img{border-color:#ff8a7a}
 
-/* Keep the shared scope selector available across report widgets. */
-.matchInsights .match-sticky-hero{flex-wrap:wrap}.matchInsights .match-sticky-hero .match-header-scope{flex:0 0 100%;width:100%;margin:0;padding-top:10px;border-top:1px solid var(--line);gap:12px;flex-wrap:wrap}.matchInsights .match-header-scope .seg{flex-wrap:wrap}.matchInsights .match-sticky-hero.is-compact .match-header-scope{padding-top:6px}.matchInsights .match-header-scope .ui-btn{min-height:30px}
-/* One-line compact match context leaves room for video and replay together. */
-@media(min-width:1100px){
- .matchInsights:has(.video-review) .match-sticky-hero.is-compact{flex-wrap:nowrap;gap:16px}
- .matchInsights:has(.video-review) .match-sticky-hero.is-compact .match-header-scope{flex:0 0 auto;width:auto;border-top:0;border-left:1px solid var(--line);padding:0 0 0 14px;gap:8px}
- .matchInsights:has(.video-review) .match-sticky-hero.is-compact .match-header-scope>span{display:none}
- .matchInsights:has(.video-review) .match-sticky-hero.is-compact .heroTeam{gap:8px}
- .matchInsights:has(.video-review) .match-sticky-hero.is-compact .heroTeam b{max-width:90px}
-}
-
 .matchInsights .result .match-date { display: block; margin-top: 4px; }
-.matchInsights .match-sticky-hero.is-compact .result .match-date { display: none; }
 
 .matchInsights .heroTeam{flex-wrap:wrap}
 .matchInsights .heroTeam>.connectedReportPlayer{min-width:0;gap:5px}
@@ -2242,13 +2226,6 @@ main.main:has(.match-sticky-hero){overflow-anchor:none}.matchInsights .match-sti
 .matchInsights .profileConnection,.matchInsights .pairConnection{font-size:12px;font-weight:600;color:var(--text-2,#4c5b4c);text-decoration:underline;text-underline-offset:3px;padding:4px 6px;border-radius:4px}
 .matchInsights .pairConnection{flex-basis:100%;text-align:center}
 .matchInsights .profileConnection:focus-visible,.matchInsights .pairConnection:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-.matchInsights .match-sticky-hero.is-compact .heroTeam>.connectedReportPlayer{flex-direction:column;align-items:center}
-.matchInsights .match-sticky-hero.is-compact .profileConnection,.matchInsights .match-sticky-hero.is-compact .pairConnection{font-size:10px;padding:2px}
-
-/* The stacked mobile header must not cover the report tabs or video controls. */
-@media (max-width:700px){
- .matchInsights .match-sticky-hero{position:relative;top:auto}
-}
 
 .movement-performance{padding:20px;border:1px solid var(--border,#dce0d2);border-radius:12px;background:var(--card,#fff);margin-bottom:16px}.movement-performance header{display:flex;justify-content:space-between;align-items:start;gap:12px}.movement-performance h3{margin:0;font-size:18px}.movement-performance p{font-size:12px;color:var(--muted,#69725f);line-height:1.5}.movement-performance header>span{font-size:10px;border:1px solid var(--border);padding:3px 7px;border-radius:5px;text-transform:uppercase}.movement-player-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}.movement-player-grid article{border:1px solid var(--border,#dce0d2);border-radius:10px;padding:16px}.movement-player-name{display:flex;align-items:center;gap:10px;font-size:14px}.movement-player-name img{width:38px;height:38px;border-radius:50%;object-fit:cover}.movement-player-grid dl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}.movement-player-grid dt{font-size:12px;color:var(--muted,#69725f)}.movement-player-grid dd{font-size:24px;font-weight:650;margin:6px 0 0;font-variant-numeric:tabular-nums}.movement-player-grid dd small{font-size:11px;font-weight:400}.movement-performance details{font-size:12px;margin-top:14px}.movement-performance summary{cursor:pointer}@media(max-width:700px){.movement-player-grid{grid-template-columns:1fr}}
 .matchInsights .movement-performance>header{position:static;background:transparent;color:var(--text,#20291f);padding:0;border:0;box-shadow:none;min-height:0;height:auto}

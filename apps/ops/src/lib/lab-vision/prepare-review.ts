@@ -12,7 +12,7 @@ export async function savedScout(matchId:string,kind:string,db:any=pgPool()){
 // The upload ID in the scout is stable even if a newer recording is added to the match.
 export async function reviewUpload(matchId:string,kind:string,videoId:string|null,db:any){
  const table=kind==='manual'?'operator_manual_video_scouting_sessions':'operator_video_scouting_sessions'
- const {rows}=await db.query(`select v.id,v.calibration_setup,
+ const {rows}=await db.query(`select v.id,v.calibration_setup,s.revision as scout_revision,
    (s.document->'setup'->>'processedVideoId'=v.id::text) as source_clock
    from public.match_video_uploads v left join public.${table} s on s.match_id=v.match_id
    where v.match_id=$1 and v.match_kind=$2 and v.status='ready' and ($3::uuid is null or v.id=$3)

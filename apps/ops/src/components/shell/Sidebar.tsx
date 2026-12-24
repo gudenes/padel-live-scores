@@ -1,4 +1,5 @@
 'use client'
+import SidebarBrand from './SidebarBrand'
 import ContextHint from '../ContextHint'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -153,9 +154,7 @@ export function Sidebar({
       data-compact={compact}
     >
       <div className="side-head">
-        <Link href={scoped ? '/scouting?view=all' : '/today'} aria-label="Padel Labs home" onClick={close}>
-          <img src={compact ? '/brand/padellabs-icon.png' : '/brand/padellabs.png'} alt="Padel Labs" />
-        </Link>
+        <SidebarBrand compact={compact} />
         {mobile && (
           <button className="iconbtn" type="button" aria-label="Close menu" onClick={close}>
             ✕

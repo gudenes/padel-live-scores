@@ -20,7 +20,24 @@
 .side-body .side-toggle[aria-expanded=false] svg { transform:rotate(180deg); }
 .side-menu { background:var(--side-bg); color:var(--side-ink); flex:none; width:var(--side-width); display:flex; flex-direction:column; height:100%; }
 .side-head { display:flex; padding:0 24px; align-items:center; justify-content:space-between; height:72px; flex:none; border-bottom:1px solid var(--side-line); }
-.side-head img { width:144px; height:40px; display:block; object-fit:contain; filter:brightness(0) invert(1); }
+.side-head .side-brand {
+  --bg-hover:#343d3a; --text-1:white; --text-2:white;
+  display:flex; align-items:center; justify-content:flex-start; gap:7px;
+  padding:0; border:0; width:166px; height:46px; touch-action:manipulation;
+  min-width:0; overflow:clip; overflow-clip-margin:5px; border-radius:6px;
+}
+.side-mark { flex:none; overflow:visible; }
+/* Split the 158px-wide artwork in the gap between PADEL and LABS. */
+.side-wordmark { display:flex; align-items:center; flex:none; pointer-events:none; }
+.side-padel,.side-labs {
+  height:42px; background:url('/brand/padellabs-white.png') right center / 158px auto no-repeat;
+}
+.side-padel { width:62px; background-position:-44px center; }
+.side-labs { width:52px; }
+.side-wordmark::after {
+  content:""; width:4px; height:4px; margin:8px 0 0 1px;
+  border-radius:50%; background:var(--lime);
+}
 .side-head .iconbtn { color:var(--side-ink); }
 .side-head .iconbtn:hover { background:#343d3a; border-color:#46504a; }
 .side-scroll { overflow:auto; flex:1; min-height:0; padding:0 13px 22px; scrollbar-width:thin; scrollbar-color:#52605b transparent; }
@@ -41,8 +58,10 @@
 .side-links a { display:flex; align-items:center; padding:8px; color:#c6d1cb; font-size:13px; border-radius:7px; }
 .side-links a.side-child { padding-left:19px; font-size:12px; color:#b0beb6; }
 .side-menu[data-compact=true] { width:74px; }
-[data-compact=true] .side-head { padding:0; justify-content:center; }
-[data-compact=true] .side-head img { width:38px; height:38px; filter:none; border-radius:9px; }
+[data-compact=true] .side-head { padding:0 18px; }
+[data-compact=true] .side-brand { width:38px; }
+[data-compact=true] .side-wordmark > span,
+[data-compact=true] .side-wordmark::after { opacity:0; transform:translate(-7px,8px); }
 [data-compact=true] .side-caption { font-size:0; padding:0; margin:14px 0; }
 [data-compact=true] :is(.side-text,.side-caret,.side-count) { display:none; }
 .side-menu[data-compact=true] .side-row,.side-menu[data-compact=true] .side-guide>.ui-btn { padding:10px; justify-content:center; }
@@ -65,7 +84,38 @@
   .side-body .gright :is(.iconbtn,.avatar) { width:32px; height:32px; }
 }
 @media(prefers-reduced-motion:no-preference) {
-  .side-menu { transition:width 190ms cubic-bezier(.22,.8,.25,1); }
+  .side-menu { --slide:190ms cubic-bezier(.22,.8,.25,1); transition:width var(--slide); }
+  .side-head { transition:padding var(--slide); }
+  .side-head .side-brand { transition:width var(--slide), background-color 150ms; }
+  /* The whole network moves as one, with a shorter return on collapse. */
+  .side-mark {
+    --lean:23deg; --rebound:-7deg;
+    transform-origin:center;
+    animation:labs-swing 460ms ease-in-out;
+  }
+  [data-compact=true] .side-brand .side-mark {
+    --lean:-23deg; --rebound:7deg;
+    animation-duration:400ms;
+  }
+  @keyframes labs-swing {
+    0% { transform:none; }
+    24% { transform:rotate(var(--lean)) scale(.9,1.04); }
+    54% { transform:rotate(var(--rebound)) scale(1.13,1.09); }
+    79% { transform:rotate(calc(var(--lean) * .075)) scale(.985); }
+    100% { transform:none; }
+  }
+  .side-wordmark > span,.side-wordmark::after {
+    transition:transform 330ms cubic-bezier(.18,1.55,.37,1), opacity 120ms ease-out;
+    transition-delay:65ms;
+  }
+  /* Also stagger the lettering on first paint and when the mobile drawer opens. */
+  @starting-style {
+    .side-wordmark > span,.side-wordmark::after { opacity:0; transform:translate(-7px,8px); }
+  }
+  .side-wordmark .side-labs { transition-delay:105ms; }
+  .side-wordmark::after { transition-delay:145ms; }
+  [data-compact=true] .side-wordmark > span,
+  [data-compact=true] .side-wordmark::after { transition:transform 125ms ease-in, opacity 85ms ease-in; }
   .side-menu .side-caret,.side-toggle svg { transition:transform 190ms ease; }
   .side-body .side-toggle { transition:background-color 140ms, border-color 140ms, transform 120ms; }
 }
@@ -74,3 +124,33 @@
 .side-body .gsearch:has(input:focus-visible) { outline:2px solid var(--lime-border); }
 .side-body .gsearch kbd { white-space:nowrap; }
 .side-body :is(.ui-cmd-scrim,.ui-cmd) { z-index:140; }
+
+
+.labs-invite {
+  width:min(402px,calc(100vw - 32px)); max-height:90dvh; margin:auto; padding:0;
+  background:var(--bg-surface); color:var(--text-1); border:0; border-radius:20px;
+  box-shadow:0 24px 90px #05111047; overscroll-behavior:contain; text-align:center;
+}
+.labs-invite::backdrop { background:#091a19a1; backdrop-filter:blur(4px); }
+.labs-celebration {
+  display:grid; place-items:center; height:126px; color:white;
+  background:radial-gradient(#ffffff12 1px, transparent 1px) center / 14px 14px,
+    radial-gradient(ellipse at 50% 95%, #364530, #1d2726 78%);
+}
+.labs-celebration svg { grid-area:1 / 1; }
+.labs-celebration .side-mark { width:62px; height:62px; }
+.labs-sparks { color:var(--lime); width:220px; max-width:100%; }
+.labs-invite-body { padding:26px 26px 24px; }
+.labs-invite-body h2 { font-size:26px; letter-spacing:-.04em; line-height:1.2; margin:0; color:inherit; }
+.labs-invite-body p { font-size:15px; line-height:1.55; margin:10px auto 24px; color:var(--text-2); text-wrap:pretty; }
+.labs-invite-actions { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; }
+.labs-invite-actions a { text-decoration:none; }
+@media(max-width:410px) {
+  .labs-invite-actions { flex-direction:column-reverse; align-items:stretch; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .labs-invite[open] { animation:labs-unlock 300ms cubic-bezier(.2,.82,.22,1.16); }
+  .labs-invite[open] .labs-sparks { animation:labs-burst 440ms 90ms cubic-bezier(.17,.8,.23,1.32) both; }
+  @keyframes labs-unlock { from { opacity:0; transform:translateY(12px) scale(.93); } }
+  @keyframes labs-burst { from { opacity:0; transform:scale(.42); } }
+}

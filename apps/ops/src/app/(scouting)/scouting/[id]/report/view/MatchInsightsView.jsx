@@ -3,6 +3,8 @@ import {openingLabels,openingName} from '@/lib/scouting/opening';
 import {shots,returnTypes,returnFailures} from '@/lib/scouting/shots';
 import {useSharedVideo} from "@/lib/scouting/use-shared-video";
 import PreGameComparison from "./PreGameComparison";
+import { createPregameStore } from "./pregame-store";
+import CoverageDialog from "./CoverageDialog";
 import {sharedReportEvent} from "@/lib/posthog/shared-report";
 import Link from "next/link";
 import {playerProfileHref} from "@/lib/scouting/navigation";
@@ -15,13 +17,13 @@ import {
   Info,
 } from "./Icons";
 import "./report-view.css";
+import ReportControls from "./ReportControls";
 import {videoSource,replayRange} from '@/lib/scouting/video-review';
 import VideoReview from "./VideoReview";
 import OverviewMomentum from "./OverviewMomentum";
 import ShotDistribution from "./ShotDistribution";
 import PlayerWorkspace from "./PlayerWorkspace";
 import MovementPerformance from "./MovementPerformance";
-import OverviewMovement from "./OverviewMovement";
 import {replayPoints} from "@/lib/scouting/video-review";
 import { DirectionCourt } from "./DirectionCourt.jsx";
 import { GameFlow, TeamComparison, tieBreaks } from "./MatchFlow.jsx";
@@ -328,29 +330,9 @@ function Panel({ title, sub, children, className = "" }) {
     </section>
   );
 }
-export function MatchInsightsView({ data, onScopeChange, reports, shared = false, pregameMatchId, reviewContext, matchFinished = data.finished }) {
+export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, shared = false, pregameMatchId, reviewContext, matchFinished = data.finished }) {
+  const [pregameStore]=useState(createPregameStore);
   const sharedVideo=useSharedVideo(shared?reviewContext?.shareToken:undefined,data.processedVideoId);
-  const headerSentinel=useRef(null);
-  const heroRef=useRef(null),expandedHeight=useRef(0);
-  const [headerSpace,setHeaderSpace]=useState(0);
-  const [compactHeader,setCompactHeader]=useState(false);
-  const [headerOffset,setHeaderOffset]=useState(shared?0:76);
-  useEffect(()=>{
-    const nav=document.querySelector('.gheader');
-    const measure=()=>setHeaderOffset(document.querySelector('main.main')?0:(nav?.getBoundingClientRect().height??(shared?0:76)));
-    measure();const resize=new ResizeObserver(measure);if(nav)resize.observe(nav);
-    return()=>resize.disconnect();
-  },[]);
-  useEffect(()=>{
-    const observer=new IntersectionObserver(([entry])=>setCompactHeader(!entry.isIntersecting&&entry.boundingClientRect.top<(entry.rootBounds?.top??headerOffset)),{root:document.querySelector('main.main'),rootMargin:`-${headerOffset}px 0px 0px 0px`});
-    if(headerSentinel.current)observer.observe(headerSentinel.current);
-    return()=>observer.disconnect();
-  },[headerOffset]);
-  useEffect(()=>{
-    const el=heroRef.current;if(!el)return;
-    const measure=()=>{const height=el.getBoundingClientRect().height;if(!compactHeader){expandedHeight.current=height;setHeaderSpace(0)}else setHeaderSpace(Math.max(0,expandedHeight.current-height));};
-    measure();const observer=new ResizeObserver(measure);observer.observe(el);return()=>observer.disconnect();
-  },[compactHeader]);
   const [focusedPlayer,setFocusedPlayer]=useState(null);
   const [performanceTab,setPerformanceTab]=useState("statistics");
   const [replayPoint,setReplayPoint]=useState(null);
@@ -367,7 +349,7 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
   const [navigationReady,setNavigationReady]=useState(false);
   useEffect(()=>{
     const q=new URLSearchParams(window.location.search);
-    if(!shared){try{const saved=JSON.parse(sessionStorage.getItem('pn-report-view:'+location.pathname)||'null');if(saved){if(data.scopes[saved.scope]){setScope(saved.scope);onScopeChange?.(saved.scope)}if(['Pre-game','Overview','Players','Points & shots','Video review','Data coverage','Reports'].includes(saved.tab)&&(saved.tab!=='Pre-game'||pregameMatchId))setTab(saved.tab);if(Number.isInteger(saved.focusedPlayer)&&saved.focusedPlayer>=0&&saved.focusedPlayer<4)setFocusedPlayer(saved.focusedPlayer);if(['all','winner','unforced','forced','double_fault'].includes(saved.kind))setKind(saved.kind);if(['all','0','1','2','3'].includes(saved.player))setPlayer(saved.player)}}catch{}}
+    if(!shared){try{const saved=JSON.parse(sessionStorage.getItem('pn-report-view:'+location.pathname)||'null');if(saved){if(data.scopes[saved.scope]){setScope(saved.scope);onScopeChange?.(saved.scope)}if(['Pre-game','Overview','Players','Points & shots','Video review'].includes(saved.tab)&&(saved.tab!=='Pre-game'||pregameMatchId))setTab(saved.tab);if(Number.isInteger(saved.focusedPlayer)&&saved.focusedPlayer>=0&&saved.focusedPlayer<4)setFocusedPlayer(saved.focusedPlayer);if(['all','winner','unforced','forced','double_fault'].includes(saved.kind))setKind(saved.kind);if(['all','0','1','2','3'].includes(saved.player))setPlayer(saved.player)}}catch{}}
     if(q.get('analysis')==='1')setTab('Video review');
     const slot=q.get('playerSlot');if(slot!==null&&/^[0-3]$/.test(slot)){setFocusedPlayer(Number(slot));setTab('Players')}
     const point=q.get('point');if(point&&data.scopes.all.points.some(p=>p.id===point)){setReplayPoint(point);setTab('Video review')}
@@ -394,6 +376,24 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
     ? [0, 1, 2, 3].map((k) => d.analysis.series.map((p) => p.values[k]))
     : [[], [], [], []];
   const tieScores = tieBreaks(data.scopes.all.points);
+  const setScores = data.sets.map((s, i) => (
+                <span key={i}>
+                  {s.a}
+                  {tieScores[i + 1] && s.a < s.b && (
+                    <sup>{tieScores[i + 1].a}</sup>
+                  )}
+                  –{s.b}
+                  {tieScores[i + 1] && s.b < s.a && (
+                    <sup>{tieScores[i + 1].b}</sup>
+                  )}
+                </span>
+              ));
+  const compactPair = (team) => (
+    <span className="report-pair" data-team={team} title={pair(team)}>
+      {data.players.slice(team*2,team*2+2).map(p=><img key={p.id} src={p.avatar} alt="" />)}
+      <span>{pair(team)}</span>
+    </span>
+  );
   const playerCards = (
     <div className="players" title="Key points: break points, star points, tiebreaks, set points and match points. The score uses only those observed points; overlapping situations count once.">
       {data.players.map((p, i) => (
@@ -431,7 +431,7 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
   return (
     <div className="matchInsights">
       <div className="reportBody">
-        <div className="crumb">
+        {shared && <div className="crumb">
           <span>
             Matches / {data.meta.tournament ?? "Private match"} /{" "}
             <b>Match insights</b>
@@ -440,8 +440,8 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
             <CheckCircle size={14} />{" "}
             {data.finished ? "Scouted" : "Scouting in progress"}
           </span>
-        </div>
-        <div ref={headerSentinel} className="match-header-sentinel" aria-hidden="true"/><section ref={heroRef} className={`hero match-sticky-hero${compactHeader?' is-compact':''}`} style={{'--match-header-offset':`${headerOffset}px`}}>
+        </div>}
+        <section className="hero report-hero">
           <div className="heroTeam" data-team="a">
             {data.players.slice(0, 2).map((p) => (
               <div className="connectedReportPlayer" key={p.id}><button className="ui-btn player-open" data-variant="ghost" onClick={()=>openPlayer(data.players.indexOf(p))} aria-label={`Analyze ${p.name} in this match`}><img src={p.avatar} alt="" /><b>{p.name}</b></button>{!shared&&playerProfileHref([p.profileId!==undefined?p.profileId:p.id])&&<Link className="profileConnection" href={playerProfileHref([p.profileId!==undefined?p.profileId:p.id])} aria-label={`View full profile: ${p.name}`}>Full profile ↗</Link>}</div>
@@ -463,18 +463,7 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
               </small>
             )}
             <h1 className="setScores">
-              {data.sets.map((s, i) => (
-                <span key={i}>
-                  {s.a}
-                  {tieScores[i + 1] && s.a < s.b && (
-                    <sup>{tieScores[i + 1].a}</sup>
-                  )}
-                  –{s.b}
-                  {tieScores[i + 1] && s.b < s.a && (
-                    <sup>{tieScores[i + 1].b}</sup>
-                  )}
-                </span>
-              ))}
+              {setScores}
             </h1>
             <span>
               <Clock size={15} /> {data.meta.duration ? "Official match" : "Match time"}:{" "}
@@ -494,69 +483,47 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
             ))}
             {!shared&&playerProfileHref(data.players.slice(2,4).map(p=>p.profileId!==undefined?p.profileId:p.id))&&<Link className="pairConnection" href={playerProfileHref(data.players.slice(2,4).map(p=>p.profileId!==undefined?p.profileId:p.id))} aria-label={`View pair: ${data.players.slice(2,4).map(p=>p.name).join(" / ")}`}>View pair ↗</Link>}
           </div>
-        <div className="toolbar match-header-scope">
-          <div className="seg" role="group" aria-label="Filter match report by set">
-            {Object.keys(data.scopes)
-              .sort((a, b) => (a === "all" ? -1 : b === "all" ? 1 : 0))
-              .map((k) => (
-                <button
-                  className={`ui-btn ${scope === k ? "active" : ""}`}
-                  aria-pressed={scope === k}
-                  onClick={() => {
-                    setScope(k);
-                    if(shared)sharedReportEvent("shared_report_set_selected",{scope:k});
-                    onScopeChange?.(k);
-                    setCurrent(0);
-                  }}
-                  key={k}
-                >
-                  {k === "all" ? "Full match" : "Set " + k}
-                </button>
-              ))}
-          </div>
-          <span>{points.length} observed points</span>
-          {!shared && reviewContext?.matchId && !reviewContext.manual && data.processedVideoId && (
-            <Link className="ui-btn" data-size="sm" prefetch={false} href={"/scouting/shot-explorer?match="+reviewContext.matchId}>Shot Explorer</Link>
-          )}
-
-        </div>
         </section>
-        <div aria-hidden="true" style={{height:headerSpace,flexShrink:0}}/>
-        <div className="tabs">
-          {[
+        <ReportControls
+          tabs={[
             ...(!shared && pregameMatchId && !matchFinished ? ["Pre-game"] : []),
             "Overview",
             "Video review",
             "Players",
             "Points & shots",
-            "Data coverage",
-            "Reports",
             ...(!shared && pregameMatchId && matchFinished ? ["Pre-game"] : []),
-          ].filter(t=>!shared||(t!=="Reports"&&(t!=="Video review"||!!data.videoUrl||!!reviewContext?.shareToken))).map((t) => (
-            <button
-              className={t === tab ? "active" : ""}
-              onClick={() => {
-                setTab(t);
-                if(shared)sharedReportEvent("shared_report_tab_selected",{tab:t});
-                setCurrent(0);
-              }}
-              key={t}
-            >
-              {t === "Players" ? "Player performance" : t}
-            </button>
-          ))}
-        </div>
+          ].filter(t=>!shared||t!=="Video review"||!!data.videoUrl||!!reviewContext?.shareToken)}
+          tab={tab}
+          changeTab={next=>{
+            setTab(next);
+            if(shared)sharedReportEvent("shared_report_tab_selected",{tab:next});
+            setCurrent(0);
+          }}
+          scopes={Object.keys(data.scopes).sort((a,b)=>a==="all"?-1:b==="all"?1:Number(a)-Number(b))}
+          scope={scope}
+          changeScope={next=>{
+            setScope(next);
+            if(shared)sharedReportEvent("shared_report_set_selected",{scope:next});
+            onScopeChange?.(next);
+            setCurrent(0);
+          }}
+          caption={points.length+" observed points"}
+          detail={tab==="Players"?performanceTab+":"+focusedPlayer:""}
+          score={data.sets.length>0&&<>{compactPair(0)}<span className="setScores">{setScores}</span>{compactPair(1)}</>}
+          action={!shared && reviewContext?.matchId && !reviewContext.manual && data.processedVideoId && (
+            <Link className="ui-btn" data-size="sm" prefetch={false} href={"/scouting/shot-explorer?match="+reviewContext.matchId}>Shot Explorer</Link>
+          )}
+        />
         {data.contextUnavailable && (
           <p className="coverageNotice">
             Official metadata is temporarily unavailable. Saved scouting is
             shown below.
           </p>
         )}
-        <div className="tabContent" key={tab}>
-          {tab === "Pre-game" && !shared && pregameMatchId && <PreGameComparison matchId={pregameMatchId}/>}
+        <div className="tabContent report-panel" key={tab}>
+          {tab === "Pre-game" && !shared && pregameMatchId && <PreGameComparison store={pregameStore} matchId={pregameMatchId}/>}
           {tab === "Overview" && (
             <>
-              <OverviewMovement context={reviewContext} players={data.players} points={replayPoints(data.scopes.all.points,data.scopes.all.taps)} scope={scope} onScope={value=>{setScope(value);onScopeChange?.(value)}} onDetails={()=>{setPerformanceTab("movement");setTab("Players")}} />
               <OverviewMomentum data={data} scope={scope} />
               <div className="split overviewAnalytics">
                 <Panel
@@ -661,26 +628,13 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
           {tab === "Players" && (
             <>
               <div role="group" className="mv-subtabs" aria-label="Player performance sections"><button className="ui-btn" aria-pressed={performanceTab==="statistics"} data-variant={performanceTab==="statistics"?"primary":"default"} onClick={()=>setPerformanceTab("statistics")}>Performance & shots</button><button className="ui-btn" aria-pressed={performanceTab==="movement"} data-variant={performanceTab==="movement"?"primary":"default"} onClick={()=>setPerformanceTab("movement")}>Movement load</button></div>
-              {performanceTab==="movement"&&<MovementPerformance points={replayPoints(data.scopes.all.points,data.scopes.all.taps)} context={reviewContext} players={data.players} scope={scope} focusedPlayer={focusedPlayer} />}
+              {performanceTab==="movement"&&<MovementPerformance key={focusedPlayer??"all"} points={replayPoints(data.scopes.all.points,data.scopes.all.taps)} context={reviewContext} players={data.players} scope={scope} focusedPlayer={focusedPlayer} />}
               {performanceTab==="statistics"&&(focusedPlayer!=null?<PlayerWorkspace data={data} scope={scope} playerIndex={focusedPlayer} onPlayer={setFocusedPlayer} onClose={()=>setFocusedPlayer(null)} readOnly={shared} onReviewPoint={shared?reviewPoint:undefined} canReviewPoint={shared?canReplayPoint:undefined} renderImpact={(index,marked,label,markerTypes,onReview,canReview)=><Chart mode="impact" names={data.players.map(p=>p.name)} points={points} series={impact} labels={d.analysis.series.map(p=>p.number)} highlightedPlayer={index} markedPoints={marked} markerLabel={label} markerTypes={markerTypes} onReview={onReview} canReview={canReview}/>}/>:<ShotDistribution data={data} scope={scope} onPlayerSelect={openPlayer} />)}
             </>
           )}
           {tab === "Video review" && <VideoReview movementPlayer={movementPlayer} movementTime={movementTime} data={data} scope={scope} readOnly={shared} initialPointId={replayPoint} reviewContext={reviewContext} sharedVideo={shared?sharedVideo:undefined} />}
           {tab === "Points & shots" && (
             <>
-              {d.contacts?.log.length>0&&<Panel title="Stroke sides" sub="Recorded contacts by player. A finishing stroke and its matching tap count once. Unrecorded sides stay unknown.">
-                <table>
-                  <thead><tr><th>Player</th><th>Forehand</th><th>Backhand</th><th>Unknown side</th><th>Stroke classified</th><th>Side coverage</th></tr></thead>
-                  <tbody>{d.contacts.players.map((s,i)=><tr key={i}>
-                    <td>{data.players[i].name}</td><td>{s.forehand}</td><td>{s.backhand}</td><td>{s.unknown}</td>
-                    <td>{s.classified} / {s.contacts}</td><td>{s.contacts?pct(s.forehand+s.backhand,s.contacts):'—'}</td>
-                  </tr>)}</tbody>
-                </table>
-                {d.contacts.players.some(p=>p.speeds||p.positions)&&<details><summary>Recorded movement · one-second samples</summary>
-                  {d.contacts.players.map((s,i)=><p key={i}>{data.players[i].name} · {s.positions} positions · {s.speeds} speeds · {s.meanKmh==null?'—':s.meanKmh.toFixed(1)+' km/h average'}</p>)}
-                  <small>Scouting samples are separate from Lab Fusion tracking.</small>
-                </details>}
-              </Panel>}
               <DirectionCourt
                 players={data.players}
                 directions={d.directions}
@@ -867,6 +821,19 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
                   landing zone is claimed.
                 </p>
               </Panel>
+              {d.contacts?.log.length>0&&<Panel title="Stroke sides" sub="Recorded contacts by player. Matching taps and finishing strokes count once.">
+                <div style={{overflowX:"auto"}}><table style={{minWidth:590}}>
+                  <thead><tr><th>Player</th><th>Forehand</th><th>Backhand</th><th>Unknown side</th><th>Stroke classified</th><th>Side coverage</th></tr></thead>
+                  <tbody>{d.contacts.players.map((s,i)=><tr key={i}>
+                    <td>{data.players[i].name}</td><td>{s.forehand}</td><td>{s.backhand}</td><td>{s.unknown}</td>
+                    <td>{s.classified} / {s.contacts}</td><td>{s.contacts?pct(s.forehand+s.backhand,s.contacts):'—'}</td>
+                  </tr>)}</tbody>
+                </table></div>
+                {d.contacts.players.some(p=>p.speeds||p.positions)&&<details><summary>Recorded movement · one-second samples</summary>
+                  {d.contacts.players.map((s,i)=><p key={i}>{data.players[i].name} · {s.positions} positions · {s.speeds} speeds · {s.meanKmh==null?'—':s.meanKmh.toFixed(1)+' km/h average'}</p>)}
+                  <small>Scouting samples are separate from Lab Fusion tracking.</small>
+                </details>}
+              </Panel>}
               <Panel
                 title="Rally length · tracked hitters"
                 sub="Counts recorded taps. Serve-inclusive rally length is not guaranteed."
@@ -911,8 +878,9 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
               </Panel>
             </>
           )}
-          {tab === "Data coverage" && (
-            <>
+        </div>
+        {!shared && onCloseCoverage && (
+          <CoverageDialog onClose={onCloseCoverage}>
         {data.partial && (
           <p className="coverageNotice">
             {data.finished ? "Scouting completed" : "Scouting in progress"}
@@ -924,13 +892,13 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
               <Panel title="Two sources, clearly separated">
                 <div className="seg">
                   <button
-                    className={source === "scout" ? "active" : ""}
+                    className="ui-btn" data-size="sm" data-variant={source==="scout"?"primary":"ghost"} aria-pressed={source==="scout"}
                     onClick={() => setSource("scout")}
                   >
                     Scouting
                   </button>
                   <button
-                    className={source === "pbp" ? "active" : ""}
+                    className="ui-btn" data-size="sm" data-variant={source==="pbp"?"primary":"ghost"} aria-pressed={source==="pbp"}
                     onClick={() => setSource("pbp")}
                   >
                     Point-by-point
@@ -1010,10 +978,8 @@ export function MatchInsightsView({ data, onScopeChange, reports, shared = false
                   ))}
                 </div>
               </Panel>
-            </>
-          )}
-          {tab === "Reports" && reports}
-        </div>
+          </CoverageDialog>
+        )}
         <footer>
           <Info size={16} /> Statistics cover saved observations. Shot
           directions are inferred; scores use the selected methodology. Saved{" "}
