@@ -1,5 +1,6 @@
 import {invalidateIntelligence} from '@/lib/scouting/intelligence/cache'
 import { isDeepStrictEqual as same } from 'node:util'
+import { importComparison, ComparisonError } from '@/lib/lab-vision/ultra/comparison'
 import { auth } from '@/lib/auth'
 import { hasAdminRequestOrigin } from '@/lib/admin-request-origin'
 import { pgPool } from '@/lib/db'
@@ -42,6 +43,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return json({ error: 'Wait a minute before trying again.' }, 429)
   const { id } = await params,
     action = new URL(req.url).searchParams.get('action')
+  if (videoUuid.test(id) && (action === 'preview-comparison' || action === 'publish-comparison')) {
+    try {
+      const body = await jobBody(req, 2500000)
+      if (typeof body?.snapshot !== 'string') return json({error:'Choose a comparison file.'},400)
+      return json(await importComparison(id,body.snapshot,action==='publish-comparison',req.headers.get('x-ultra-digest')))
+    } catch(e) {
+      if(e instanceof ComparisonError) return json({error:e.message},409)
+      if(e instanceof SyntaxError) return json({error:'Invalid comparison file.'},400)
+      return json({error:'Could not verify the comparison. Refresh the report before retrying.'},503)
+    }
+  }
   if (!videoUuid.test(id) || !['preview', 'publish'].includes(action ?? ''))
     return json({ error: 'Choose a match and an action.' }, 400)
   const write = action === 'publish'

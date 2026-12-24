@@ -42,6 +42,7 @@ export default function SavedScoutingReport({
   matchId,
   userId = "",
   canShare = false,
+  comparisonAvailable = false,
   manual = false,
   liveReview = false,
   context = emptyContext,
@@ -50,6 +51,7 @@ export default function SavedScoutingReport({
   matchId: string;
   userId?: string;
   canShare?: boolean;
+  comparisonAvailable?: boolean;
   manual?: boolean;
   liveReview?: boolean;
   context?: ReportContext;
@@ -229,6 +231,7 @@ export default function SavedScoutingReport({
               ? " · " + privateMatch.match_date
               : ""}
           </p>
+          {comparisonAvailable && report && !manual && <Link className="ui-btn" data-variant="secondary" href={`/scouting/${matchId}/report?tab=ultra14`}>Compare with Ultra 1.4</Link>}
         </div>
         <ReportActions
           shareAction={canShare&&!loading&&!error&&!manual&&!liveReview&&hasMatch&&!report ? <UltraImport matchId={matchId}/> : canShare&&report?<ShareReport manual={manual} matchId={matchId} firstPointId={data?.scopes.all.points[0]?.id}/>:undefined}
