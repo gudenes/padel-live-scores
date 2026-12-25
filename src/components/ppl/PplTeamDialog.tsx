@@ -1,4 +1,6 @@
 'use client'
+import { needsLightPplCrest } from '@/lib/ppl-crest'
+import crestStyles from '@/components/ppl/PplCrest.module.css'
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -83,7 +85,7 @@ function PplTeamDialog({ selection, onClose }: { selection: TeamSelection; onClo
   return createPortal(<dialog ref={dialog} className={styles.dialog} aria-labelledby={title} onCancel={e => { e.preventDefault(); onClose() }} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
     <div className={styles.content}>
       <header className={styles.header}>
-        <Avatar src={data?.team.crest_url} alt={data?.team.name ?? ''} size={48} unoptimized style={{ flex: '0 0 48px' }} />
+        <Avatar className={`${crestStyles.crest} ${needsLightPplCrest(data?.team.name) ? crestStyles.light : ''}`} src={data?.team.crest_url} alt={data?.team.name ?? ''} size={48} unoptimized style={{ flex: '0 0 48px' }} />
         <div style={{ minWidth: 0 }}><small>{divisionLabel(selection.level)}{data?.rosterSeason?.season_year ? ` · ${data.rosterSeason.season_year}` : ''}</small><h2 id={title} style={{ overflowWrap: 'anywhere' }}>{data?.team.name ?? t('dialogTeam')}</h2></div>
         <button type="button" onClick={onClose} aria-label={t('dialogClose')}>×</button>
       </header>
