@@ -23,6 +23,7 @@ export const GROUPS: Group[] = [
     { href: '/play/simulation', label: 'Simulation', icon: 'play' },
   ]},
   { label: 'Tournament Ops', items: [
+    {href:'/agent-studio',label:'Agent Studio',icon:'arch'},
     {href:'/lab-vision',label:'Lab Vision',icon:'video'},
     { href: '/tournament-explorer', label: 'Tournament Explorer', icon: 'grid' },
     { href: '/scouting', label: 'Matches', icon: 'list' },
