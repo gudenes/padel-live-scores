@@ -1,34 +1,33 @@
-import { createHash } from 'node:crypto'
+import { evidence14, open14, requireField, sha } from './standard14'
+export { ImportError } from './standard14'
 import { isDeepStrictEqual as same } from 'node:util'
+import type { VideoSetup } from '@/lib/scouting/video-setup'
 import { videoUuid } from '@/lib/scouting/match-video'
 import { validateViewerManifest } from '@/lib/lab-vision-results'
 import { videoSummary } from '../../../../../../extensions/scouting-video-overlay/server-model.mjs'
 import { compile } from './ultra.mjs'
 
-const sha = (s: string) => createHash('sha256').update(s).digest('hex')
-export class ImportError extends Error {}
-function requireField(value: unknown, message: string): asserts value {
-  if (!value) throw new ImportError(message)
-}
 type Player = { id: string; name: string }
 
 // The receipt checks file integrity. Authorization and all facts about this match
 // come from the current admin session and database, never from the receipt.
 export function readReport(id: string, input: unknown) {
-  const b = input as Record<string, string>
+  const modern = (input as { format?: string })?.format === 'labvision-ultra/1.4' ? open14(input) : null
+  const b = modern ?? (input as Record<string, string>)
   requireField(
-    ['labvision-ultra/1.2', 'labvision-ultra/1.3'].includes(b?.format) &&
+    (modern || ['labvision-ultra/1.2', 'labvision-ultra/1.3'].includes(b?.format)) &&
       typeof b.manifest === 'string' &&
       typeof b.chart === 'string' &&
       videoUuid.test(b.jobId),
-    'Choose a LabVision Ultra 1.2 or 1.3 report package.'
+    'Choose a LabVision Ultra 1.2, 1.3 or 1.4 first report.'
   )
   requireField(sha(b.manifest) === b.digest, 'The freeze receipt has changed.')
   const sums = JSON.parse(b.manifest)?.sums
   requireField(sums?.['chart.json'] === sha(b.chart), 'The chart has changed since review.')
   const c = JSON.parse(b.chart)
   requireField(
-    ['1.2', '1.3'].includes(c?.version) && b.format === 'labvision-ultra/' + c.version &&
+    ['1.2', '1.3', '1.4'].includes(c?.version) &&
+      b.format === 'labvision-ultra/' + c.version &&
       c.purpose === 'first-report' &&
       !c.benchmark &&
       !c.postBenchmark &&
@@ -61,6 +60,7 @@ export function readReport(id: string, input: unknown) {
   )
   const summary = videoSummary(a.document)
   return {
+    evidence: modern ? evidence14(modern, a) : undefined,
     digest: b.digest,
     jobId: b.jobId,
     videoId: String(c.source.processedVideoId),
@@ -80,7 +80,8 @@ export function readReport(id: string, input: unknown) {
   }
 }
 export type Report = ReturnType<typeof readReport>
-export function checkTarget(report: Report, row: Record<string, any> | undefined) {
+type SavedTarget = Record<string, unknown> & { setup?: VideoSetup & { includeBallTracking?: boolean } }
+export function checkTarget(report: Report, row: SavedTarget | undefined) {
   requireField(
     row && row.status === 'finished',
     'Select a finished official match with a completed video analysis.'
@@ -91,7 +92,6 @@ export function checkTarget(report: Report, row: Record<string, any> | undefined
     'Check the official roster, player order and set scores.'
   )
   const s = row.setup,
-    m = row.manifest,
     v = report.file
   requireField(
     row.job_id === report.jobId &&
@@ -101,14 +101,15 @@ export function checkTarget(report: Report, row: Record<string, any> | undefined
     'The report must reference the full analysis displayed for this video.'
   )
   requireField(
-    s?.duration === report.duration &&
+    s &&
+      s.duration === report.duration &&
       s.matchStart <= report.first &&
       s.offset === 0 &&
       s.confirmed === true &&
       s.recording === v.recording &&
       s.calibrationTime === v.t &&
       same(
-        s.points?.map(({ x, y }: { x: number; y: number }) => [x, y]),
+        s.points?.map((point) => (point ? [point.x, point.y] : null)),
         v.points
       ) &&
       same(
@@ -125,7 +126,7 @@ export function checkTarget(report: Report, row: Record<string, any> | undefined
       ),
     'Video timing, player links or court setup differ from this report.'
   )
-  validateViewerManifest(m, s)
+  const m = validateViewerManifest(row.manifest, s)
   requireField(
     !m.partial &&
       m.end === s.duration &&

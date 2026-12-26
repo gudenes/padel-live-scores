@@ -2,6 +2,16 @@ import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { createHash, randomUUID } from 'node:crypto'
 import { compile } from '@/lib/lab-vision/ultra/ultra.mjs'
 import { POST } from '../route'
+import { gzipSync, gunzipSync } from 'node:zlib'
+import { profile } from '@/lib/lab-vision/ultra/tactical.mjs'
+import { readReport } from '@/lib/lab-vision/ultra/report'
+import { after } from 'next/server'
+
+const { storage } = vi.hoisted(() => ({ storage: vi.fn() }))
+vi.mock('@/lib/match-video-storage', () => ({
+  videoStorage: () => ({ client: { send: storage }, Bucket: 'tests' }),
+}))
+vi.mock('next/server', () => ({ after: vi.fn() }))
 const { auth, query, release } = vi.hoisted(() => ({ auth: vi.fn(), query: vi.fn(), release: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ auth }))
 vi.mock('@/lib/db', () => ({ pgPool: () => ({ connect: async () => ({ query, release }) }) }))
@@ -14,8 +24,16 @@ const sets = [
   { a: 6, b: 0 },
   { a: 6, b: 0 },
 ]
-const points: any[] = [],
-  positionChanges: any[] = []
+type TestContact = Record<string, unknown> & { player: number; t: number; order: number[] }
+type TestPoint = Record<string, unknown> & {
+  server: number
+  winner: string
+  contacts: TestContact[]
+  opening?: Record<string, unknown>
+  serviceReview?: Record<string, unknown>
+}
+const points: TestPoint[] = [],
+  positionChanges: Record<string, unknown>[] = []
 for (let i = 0; i < 48; i++) {
   const game = Math.floor(i / 4),
     server = [0, 2, 1, 3][game % 4],
@@ -172,7 +190,7 @@ let row = structuredClone(template),
   badRead = false
 const request = (
   action = 'publish',
-  body = packet,
+  body: typeof packet | ReturnType<typeof pack14> = packet,
   digest = body.digest,
   origin = 'https://admin.padellabs.tech'
 ) =>
@@ -214,10 +232,12 @@ describe('Ultra first reports', () => {
     next.version = '1.3'
     next.points[0].opening = { servePlacement: 'wide', bounceX: 4, bounceY: 6, returnTechnique: 'slice' }
     const result = compile(next)
-    expect(result.document.rallies[0]).toMatchObject({point:{opening:{servePlacement:'wide',returnSide:'forehand'}}})
+    expect(result.document.rallies[0]).toMatchObject({
+      point: { opening: { servePlacement: 'wide', returnSide: 'forehand' } },
+    })
     const body = pack(next, result)
     expect((await request('preview', body)).status).toBe(200)
-    expect((await request('preview', {...body, format:'labvision-ultra/1.2'})).status).toBe(400)
+    expect((await request('preview', { ...body, format: 'labvision-ultra/1.2' })).status).toBe(400)
     next.points[0].opening.returnSide = 'backhand'
     expect(() => compile(next)).toThrow(/return contact/)
     expect(inserted()).toHaveLength(0)
@@ -324,7 +344,7 @@ describe('reviewed tiebreak service turns', () => {
   it('records a same-pair correction once and preserves the second serve turn', () => {
     const result = compile(tie())
     expect(result.document.setup.adjustments).toMatchObject([{ type: 'server', player: 3, videoTime: 491 }])
-    expect(result.ledger.slice(-3).map((h: any) => h.player)).toEqual([0, 3, 3])
+    expect(result.ledger.slice(-3).map((h) => (h as { player: number }).player)).toEqual([0, 3, 3])
   })
   it.each([
     undefined,
@@ -357,5 +377,113 @@ describe('reviewed tiebreak service turns', () => {
       time: p.contacts[0].t,
     }
     expect(() => compile(q)).toThrow('Invalid tiebreak service review')
+  })
+})
+
+const mediaETag = '"' + 'a'.repeat(32) + '"'
+function currentChart() {
+  return {
+    ...structuredClone(chart),
+    version: '1.4',
+    videoSetup: { ...videoSetup, upload: 'existing' },
+    measurementProfile: profile,
+    delivery: { jobId, mediaETag },
+  }
+}
+function pack14(c = currentChart(), analysis = compile(c)) {
+  const raw = {
+    'chart.json': pretty(c),
+    'analysis.json': pretty(analysis),
+    'admin.json': pretty({ revision: 0, writeId: c.runId, document: analysis.document }),
+  }
+  const manifest = pretty({ sums: Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, sha(v)])) })
+  const files = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, gzipSync(v).toString('base64')]))
+  return { jobId, format: 'labvision-ultra/1.4', files, manifest, digest: sha(manifest) }
+}
+describe('Ultra 1.4 first reports', () => {
+  beforeEach(() => {
+    Object.assign(row, { object_key: 'canonical', broadcast_offset: 0 })
+    storage.mockImplementation(async (command) => {
+      if (command.constructor.name === 'HeadObjectCommand') return { ETag: mediaETag, ContentLength: 88 }
+      throw Object.assign(new Error('missing'), { name: 'NoSuchKey' })
+    })
+  })
+  it('previews without writes and keeps the original measured data', async () => {
+    const b = pack14()
+    const result = await request('preview', b)
+    expect(await result.json()).toMatchObject({
+      saved: false,
+      version: '1.4',
+      points: 48,
+      contacts: 120,
+      attempts: 24,
+      digest: b.digest,
+      linkedMeasurements: false,
+    })
+    expect(inserted()).toHaveLength(0)
+    expect(after).not.toHaveBeenCalled()
+  })
+  it('commits the video scout and the exact freeze together, with no tracking job queued', async () => {
+    const b = pack14(),
+      r = readReport(id, b)
+    let archive: Buffer | undefined
+    query.mockImplementation(async (sql: string, params: unknown[]) => {
+      if (sql.startsWith('SELECT m.status')) return { rows: [row] }
+      if (sql.includes('INSERT INTO public.operator_video_scouting_sessions'))
+        return { rows: [{ revision: 1 }] }
+      if (sql.startsWith('SELECT revision'))
+        return { rows: [JSON.parse(JSON.stringify({ ...r, revision: 1, write_id: r.runId }))] }
+      if (sql.includes('INSERT INTO public.operator_video_scouting_ultra_sources')) {
+        archive = params[8] as Buffer
+        return { rows: [{ freeze_sha256: params[5], archive_sha256: params[7], archive_gzip: archive }] }
+      }
+      return { rows: [] }
+    })
+    const result = await request('publish', b)
+    expect(await result.json()).toMatchObject({ saved: true, preserved: true, version: '1.4', jobId })
+    expect(JSON.parse(gunzipSync(archive!).toString()).packet).toEqual(b)
+    expect(inserted()).toHaveLength(2)
+    expect(query).toHaveBeenCalledWith('COMMIT')
+    expect(after).toHaveBeenCalledOnce()
+  })
+  it('rejects altered measurements even if a replacement file has its own checksum', () => {
+    const c = currentChart(),
+      a = compile(c)
+    const extra = { ...a, tactical: {} }
+    expect(() => readReport(id, pack14(c, extra))).toThrow(/analysis differs/)
+    const b = pack14()
+    b.files['analysis.json'] = gzipSync('{}').toString('base64')
+    expect(() => readReport(id, b)).toThrow(/file differs/)
+  })
+  it('keeps research, incomplete, unreviewed and mismatched reports out of player totals', async () => {
+    const b = pack14()
+    const c = currentChart()
+    c.points[0].contacts[1].pending = true
+    for (const different of [
+      { ...b, jobId: randomUUID() },
+      { ...b, digest: '0'.repeat(64) },
+      pack14({ ...currentChart(), purpose: 'benchmark' }),
+      pack14({ ...currentChart(), fullCoverage: false }, compile(currentChart())),
+      pack14(c),
+    ])
+      expect((await request('publish', different)).status).toBe(400)
+    expect(inserted()).toHaveLength(0)
+  })
+  it('refuses a changed recording, a draft, a missing parent or an attempt to relink existing tracking', async () => {
+    const b = pack14()
+    storage.mockResolvedValueOnce({ ETag: 'changed', ContentLength: 88 })
+    expect((await request('publish', b)).status).toBe(409)
+    row.has_scout = true
+    expect((await request('publish', b)).status).toBe(409)
+    row.has_scout = false
+    for (const field of [
+      { parent: { digest: '1'.repeat(64), freeze: '2'.repeat(64) } },
+      { local: { attemptId: randomUUID(), receipt: '3'.repeat(64) } },
+    ]) {
+      const c = currentChart()
+      Object.assign(c.delivery, field)
+      expect((await request('publish', pack14(c))).status).toBe(409)
+    }
+    expect(inserted()).toHaveLength(0)
   })
 })
