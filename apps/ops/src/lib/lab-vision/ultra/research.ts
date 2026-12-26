@@ -39,7 +39,8 @@ type Point = {
   assistBy?: number
   forcedBy?: number
   reason: string
-  ending: { evidence?: string; unresolved?: boolean; secondLook?: string }
+  reviewed?: boolean
+  ending: { evidence?: string; unresolved?: boolean; secondLook?: string; status?: string; checked?: boolean }
   incomplete?: boolean
   unresolved?: boolean
   contacts: Hit[]
@@ -110,6 +111,30 @@ export function evidenceKey(id: string, sha: string) {
   return root + 'evidence/' + id + '/' + sha + '.mp4'
 }
 const historyKey = (s: Summary) => root + 'decisions/' + s.id + '/' + s.digest + '.json'
+// A service double fault has two attempts but no live rally. Never infer one from missing hits.
+function hasPointEvidence(p: Point) {
+  if (!Array.isArray(p.contacts)) return false
+  if (p.outcome !== 'double_fault') return p.contacts.length > 0
+  return (
+    p.contacts.length === 0 &&
+    !p.incomplete &&
+    p.reviewed === true &&
+    Number.isInteger(p.server) &&
+    p.server >= 0 &&
+    p.server < 4 &&
+    p.winner === (p.server < 2 ? 'b' : 'a') &&
+    typeof p.firstFault === 'number' &&
+    Number.isFinite(p.firstFault) &&
+    p.start <= p.firstFault &&
+    p.firstFault < p.end &&
+    p.ending?.status === 'double-fault' &&
+    p.ending.checked === true &&
+    !!p.ending.evidence?.trim() &&
+    !!p.ending.secondLook?.trim() &&
+    p.ending.evidence.trim() !== p.ending.secondLook.trim() &&
+    !!p.reason?.trim()
+  )
+}
 export function decodeResearch(id: string, raw: string) {
   check(Buffer.byteLength(raw) <= 2000000, 'Report too large.')
   const b: ResearchPackage = JSON.parse(raw)
@@ -128,18 +153,26 @@ export function decodeResearch(id: string, raw: string) {
     c.version === '1.4' &&
       c.purpose === 'benchmark' &&
       c.matchId === id &&
-      (b.provisional === true ? c.fullCoverage === false : c.fullCoverage === true) &&
+      (c.fullCoverage === true || (b.provisional === true && c.fullCoverage === false)) &&
+      !(c.fullCoverage && c.windows?.some((w) => w.gap)) &&
       c.points.length > 0 &&
       c.points.length <= 500 &&
       c.points.every(
         (p) =>
-          (b.provisional === true || !p.incomplete) &&
+          (!p.incomplete || (b.provisional === true && !c.fullCoverage)) &&
           Number.isFinite(p.start) &&
           Number.isFinite(p.end) &&
-          p.ending &&
+          p.ending?.evidence?.trim() &&
+          p.ending.status ===
+            (p.outcome === 'winner'
+              ? 'no-reply'
+              : p.outcome === 'double_fault'
+                ? 'double-fault'
+                : 'contact') &&
           typeof p.reason === 'string' &&
-          p.contacts.length <= 500 &&
-          p.contacts.length > 0,
+          p.reason.trim() &&
+          hasPointEvidence(p) &&
+          p.contacts.length <= 500,
       ),
     'A complete recording with all point endings is required.',
   )
@@ -149,7 +182,7 @@ export function decodeResearch(id: string, raw: string) {
 function provisionalChecks(c: Chart, b: ResearchPackage, review: unknown[]) {
   check(
     b.held.length > 0 &&
-      c.fullCoverage === false &&
+      typeof c.fullCoverage === 'boolean' &&
       c.windows?.length &&
       Number.isFinite(c.source.duration) &&
       c.source.duration > 0,
@@ -171,11 +204,12 @@ function provisionalChecks(c: Chart, b: ResearchPackage, review: unknown[]) {
     )
     if (w.gap) {
       check(
-        points.some(
-          (p) =>
-            b.held.includes(c.points.indexOf(p) + 1) &&
-            (p.incomplete || p.contacts[0]?.pending || p.contacts[0]?.confidence === 'low'),
-        ),
+        !c.fullCoverage &&
+          points.some(
+            (p) =>
+              b.held.includes(c.points.indexOf(p) + 1) &&
+              (p.incomplete || p.contacts[0]?.pending || p.contacts[0]?.confidence === 'low'),
+          ),
         'Missing footage must be tied to a flagged opening.',
       )
       gaps.add('Check timeline at ' + w.start)
@@ -191,9 +225,10 @@ function provisionalChecks(c: Chart, b: ResearchPackage, review: unknown[]) {
         p.end <= cursor &&
         p.ending.evidence?.trim() &&
         p.reason.trim() &&
-        p.contacts.length > 0 &&
+        hasPointEvidence(p) &&
         (!p.incomplete ||
-          (p.contacts.length > 1 &&
+          (!c.fullCoverage &&
+            p.contacts.length > 1 &&
             b.held.includes(i + 1) &&
             (p.contacts[0].pending || p.contacts[0].confidence === 'low'))),
       'Missing point evidence or invalid boundaries.',
@@ -538,6 +573,7 @@ export async function researchView(
   return {
     s,
     tag,
+    fullCoverage: c.fullCoverage,
     clips,
     operator,
     events: h.events.map(({ point, action, time, note }) => ({

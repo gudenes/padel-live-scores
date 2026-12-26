@@ -30,6 +30,7 @@ function PlayerTable({ data, eligible }: { data: Study; eligible: Rally[] }) {
       n('winner'),
       n('forced'),
       n('unforced'),
+      eligible.filter((p) => p.outcome === 'double_fault' && p.server === i).length,
       eligible.filter((p) => p.assist === i).length,
       eligible.filter((p) => p.creator === i).length,
       mine.filter((h) => h.shot === 'smash').length,
@@ -41,7 +42,7 @@ function PlayerTable({ data, eligible }: { data: Study; eligible: Rally[] }) {
       <table>
         <thead>
           <tr>
-            {['Player', 'Hits', 'W', 'FE', 'UE', 'Assists', 'FE created', 'Smashes', 'Lob flights'].map(
+            {['Player', 'Hits', 'W', 'FE', 'UE', 'DF', 'Assists', 'FE created', 'Smashes', 'Lob flights'].map(
               (k) => (
                 <th key={k}>{k}</th>
               ),
@@ -95,6 +96,7 @@ export default function ResearchReport({ data: d }: { data: Study }) {
     p = rows.find((p) => p.n === num) ?? rows[0],
     i = rows.indexOf(p)
   const held = p && s.held.includes(p.n)
+  const lastHit = p?.hits.at(-1)
   function change(n: number, f = filter) {
     pick(n)
     setNote('')
@@ -184,9 +186,12 @@ export default function ResearchReport({ data: d }: { data: Study }) {
         {s.provisional && (
           <>
             <p>
-              All points are scored. Broadcast cuts can hide a serve or part of a rally. The suggested calls
-              below may change after review. Smash totals include uncertain overheads when flagged points are
-              included.
+              All points are scored.{' '}
+              {d.fullCoverage
+                ? 'The full recording was reviewed. Some calls are disputed.'
+                : 'Broadcast cuts can hide a serve or part of a rally.'}{' '}
+              The suggested calls below may change after review. Smash totals include uncertain overheads when
+              flagged points are included.
             </p>
             <label>
               <input
@@ -210,8 +215,8 @@ export default function ResearchReport({ data: d }: { data: Study }) {
         </p>
         <PlayerTable data={d} eligible={eligible} />
         <small>
-          W = winners · FE = forced errors · UE = unforced errors · Lob flights include returns and use
-          observed non-serve flights as the denominator. No movement tracking is linked.
+          W = winners · FE = forced errors · UE = unforced errors · DF = double faults · Lob flights include
+          returns and use observed non-serve flights as the denominator. No movement tracking is linked.
         </small>
       </section>
       <section className={css.box}>
@@ -307,9 +312,11 @@ export default function ResearchReport({ data: d }: { data: Study }) {
                       <Button size="sm" onClick={() => seek(p.start)}>
                         Replay point
                       </Button>
-                      <Button size="sm" onClick={() => seek(p.hits.at(-1)!.t)}>
-                        Last touch
-                      </Button>
+                      {lastHit && (
+                        <Button size="sm" onClick={() => seek(lastHit.t)}>
+                          Last touch
+                        </Button>
+                      )}
                       {[0.25, 0.5, 1].map((x) => (
                         <Button
                           key={x}
@@ -334,8 +341,9 @@ export default function ResearchReport({ data: d }: { data: Study }) {
                 </p>
                 {s.provisional && held && (
                   <p>
-                    <strong>Suggested call</strong> · {players[p.hits.at(-1)!.player]} ·{' '}
-                    {call(p.hits.at(-1)!.shot)} · {outcomes[p.outcome]}
+                    <strong>Suggested call</strong> · {players[lastHit?.player ?? p.server]} ·{' '}
+                    {lastHit && <>{call(lastHit.shot)} · </>}
+                    {outcomes[p.outcome]}
                   </p>
                 )}
                 {s.provisional && (p.incomplete || p.hits[0]?.pending) && (

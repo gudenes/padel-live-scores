@@ -1,8 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 import { POST } from '../route'
 import {
   checkFlags,
+  decodeResearch,
   newDecision,
   saveDecision,
   history,
@@ -134,6 +136,146 @@ describe('separate research reports', () => {
     }
     expect(() => checkFlags(draft, { ...flagged, clips: {} }, issues, false)).toThrow()
     expect(() => checkFlags(draft, { ...flagged, held: [] }, issues, false)).toThrow()
+  })
+  it('keeps low confidence calls on complete recordings tied to the exact flag, clip and window', () => {
+    const p = {
+      ...chart.points[0],
+      reason: 'Unclear overhead',
+      ending: { evidence: 'Visible finish' },
+      contacts: [{ player: 0, order: [0, 1, 2, 3], t: 1, shot: 'vibora', confidence: 'low' }],
+    }
+    const window = { start: 0, end: 5, count: 1, checked: true }
+    const c = {
+      ...chart,
+      source: { duration: 5, sha256: digest },
+      windows: [window],
+      fullCoverage: true,
+      points: [p],
+    }
+    const b = { ...packet, provisional: true as const }
+    const review = [
+      [1, 1, 'low confidence'],
+      [1, 'Review overhead 1'],
+    ]
+    expect(() => checkFlags(c, b, review, false)).not.toThrow()
+    expect(() => checkFlags(c, packet, review, false)).toThrow()
+    expect(() => checkFlags(c, { ...b, held: [] }, review, false)).toThrow()
+    expect(() => checkFlags(c, { ...b, clips: {} }, review, false)).toThrow()
+    expect(() => checkFlags(c, b, [[1, 2, 'low confidence']], false)).toThrow()
+    for (const change of [{ checked: false }, { start: 1 }, { end: 4 }, { count: 2 }, { gap: true }]) {
+      expect(() => checkFlags({ ...c, windows: [{ ...window, ...change }] }, b, review, false)).toThrow()
+    }
+    for (const change of [{ incomplete: true }, { ending: {} }, { contacts: [] }]) {
+      expect(() => checkFlags({ ...c, points: [{ ...p, ...change }] }, b, review, false)).toThrow()
+    }
+  })
+  it('distinguishes coverage from confidence and never treats an absent ending as a dispute', () => {
+    const hash = (data: string) => createHash('sha256').update(data).digest('hex')
+    const point = {
+      start: 5,
+      end: 9,
+      winner: 'b',
+      server: 0,
+      firstFault: 5,
+      reason: 'Two faults',
+      ending: {
+        status: 'double-fault',
+        evidence: 'Net on second serve',
+        checked: true,
+        secondLook: 'First serve long',
+      },
+      reviewed: true,
+      outcome: 'double_fault',
+      contacts: [],
+    }
+    function decode(change: Record<string, unknown> = {}, complete = true, provisional = true, gap = false) {
+      const frozen = JSON.stringify({
+        matchId: id,
+        purpose: 'benchmark',
+        version: '1.4',
+        fullCoverage: complete,
+        windows: [{ start: 0, end: 10, count: 1, checked: true, gap }],
+        points: [{ ...point, ...change }],
+      })
+      const manifest = JSON.stringify({ sums: { 'chart.json': hash(frozen) } })
+      return decodeResearch(
+        id,
+        JSON.stringify({
+          format: 'labvision-ultra/research-1.4',
+          matchId: id,
+          provisional,
+          manifest,
+          freeze: hash(manifest),
+          chart: gzipSync(frozen).toString('base64'),
+        }),
+      )
+    }
+    expect(decode().c.fullCoverage).toBe(true)
+    expect(decode({}, true, false).c.points[0].contacts).toEqual([])
+    expect(() => decode({}, true, true, true)).toThrow()
+    expect(() => decode({}, false, false)).toThrow()
+    for (const change of [
+      { reviewed: false },
+      { incomplete: true },
+      { firstFault: undefined },
+      { outcome: 'unforced' },
+      { winner: 'a' },
+      { ending: { ...point.ending, secondLook: point.ending.evidence } },
+      { outcome: 'winner', contacts: [{ shot: 'serve' }], ending: { status: 'gap', evidence: 'Hidden' } },
+      { outcome: 'winner', contacts: [{ shot: 'serve' }], ending: { status: 'no-reply', evidence: '' } },
+    ])
+      expect(() => decode(change)).toThrow()
+  })
+  it('requires both checked fault evidence and a matching score for a point with no rally', () => {
+    const ending = {
+      status: 'double-fault',
+      evidence: 'Long then net',
+      secondLook: 'Confirmed on replay',
+      checked: true,
+      unresolved: true,
+    }
+    const p = {
+      ...chart.points[0],
+      reason: 'Second serve hits net',
+      outcome: 'double_fault',
+      reviewed: true,
+      firstFault: 1,
+      server: 0,
+      winner: 'b',
+      ending,
+    }
+    const c = {
+      ...chart,
+      source: { duration: 5, sha256: digest },
+      fullCoverage: true,
+      windows: [{ start: 0, end: 5, count: 1, checked: true }],
+    }
+    const check = (change: Partial<(typeof chart.points)[number]>) =>
+      checkFlags(
+        { ...c, points: [{ ...p, ...change }] },
+        { ...packet, provisional: true },
+        [[1, 'Check last live contact or fault']],
+        false,
+      )
+    expect(() => check({})).not.toThrow()
+    expect(() => check({ server: 3, winner: 'a' })).not.toThrow()
+    for (const change of [
+      { outcome: 'winner' },
+      { incomplete: true },
+      { winner: 'a' },
+      { server: -1 },
+      { server: 4 },
+      { reviewed: false },
+      { firstFault: undefined },
+      { firstFault: 0 },
+      { firstFault: 3 },
+      { ending: { ...ending, checked: false } },
+      { ending: { ...ending, status: 'winner' } },
+      { ending: { ...ending, evidence: ' ' } },
+      { ending: { ...ending, secondLook: '' } },
+      { contacts: [{ player: 0, shot: 'serve', t: 2, order: [0, 1, 2, 3] }] },
+    ])
+      expect(() => check(change)).toThrow()
   })
   it('rejects existing scouts or drift in the roster or set score', async () => {
     const row = { roster: summary.names, sets: summary.sets, status: 'finished', scout: false }
