@@ -24,9 +24,9 @@ const d = join(directory, id),
   r = json(join(d, 'Freeze receipt.json'))
 const { clips = {}, stoppages = [], provisional = false } = optionsFile ? json(optionsFile) : {}
 assert(
-  (provisional === true
-    ? r.partial === true && r.complete === false && r.held.length > 0
-    : !r.partial && r.complete) &&
+  ((r.complete === true && !r.partial) ||
+    (provisional === true && r.partial === true && r.complete === false)) &&
+    (provisional === false || (provisional === true && r.held.length > 0)) &&
     r.matchId === id &&
     r.digest === receipt,
   'A complete recording and matching receipt are required',
@@ -41,7 +41,7 @@ const c = JSON.parse(chart),
 assert.equal(c.version, '1.4')
 assert.equal(c.purpose, 'benchmark')
 assert.equal(c.matchId, id)
-assert.equal(c.fullCoverage, provisional !== true)
+assert.equal(c.fullCoverage, r.complete)
 assert.equal(a.ready, r.ready)
 assert.equal(a.score.phase, 'finished')
 assert.equal(
