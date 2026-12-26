@@ -12,6 +12,9 @@ type Preview = {
   contacts: number
   attempts: number
   file: string
+  version?: '1.4'
+  linkedMeasurements?: boolean
+  preserved?: boolean
   research?: boolean
   held?: number[]
   saved: boolean
@@ -54,6 +57,7 @@ export default function UltraImport({ matchId }: { matchId: string }) {
       if (data.matchId !== matchId || data.saved !== !!preview || (preview && data.digest !== preview.digest))
         throw Error()
       if (data.saved) {
+        if (preview?.version === '1.4' && !data.preserved) throw Error()
         if (data.research) window.location.assign('/scouting/' + matchId + '/report?tab=research')
         else window.location.reload()
         return
@@ -64,7 +68,7 @@ export default function UltraImport({ matchId }: { matchId: string }) {
       setError(
         preview
           ? 'Save unconfirmed. Refresh the server copy before trying again.'
-          : 'Preview unavailable. Check your connection and file.',
+          : 'Preview unavailable. Check your connection and file.'
       )
     } finally {
       setBusy(false)
@@ -91,8 +95,8 @@ export default function UltraImport({ matchId }: { matchId: string }) {
           <h2 id="ultra-title">Publish LabVision Ultra</h2>
         </div>
         <p>
-          Choose a frozen 1.2 or 1.3 first report with linked tracking, or a 1.4 research package. The preview
-          verifies the score and roster. Research reports stay separate from official statistics.
+          Choose a frozen 1.2, 1.3 or 1.4 first report with verified tracking. Research packages stay separate
+          from official statistics.
         </p>
         <input
           ref={file}
@@ -141,7 +145,12 @@ export default function UltraImport({ matchId }: { matchId: string }) {
             <p>
               {preview.research
                 ? 'Publishes a separate Ultra report to authorized viewers. Held points are excluded from player totals.'
-                : 'Publishing saves the first scout and makes it visible to people with report access.'}
+                : preview.version === '1.4'
+                  ? 'Publishing saves the first scout, updates player totals and preserves the full 1.4 measurements.' +
+                    (preview.linkedMeasurements
+                      ? ' Existing tracking will be linked without running another analysis.'
+                      : '')
+                  : 'Publishing saves the first scout and makes it visible to people with report access.'}
             </p>
           </>
         )}
