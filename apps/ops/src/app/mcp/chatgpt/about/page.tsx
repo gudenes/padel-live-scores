@@ -25,7 +25,7 @@ export default function About() {
         </a>
       )}
       <small>
-        Published by Padel Labs. Our connection and account pages are hosted at admin.padelnachos.com.
+        Published by Padel Labs. Our connection and account pages are hosted at admin.padellabs.tech.
       </small>
     </>
   )

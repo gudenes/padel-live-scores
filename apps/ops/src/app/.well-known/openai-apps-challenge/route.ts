@@ -1,6 +1,9 @@
+import { chatgptOrigin } from '@/lib/mcp/channel'
 // Public verification value from the submission portal. Never use an API key here.
 export const dynamic = 'force-dynamic'
-export function GET() {
+export function GET(request: Request) {
+  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host')
+  if (host !== new URL(chatgptOrigin).host) return new Response(null, { status: 404 })
   const challenge = process.env.PADEL_CHATGPT_DOMAIN_CHALLENGE
   const headers = {
     'Content-Type': 'text/plain; charset=utf-8',

@@ -6,6 +6,15 @@ const dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Keep the existing analyst MCP and Google callback on their original host.
+  async redirects() {
+    return ['/mcp/chatgpt', '/api/mcp/chatgpt'].map(prefix => ({
+      source: prefix + '/:path*',
+      has: [{ type: 'host' as const, value: 'admin[.]padelnachos[.]com' }],
+      destination: 'https://admin.padellabs.tech' + prefix + '/:path*',
+      permanent: false,
+    }))
+  },
   serverExternalPackages: ['pdf-parse', 'sharp'],
   // Share the local avatar settings module with the player app.
   turbopack: { root: path.resolve(dirname, '../..') },

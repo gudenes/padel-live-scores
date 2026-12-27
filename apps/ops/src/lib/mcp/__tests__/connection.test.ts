@@ -16,7 +16,6 @@ vi.mock('../oauth', () => ({
   validateAuthorization: fake.validate,
   authorizeUser: vi.fn(),
   OAuthError: class extends Error {},
-  MCP_ORIGIN: 'https://admin.padelnachos.com',
 }))
 vi.mock('../account', () => ({ connected: fake.linked, disconnect: vi.fn() }))
 import { Connect } from '../../../app/mcp/chatgpt/Connect'
@@ -99,12 +98,18 @@ it('replaces manual setup with a verified-domain listing only when enabled and k
 
 it('only serves a single configured domain challenge as plain text', async () => {
   const { GET } = await import('../../../app/.well-known/openai-apps-challenge/route')
+  const req = new Request('https://admin.padellabs.tech/.well-known/openai-apps-challenge', {
+    headers: { host: 'admin.padellabs.tech' },
+  })
   vi.stubEnv('PADEL_CHATGPT_DOMAIN_CHALLENGE', '')
-  expect(GET().status).toBe(404)
+  expect(GET(req).status).toBe(404)
   vi.stubEnv('PADEL_CHATGPT_DOMAIN_CHALLENGE', 'a\nb')
-  expect(GET().status).toBe(404)
+  expect(GET(req).status).toBe(404)
   vi.stubEnv('PADEL_CHATGPT_DOMAIN_CHALLENGE', 'test-ownership-token')
-  const response = GET()
+  expect(
+    GET(new Request('https://admin.padelnachos.com/', { headers: { host: 'admin.padelnachos.com' } })).status,
+  ).toBe(404)
+  const response = GET(req)
   expect(response.headers.get('content-type')).toContain('text/plain')
   expect(await response.text()).toBe('test-ownership-token')
 })
