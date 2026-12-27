@@ -12,3 +12,6 @@
 .line:nth-child(2){width:60%}.line:nth-child(3){height:100px;margin-top:40px}
 @keyframes pulse{to{opacity:.4}}
 @media(prefers-reduced-motion:reduce){.enter,.line,.progress>span{animation:none}.progress>span{width:100%}}
+
+/* Keep the generic route skeleton out of the card expansion. */
+:global(body:has([data-match-opening])) .loading{visibility:hidden}

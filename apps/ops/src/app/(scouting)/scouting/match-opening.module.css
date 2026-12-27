@@ -1,0 +1,458 @@
+.lineup {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  --surface: var(--bg-card);
+}
+.team {
+  display: flex;
+  align-items: center;
+  gap: clamp(4px, 2.4cqw, 10px);
+  min-width: 0;
+  --accent: var(--lime);
+}
+.team + .team {
+  flex-direction: row-reverse;
+  text-align: right;
+  --accent: var(--coral);
+}
+.portraits {
+  display: flex;
+  flex: none;
+}
+.portraits > span {
+  --size: clamp(22px, 10.4cqw, 39px);
+  box-shadow: 0 0 0 1.5px var(--surface);
+  border: 1.6px solid var(--accent);
+}
+.portraits > span + span {
+  margin-left: calc(-0.29 * var(--size));
+}
+.names {
+  font-size: clamp(10.5px, 4.55cqw, 16px);
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+  min-width: 0;
+}
+.names span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stage {
+  --ease: cubic-bezier(0.22, 0.75, 0.19, 1);
+  position: fixed;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  z-index: 950;
+  background: var(--bg-card);
+  color: var(--text-1);
+  container-type: size;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.stage[data-motion='opening'] {
+  animation: expand 0.46s var(--ease) both;
+}
+.stage[data-ready='true'] {
+  animation:
+    expand 0.46s var(--ease) both,
+    unveil 0.24s ease-in both;
+  pointer-events: none;
+}
+.arrival {
+  --surface: var(--bg-card);
+  --header-h: clamp(128px, 25cqh, 224px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 14px;
+  min-height: var(--header-h);
+  width: min(calc(100% - 48px), 1400px);
+  margin-top: clamp(12px, 7cqh, 68px);
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  text-align: center;
+}
+.pair {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  --accent: var(--lime);
+}
+.pair + .pair {
+  --accent: var(--coral);
+  grid-column: 3;
+}
+.pair > div {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  flex: 1;
+  min-width: 0;
+  max-width: 165px;
+  gap: 8px;
+}
+.pair [data-match-portrait] {
+  --size: clamp(54px, min(5.3vw, 11cqh), 82px);
+  border: 3px solid var(--accent);
+  z-index: 2;
+}
+.label {
+  font-size: clamp(12px, 1.3cqw, 16px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  max-width: 100%;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.event {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  gap: 5px;
+  line-height: 1.2;
+}
+.event span {
+  font-weight: 680;
+  font-size: clamp(14px, 1.8cqw, 22px);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.event small {
+  font-size: clamp(12px, 1.2cqw, 15px);
+  color: var(--text-2);
+}
+.event b {
+  margin-top: 5px;
+  font-size: clamp(16px, 2.1cqw, 25px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.stage[data-motion='opening'] .arrival {
+  animation: surface 0.48s ease-out both;
+}
+.stage[data-motion='opening'] :is(.label, .event) {
+  animation: identify 0.22s var(--ease) 0.345s both;
+}
+.stage[data-motion='closing'] .arrival {
+  animation: surface 0.25s ease-in reverse both;
+}
+.stage[data-motion='closing'] :is(.label, .event) {
+  animation: disappear 0.17s ease-out forwards;
+}
+@keyframes surface {
+  from {
+    border-color: transparent;
+  }
+}
+@keyframes identify {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes disappear {
+  to {
+    opacity: 0;
+  }
+}
+@container (max-width:740px) {
+  .arrival {
+    grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr);
+    column-gap: 4px;
+    row-gap: 12px;
+    width: calc(100% - 24px);
+    padding: 12px 6px;
+    margin-top: 16px;
+    min-height: 0;
+  }
+  .pair {
+    grid-row: 2;
+    gap: 4px;
+  }
+  .pair [data-match-portrait] {
+    --size: clamp(35px, 11cqw, 60px);
+    border-width: 2px;
+  }
+  .label {
+    font-size: clamp(10px, 2.9cqw, 13px);
+  }
+  .event {
+    display: contents;
+  }
+  .event span {
+    grid-row: 1;
+    grid-column: 1/-1;
+  }
+  .event small {
+    display: none;
+  }
+  .event b {
+    grid-column: 2;
+    grid-row: 2;
+    margin: 0;
+    font-size: 14px;
+  }
+  .stage[data-motion='opening'] .event > * {
+    animation: identify 0.22s var(--ease) 0.345s both;
+  }
+}
+@container (max-height:500px) {
+  .arrival {
+    margin-top: 7px;
+    min-height: 0;
+    padding: 7px;
+    row-gap: 6px;
+  }
+  .pair [data-match-portrait] {
+    --size: clamp(30px, 11cqh, 48px);
+  }
+  .label {
+    font-size: 11px;
+  }
+  .event small {
+    display: none;
+  }
+  .tracker {
+    gap: 5px;
+  }
+  .tracker .brand {
+    font-size: 19px;
+  }
+  .tracker .field {
+    width: min(60cqw, 36cqh);
+  }
+}
+.tracker {
+  --cycle: 5s;
+  --green: #9bcb1b;
+  color: #0e1a2b;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  gap: clamp(12px, 2.4cqh, 24px);
+}
+.field {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(83cqw, 52cqh, 458px);
+  aspect-ratio: 1.55;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  font-size: clamp(21px, min(6cqw, 5.6cqh), 42px);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  animation: wordmark 0.72s cubic-bezier(0.2, 0.7, 0.2, 1) 0.35s both;
+}
+/* Use the sidebar wordmark, leaving the animated seven-point icon separate.
+   The lettering occupies the rightmost 114 of the sidebar artwork's 158px. */
+.brand span:last-child {
+  color: var(--green);
+}
+@supports (mask-image: url('')) {
+  .brand span {
+    display: block;
+    text-indent: 100%;
+    overflow: hidden;
+    background: currentColor;
+  }
+  .brand span:first-child {
+    width: 6.6em;
+    height: 1em;
+    mask: url('/brand/padellabs-white.png') right center / calc(100% * 158 / 114) auto no-repeat;
+  }
+  .brand span:last-child {
+    width: 0.23em;
+    height: 0.23em;
+    margin: 0.46em 0 0 0.06em;
+    border-radius: 50%;
+  }
+}
+.caption {
+  font: 550 clamp(12px, 1.4cqw, 15px)/1.4 var(--font);
+  letter-spacing: -0.01em;
+  text-align: center;
+  color: var(--text-2);
+  animation: appear 0.2s ease-out both;
+}
+.stage[data-motion='waiting'] {
+  animation: appear 0.17s ease-out both;
+}
+.stage[data-motion='closing'] {
+  animation: fold 0.55s cubic-bezier(0.5, 0, 0.24, 1) both;
+}
+.stage[data-motion='closing'] .tracker {
+  animation: lower 0.52s cubic-bezier(0.5, 0, 0.24, 1) both;
+}
+@keyframes appear {
+  from {
+    transform: translateY(6px);
+    opacity: 0.3;
+  }
+}
+@keyframes expand {
+  from {
+    clip-path: inset(var(--crop) round 16px);
+  }
+  to {
+    clip-path: inset(0 round 0);
+  }
+}
+@keyframes unveil {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes fold {
+  0% {
+    clip-path: inset(0 round 0);
+    opacity: 1;
+  }
+  77% {
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(var(--crop) round 16px);
+    opacity: 0;
+  }
+}
+@keyframes lower {
+  to {
+    transform: translate(var(--dx), calc(var(--dy) - 65cqh)) scale(var(--shrink));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage {
+    display: none;
+  }
+}
+
+/* The first 2.5s draw the site logo. Hold, then gently retrace into the next cycle. */
+:global(:root:not([data-theme='light'])) .tracker {
+  color: var(--text-1);
+  --green: var(--lime);
+}
+.stage[data-motion='opening'] .field {
+  animation: fadeInDots 0.5s cubic-bezier(0.5, 0, 0.2, 1) both;
+}
+@keyframes fadeInDots {
+  from {
+    opacity: 0;
+  }
+}
+.mark {
+  width: min(45%, 170px);
+  height: auto;
+  overflow: visible;
+  animation: settle var(--cycle) ease infinite;
+}
+.mark path {
+  stroke-dasharray: 1;
+  animation: draw var(--cycle) ease infinite;
+}
+.mark circle {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: gather var(--cycle) cubic-bezier(0.5, 0, 0.2, 1) var(--delay) infinite both;
+}
+.mark circle:nth-of-type(1) {
+  --fx: -14px;
+  --fy: -16px;
+  --delay: 0s;
+}
+.mark circle:nth-of-type(2) {
+  --fx: 22px;
+  --fy: -10px;
+  --delay: 0.08s;
+}
+.mark circle:nth-of-type(3) {
+  --fx: 18px;
+  --fy: 16px;
+  --delay: 0.16s;
+}
+.mark circle:nth-of-type(4) {
+  --fx: -4px;
+  --fy: 22px;
+  --delay: 0.24s;
+}
+.mark circle:nth-of-type(5) {
+  --fx: -22px;
+  --fy: 10px;
+  --delay: 0.12s;
+}
+.mark circle:nth-of-type(6) {
+  --fx: -20px;
+  --fy: -6px;
+  --delay: 0.2s;
+}
+.mark circle:nth-of-type(7) {
+  --fx: 2px;
+  --fy: 0px;
+  --delay: 0.04s;
+}
+
+@keyframes gather {
+  0%,
+  10%,
+  100% {
+    fill: var(--green);
+    transform: translate(var(--fx), var(--fy)) scale(0.6);
+  }
+  22%,
+  94% {
+    fill: var(--green);
+    transform: translate(calc(var(--fx) * 0.8), calc(var(--fy) * 0.8)) scale(0.7);
+  }
+  34%,
+  82% {
+    fill: currentColor;
+    transform: none;
+  }
+}
+@keyframes draw {
+  0%,
+  32%,
+  82%,
+  100% {
+    stroke-dashoffset: 1;
+  }
+  50%,
+  71% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes settle {
+  35%,
+  45% {
+    transform: none;
+  }
+  40% {
+    transform: scale(1.08);
+  }
+}
+@keyframes wordmark {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+/* Keep the finished mark intact as the players return to the selected card. */
+.stage:not([data-motion='opening']) :is(.brand, .mark, .mark circle, .mark path) {
+  animation: none;
+}
