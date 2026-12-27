@@ -13,6 +13,7 @@ type Change = {
   keepFlag: boolean
   reviewedContacts: number[]
   positions?: { before: Positions; after: Positions }
+  endExtension?: { before: number; after: number; evidence: string }
 }
 type Revision = {
   number: number
@@ -24,7 +25,7 @@ type Revision = {
 type Lineage = { postBenchmark?: boolean; revision?: Revision; parentRunId?: string }
 const hex = /^[a-f0-9]{64}$/
 // Same point-level fields as the revision tool. In particular server, winner,
-// point times and scoring checkpoints must survive a correction.
+// point starts and scoring checkpoints must survive a correction.
 const editable = new Set([
   'contacts', 'outcome', 'reason', 'ending', 'confidence', 'assistBy', 'assistReason', 'forcedBy',
   'opening', 'firstFault', 'lets', 'returnFailure', 'outsideRecoveryBy', 'netCord', 'netTouch',
@@ -55,10 +56,25 @@ function call(p: Point) {
   }
 }
 
-function verifyChange(before: Point, after: Point, edit: Change, held: boolean) {
+function verifyChange(before: Point, after: Point, edit: Change, held: boolean, wasHeld: boolean, limit: number) {
   check(before && after && (edit.positions !== undefined || !same(before, after)) && typeof edit.ruling === 'string' && edit.ruling.trim())
   check(same(edit.from, call(before)) && same(edit.to, call(after)))
-  check(same(fixed(before), fixed(after)) && edit.keepFlag === held)
+  if (edit.endExtension !== undefined) {
+    // An observed continuation may extend an open rally. Its original strokes stay in place.
+    const ext = edit.endExtension
+    check(ext && wasHeld && !held && ext.before === before.end && ext.after === after.end &&
+      Number.isFinite(ext.after) && ext.after > ext.before && ext.after <= limit)
+    check(typeof ext.evidence === 'string' && ext.evidence.trim() && ext.evidence.length <= 800 &&
+      after.ending.secondLook === ext.evidence)
+    const last = after.contacts.at(-1)
+    check(last && last.t > ext.before && last.t <= ext.after && after.contacts.length > before.contacts.length)
+    const stroke = ({ t, player, order, shot, side }: Point['contacts'][number]) => ({ t, player, order, shot, side })
+    check(same(before.contacts.map(stroke), after.contacts.slice(0, before.contacts.length).map(stroke)))
+    check(same(fixed({ ...before, end: ext.after }), fixed(after)))
+  } else {
+    check(same(fixed(before), fixed(after)))
+  }
+  check(edit.keepFlag === held)
   check(after.ending.checked && !after.ending.unresolved)
   const pending = before.contacts.flatMap((h, i) => h.pending || h.unresolved ? [i + 1] : [])
   if (held) {
@@ -77,7 +93,14 @@ export async function verifiedHistory(current: Report) {
   for (;;) {
     const c = child.c as Report['c'] & Lineage
     const revision = c.revision
-    check(c.fullCoverage && !child.summary.provisional && !('delivery' in c) && !('benchmark' in c && c.benchmark))
+    check(c.fullCoverage === true && !('delivery' in c) && !('benchmark' in c && c.benchmark))
+    // Only the immutable ancestor may be provisional. The active report must be clean.
+    if (!archive.length) check(!child.summary.provisional && !child.b.provisional)
+    if (child.summary.provisional || child.b.provisional) {
+      check(child.summary.provisional && child.b.provisional && child.b.held.length &&
+        c.windows?.length && c.windows.every(w => w.checked === true && !w.gap) &&
+        c.points.every(p => !p.incomplete && p.ending?.evidence?.trim()))
+    }
     check(same(revision, (child.b as { revision?: Revision }).revision))
     if (!revision) {
       check(!c.postBenchmark && !c.parentRunId)
@@ -109,7 +132,8 @@ export async function verifiedHistory(current: Report) {
       const n = edit.point
       check(Number.isSafeInteger(n) && !edited.has(n) && !child.b.stoppages.includes(n))
       edited.add(n)
-      verifyChange(old.points[n - 1], c.points[n - 1], edit, child.b.held.includes(n))
+      verifyChange(old.points[n - 1], c.points[n - 1], edit, child.b.held.includes(n),
+        prior.b.held.includes(n), old.points[n]?.start ?? old.source?.duration)
       if (edit.positions !== undefined) {
         const log = edit.positions
         // Both snapshots must be complete, point-owned, and match the archived charts.
@@ -122,6 +146,9 @@ export async function verifiedHistory(current: Report) {
         positions = [...positions.filter(e => e.point !== n), ...log.after].sort((a, b) => a.t - b.t)
       }
       points[n - 1] = c.points[n - 1]
+    }
+    if (prior.b.provisional) {
+      check(prior.b.held.every(n => child.b.held.includes(n) || edited.has(n)))
     }
     const expected = { ...old, runId: c.runId, parentRunId: old.runId, postBenchmark: true, revision, points }
     if (positions !== old.positionChanges) expected.positionChanges = positions

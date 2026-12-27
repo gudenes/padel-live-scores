@@ -128,4 +128,82 @@ describe('corrected first reports', () => {
       await expect(run(bad as typeof active)).rejects.toThrow()
     }
   })
+
+  it('accepts a fully observed provisional parent only behind a clean reviewed revision', async () => {
+    const opening = { ...previous.points[0], ending: { checked: true, evidence: 'Clip' }, incomplete: false }
+    const untouched = { ...point, ending: { checked: true, evidence: 'Clip' }, incomplete: false }
+    const windows = [{ start: 0, end: 18, count: 2, checked: true, gap: false }]
+    const ancestor = {
+      c: { ...previous, points: [opening, untouched], windows },
+      b: { ...prior.b, provisional: true }, summary: { ...prior.summary, provisional: true },
+    }
+    const item = { ...active, c: { ...chart, points: [Object.assign({}, corrected, { incomplete: false }), untouched], windows } }
+    const attach = (a: typeof ancestor) => load.mockResolvedValueOnce({ prior: a as unknown as typeof prior, ...record })
+    attach(ancestor)
+    expect(await run(item)).toEqual([record])
+    await expect(verifiedHistory(ancestor as unknown as typeof prior)).rejects.toThrow()
+    for (const mutate of [
+      (a: typeof ancestor) => { a.b.provisional = false },
+      (a: typeof ancestor) => { a.summary.provisional = false },
+      (a: typeof ancestor) => { a.b.held.push(2) },
+      (a: typeof ancestor) => { a.c.points[0].incomplete = true },
+      (a: typeof ancestor) => { a.c.points[0].ending.evidence = ' ' },
+      (a: typeof ancestor) => { a.c.fullCoverage = false },
+      (a: typeof ancestor) => { a.c.windows[0].gap = true },
+      (a: typeof ancestor) => { a.c.windows[0].checked = false },
+      (a: typeof ancestor) => { a.c.windows.length = 0 },
+    ]) {
+      const bad = structuredClone(ancestor)
+      mutate(bad)
+      attach(bad)
+      await expect(run({ ...item, c: { ...item.c, windows: bad.c.windows } } as typeof active)).rejects.toThrow()
+    }
+  })
+
+  it('only extends an open point for additional reviewed strokes within its original boundaries', async () => {
+    const evidence = 'At 10s the opponent blocks the volley back before the next serve.'
+    const stroke = { ...point.contacts[0], t: 8, side: 'forehand', order: [0, 1, 2, 3] }
+    const following = { ...point, start: 13, end: 16 }
+    const old = {
+      ...prior,
+      c: { ...previous, points: [{ ...previous.points[0], contacts: [stroke] }, following] },
+    } as unknown as typeof prior
+    const reviewed = {
+      ...corrected, end: 11, ending: { checked: true, secondLook: evidence },
+      contacts: [stroke, { ...stroke, t: 10, player: 2, shot: 'block' }],
+    }
+    const rev = { ...revision, changes: [{ ...change, endExtension: { before: 9, after: 11, evidence } }] }
+    const item = {
+      ...active, b: { ...active.b, revision: rev },
+      c: { ...chart, points: [reviewed, following] as [typeof reviewed, typeof following], revision: rev },
+    }
+    load.mockResolvedValue({ prior: old, ...record })
+    expect(await run(item)).toEqual([record])
+    for (const mutate of [
+      (a: typeof item) => { a.c.points[0].start++ },
+      (a: typeof item) => { a.c.points[0].end++ },
+      (a: typeof item) => { a.c.points[0].server++ },
+      (a: typeof item) => { a.c.points[0].winner = 'B' },
+      (a: typeof item) => { a.c.points[0].ending.secondLook = 'different evidence' },
+      (a: typeof item) => { a.c.points[0].ending.checked = false },
+      (a: typeof item) => { a.c.points[0].contacts[0].t++ },
+      (a: typeof item) => { a.c.points[0].contacts[0].shot = 'lob' },
+      (a: typeof item) => { a.c.points[0].contacts[0].side = 'backhand' },
+      (a: typeof item) => { a.c.points[0].contacts[0].player++ },
+      (a: typeof item) => { a.c.points[0].contacts[0].order.reverse() },
+      (a: typeof item) => { a.c.points[0].contacts[1].t = 9 },
+      (a: typeof item) => { a.c.points[0].contacts[1].t = 12 },
+      (a: typeof item) => { a.c.revision.changes[0].endExtension.before-- },
+      (a: typeof item) => { a.c.points[0].end = a.c.revision.changes[0].endExtension.after = 14 },
+      (a: typeof item) => { a.c.points[0].ending.secondLook = a.c.revision.changes[0].endExtension.evidence = ' ' },
+      (a: typeof item) => { Reflect.deleteProperty(a.c.revision.changes[0], 'endExtension') },
+      (a: typeof item) => { a.c.points[0].contacts.shift(); a.c.revision.changes[0].to.contacts-- },
+    ]) {
+      const bad = structuredClone(item)
+      mutate(bad)
+      await expect(run(bad)).rejects.toThrow()
+    }
+    load.mockResolvedValueOnce({ prior: { ...old, b: { ...old.b, held: [] } }, ...record, decisions: undefined })
+    await expect(run(item)).rejects.toThrow()
+  })
 })

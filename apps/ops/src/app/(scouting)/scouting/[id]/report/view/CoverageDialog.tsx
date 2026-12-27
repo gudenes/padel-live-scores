@@ -1,9 +1,14 @@
 'use client'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui'
+import QualityHelp from './QualityHelp'
 import styles from './coverage-dialog.module.css'
 
-export default function CoverageDialog({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+export default function CoverageDialog({ children, onClose, title = 'Data coverage' }: {
+  children: ReactNode
+  onClose: () => void
+  title?: string
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const dialog = ref.current!
@@ -14,7 +19,7 @@ export default function CoverageDialog({ children, onClose }: { children: ReactN
     <dialog
       ref={ref}
       className={styles.dialog}
-      aria-label="Data coverage"
+      aria-label={title}
       onCancel={(event) => {
         event.preventDefault()
         onClose()
@@ -25,8 +30,9 @@ export default function CoverageDialog({ children, onClose }: { children: ReactN
     >
       <div>
         <div className={styles.top}>
-          <h2>Data coverage</h2>
-          <Button size="sm" variant="ghost" onClick={onClose} aria-label="Close data coverage">
+          <h2>{title}</h2>
+          {title === 'Data quality' && <QualityHelp />}
+          <Button size="sm" variant="ghost" onClick={onClose} aria-label={'Close ' + title.toLowerCase()}>
             Close
           </Button>
         </div>

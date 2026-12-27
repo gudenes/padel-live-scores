@@ -1,0 +1,67 @@
+import { recordingCoverage, shotCoverage, type ReviewWindow } from './coverage-detail'
+type Hit = { t: number; player: number; side?: string | null; shot: string }
+type Point = {
+  start: number
+  end: number
+  outcome: string
+  winner: string
+  contacts: Hit[]
+  opening?: { servePlacement?: string; returnDirection?: string }
+  incomplete?: boolean
+  unresolved?: boolean
+  ending?: { unresolved?: boolean }
+}
+type Chart = { windows?: ReviewWindow[]; source: { duration: number }; fullCoverage: boolean; points: Point[] }
+const time = (t: number) => Number.isFinite(t) && t >= 0
+
+// Same denominators and point eligibility as review_coverage.py · chart_counts.
+// Count observed serves and returns, never a presumed pair for each point.
+export function ultraCoverage(chart: Chart, held: number[]) {
+  const { points, fullCoverage: full } = chart
+  const duration = chart.source.duration
+  const flags = new Set(held)
+  if (!points.length || !time(duration) || !duration || typeof full !== 'boolean' ||
+    held.some(n => !Number.isInteger(n) || n < 1 || n > points.length)) throw Error('Invalid coverage input')
+  const rows = ['Timed outcomes', 'Timed shots with a player', 'Forehand or backhand', 'Serve direction', 'Return direction']
+    .map(label => ({ label, known: 0, total: 0, missing: [] as number[] }))
+  const [outcomes, shots, side, serves, returns] = rows
+  function count(row: typeof rows[number], ok: boolean, n: number) {
+    row.total++
+    if (ok) row.known++
+    else if (row.missing.at(-1) !== n) row.missing.push(n)
+  }
+  let previous = 0, starts = 0, ends = 0, partial = 0, disputed = 0, unflagged = 0
+  for (const [i, p] of points.entries()) {
+    const n = i + 1
+    const start = time(p.start) && previous <= p.start && p.start <= duration
+    const end = time(p.end) && p.end <= duration
+    if (start) starts++
+    if (end) { ends++; previous = p.end }
+    const rated = ['winner', 'forced', 'unforced', 'double_fault'].includes(p.outcome) && ['a', 'b'].includes(p.winner)
+    const timed = start && end && p.start < p.end && rated
+    count(outcomes, timed, n)
+    if (p.incomplete) partial++
+    if (p.ending?.unresolved) disputed++
+    let last = -1
+    let complete = p.contacts.length > 0 || p.outcome === 'double_fault'
+    for (const h of p.contacts) {
+      const ok = time(h.t) && h.t <= duration && h.t > last &&
+        (!start || h.t >= p.start) && (!end || h.t <= p.end) &&
+        Number.isInteger(h.player) && h.player >= 0 && h.player < 4 &&
+        typeof h.shot === 'string' && h.shot !== '' && h.shot !== 'unknown'
+      if (time(h.t)) last = h.t
+      count(shots, ok, n)
+      if (!ok) complete = false
+      count(side, h.side === 'forehand' || h.side === 'backhand', n)
+      if (h.shot === 'serve') count(serves, ['wide', 'middle', 't', 'body'].includes(p.opening?.servePlacement ?? ''), n)
+      if (h.shot === 'return') count(returns, ['parallel', 'middle', 'cross_court'].includes(p.opening?.returnDirection ?? ''), n)
+    }
+    if (timed && complete && !p.incomplete && !p.ending?.unresolved && !p.unresolved && !flags.has(n)) unflagged++
+  }
+  const group = outcomes.missing.length || shots.missing.length ? 3 : !full || partial ? 2 : unflagged < points.length ? 1 : 0
+  const segments = chart.windows?.filter(w => points.some(p => p.start >= w.start && p.start < w.end)).length
+  const recording = recordingCoverage(chart.windows, duration, full)
+  const classifications = shotCoverage(points.map((p, index) => ({ number: index + 1, contacts: p.contacts })))
+  return { recording, classifications, rows, segments, starts, ends, full, partial, disputed, unflagged, total: points.length, flags: flags.size, group }
+}
+export type UltraCoverage = ReturnType<typeof ultraCoverage>
