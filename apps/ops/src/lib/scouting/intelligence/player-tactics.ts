@@ -1,3 +1,4 @@
+import { profileRallies, savedRallies } from './profile-rallies'
 import { contactLog, type ContactRally } from '../contact-log'
 import type { TimelinePoint } from '../tracking'
 import type { Shot } from '../shots'
@@ -32,16 +33,15 @@ export function matchTactics(timeline: TimelinePoint[], source?: Source) {
     }
   }
   const setup = source?.setup
+  const unknown = (p: TimelinePoint) =>
+    !!setup &&
+    !!(Math.floor(setup.firstServer / 2) === Math.floor(p.server / 2)
+      ? setup.firstServerUnknown
+      : setup.otherServerUnknown)
+  Object.defineProperty(slots, profileRallies, { value: savedRallies(timeline, log, unknown) })
   for (const p of timeline) {
-    if (p.outcome === 'unclassified') continue
+    if (p.outcome === 'unclassified' || unknown(p)) continue
     const team = p.server < 2 ? 'a' : 'b'
-    if (
-      setup &&
-      (Math.floor(setup.firstServer / 2) === Math.floor(p.server / 2)
-        ? setup.firstServerUnknown
-        : setup.otherServerUnknown)
-    )
-      continue
     const stats = slots[p.server]
     stats.serves++
     if (p.winner === team) stats.won++

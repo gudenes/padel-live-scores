@@ -1,0 +1,375 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.48fr) minmax(338px, 1fr);
+  gap: clamp(20px, 2.7cqw, 42px);
+  animation: appear 0.38s ease-out;
+}
+.layout > div {
+  min-width: 0;
+}
+.head,
+.caption > div,
+.scrub,
+.outcomes,
+.views,
+.caption b,
+.summary,
+.key,
+.key span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.head,
+.caption > div,
+.key {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.head {
+  margin-bottom: 9px;
+  min-height: 26px;
+}
+.head span,
+.caption,
+.scrub span,
+.note,
+.key,
+.summary span {
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+.scene {
+  position: relative;
+  background:
+    radial-gradient(ellipse at 50% 30%, var(--bg-surface), transparent 82%),
+    color-mix(in srgb, #60b6a4 14%, var(--bg-app));
+  box-shadow: inset 0 0 0 1px #538c801f;
+  border-radius: 11px;
+  overflow: hidden;
+}
+.scene svg {
+  display: block;
+  width: 100%;
+  height: clamp(335px, 39cqw, 500px);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.scene svg:active {
+  cursor: grabbing;
+}
+.scene [data-index],
+.callout {
+  cursor: pointer;
+  outline: none;
+}
+.scene [data-index] {
+  transition: opacity 0.2s;
+}
+.scene [data-index]:focus-visible circle {
+  stroke: white;
+}
+.callout:is(:hover, :focus-visible) rect {
+  stroke: #56ba97;
+  stroke-width: 3;
+}
+.views,
+.drag,
+.layout .guides {
+  position: absolute;
+  font-size: 10px;
+  color: var(--text-2);
+}
+.views,
+.layout .guides {
+  top: 10px;
+  right: 10px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  padding: 3px;
+  gap: 1px;
+  border: 1px solid var(--border);
+}
+.scene .views button,
+.layout .guides {
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+.layout .guides {
+  left: 10px;
+  right: auto;
+  padding: 7px 10px;
+}
+.layout .guides:before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.layout .guides[aria-pressed='true']:before {
+  background: #bcf554;
+  border-color: #bcf554;
+}
+.scene .views button[aria-pressed='true'],
+.layout .guides[aria-pressed='true'] {
+  background: #173932;
+  color: #fff;
+}
+.drag {
+  left: 12px;
+  bottom: 10px;
+  pointer-events: none;
+}
+.scrub {
+  margin: 11px 0;
+}
+.layout .scrub button,
+.layout .outcomes button,
+.layout button.clear {
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 9px;
+  font: 550 11.5px/1.35 var(--font);
+  justify-content: center;
+  transition: background 0.22s;
+}
+.layout button.clear {
+  padding: 4px 8px;
+}
+.scrub input {
+  min-width: 40px;
+  flex: 1;
+  accent-color: #287c66;
+  cursor: pointer;
+  margin: 0 6px;
+}
+.scrub span {
+  min-width: 54px;
+  text-align: right;
+}
+.layout .scrub button:nth-child(2) {
+  background: #193b33;
+  color: #fff;
+  min-width: 70px;
+}
+.outcomes {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.layout .outcomes button {
+  color: var(--text-2);
+  background: var(--bg-surface);
+  gap: 5px;
+  padding: 5px 7px;
+  font-size: 11px;
+}
+.layout button:hover:enabled {
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+.layout button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.layout .outcomes button[aria-pressed='true'] {
+  background: #173932;
+  color: white;
+}
+.outcomes i,
+.caption i {
+  height: 9px;
+  width: 9px;
+  display: inline-block;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #132a3940;
+}
+.detail {
+  display: flex;
+  flex-direction: column;
+}
+.summary {
+  padding: 8px 0 13px;
+  gap: 14px;
+}
+.summary strong {
+  font-size: clamp(32px, 3.8cqw, 46px);
+  line-height: 1.2;
+  letter-spacing: -0.05em;
+  font-weight: 600;
+}
+.summary b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+.layout .ranking button {
+  display: grid;
+  grid-template-columns: minmax(104px, 1.22fr) 1fr 50px 48px;
+  gap: 8px;
+  text-align: left;
+  width: 100%;
+  border-top: 1px solid var(--border);
+  min-height: clamp(38px, 4cqw, 52px);
+  font-size: 12px;
+  font-weight: 550;
+  padding: 4px 5px;
+}
+.layout .ranking button:hover,
+.layout .ranking button[aria-pressed='true'] {
+  background: var(--bg-app);
+  box-shadow: none;
+}
+.layout .ranking button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 #52b79b;
+}
+.ranking small,
+.ranking b {
+  text-align: right;
+}
+.ranking small {
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 450;
+}
+.ranking b {
+  font-weight: 650;
+  font-size: 13px;
+}
+.track {
+  position: relative;
+  height: 9px;
+  background: color-mix(in srgb, var(--text-2) 12%, transparent);
+  border-radius: 4px;
+}
+.track i {
+  display: block;
+  height: 100%;
+  background: #56b49d;
+  border-radius: 4px;
+  transform-origin: left;
+  animation: grow 0.6s ease-out;
+}
+[data-rank='high'] .track i {
+  background: #9cd847;
+}
+[data-rank='low'] .track i {
+  background: #fa9964;
+}
+.track em,
+.key i {
+  width: 1.5px;
+  height: 15px;
+  background: var(--text-1);
+}
+.track em {
+  position: absolute;
+  top: -3px;
+}
+.key {
+  border-top: 1px solid var(--border);
+  padding: 11px 0 15px;
+  font-size: 11px;
+}
+.key i {
+  height: 11px;
+}
+.note {
+  margin: 9px 0;
+}
+.caption {
+  padding: 12px 14px;
+  background: var(--bg-app);
+  border-radius: 10px;
+  margin-top: auto;
+  line-height: 1.65;
+}
+.caption > div:first-child {
+  margin-bottom: 4px;
+  color: var(--text-1);
+}
+.caption b {
+  font-weight: 650;
+  font-size: 14px;
+}
+.caption strong {
+  font-weight: 550;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (max-height: 810px) {
+  .scene svg {
+    height: clamp(290px, 32cqw, 370px);
+  }
+  .caption {
+    padding: 9px 10px;
+  }
+  .layout .ranking button {
+    min-height: 34px;
+  }
+  .summary {
+    padding: 2px 0 9px;
+  }
+}
+@container (max-width:770px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scene svg {
+    height: clamp(295px, 73cqw, 405px);
+  }
+  .head {
+    margin-bottom: 7px;
+  }
+}
+@container (max-width:410px) {
+  .layout .scrub button {
+    padding: 6px 7px;
+  }
+  .scrub {
+    gap: 4px;
+  }
+  .scrub input {
+    margin: 0 2px;
+  }
+  .views {
+    top: 5px;
+    right: 5px;
+  }
+  .drag {
+    bottom: 6px;
+  }
+  .layout .ranking button {
+    grid-template-columns: 1.4fr 0.7fr 42px 44px;
+    gap: 4px;
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .layout,
+  .track i,
+  .scene [data-index] {
+    animation: none;
+    transition: none;
+  }
+}

@@ -64,6 +64,12 @@ export async function GET(request: Request) {
         return Response.json(court, { headers: { 'Cache-Control': 'private, no-store' } })
       }
       const selectedHistory = history.filter((m) => belongs(m, ids))
+      if (q.get('analysis') === '1' && ids.length === 1) {
+        const { profileAnalysis } = await import('@/lib/scouting/intelligence/profile-source')
+        return Response.json(await profileAnalysis(ids[0], selected), {
+          headers: { 'Cache-Control': 'private, no-store' },
+        })
+      }
       const partners = new Map<string, number>()
       for (const m of selectedHistory) {
         const i = m.playerIds.indexOf(ids[0]),

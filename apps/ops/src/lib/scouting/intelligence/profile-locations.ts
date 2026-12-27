@@ -13,9 +13,10 @@ export type ProfileLocation = {
   x: number
   y: number
 }
-type Located = ProfileLocation & { player: string }
+export type Located = ProfileLocation & { player: string; touch?: number }
 type Publication = {
   id: string
+  revision: number
   video_id: string
   match_id: string
   match_kind: 'manual' | 'canonical'
@@ -38,11 +39,11 @@ const sql = `with latest as (
  order by v.match_kind,v.match_id,j.updated_at desc,j.id desc
 )
 select j.match_kind,j.match_id,j.calibration_setup,j.video_id,j.id,j.setup,
- coalesce(s.players,m.players) players,coalesce(s.document,m.document) document,
+ coalesce(s.revision,m.revision) revision,coalesce(s.players,m.players) players,coalesce(s.document,m.document) document,
  jsonb_build_object('viewer',j.result->'viewer','shotMap',
   jsonb_set(j.result->'shotMap','{data,events}',coalesce((
     select jsonb_agg(jsonb_build_object('playerId',e->'playerId','shotType',e->'shotType',
-      'normalizedM',e->'normalizedM','rallyId',e->'rallyId','status',e->'status'))
+      'touchIndex',e->'touchIndex','normalizedM',e->'normalizedM','rallyId',e->'rallyId','status',e->'status'))
     from jsonb_array_elements(j.result #> '{shotMap,data,events}') e
     where e->>'status'='provisional' and e->>'shotType' not in ('unknown','serve')
       and e->>'reason' is null and e->'normalizedM' is not null
@@ -56,6 +57,7 @@ left join operator_manual_video_scouting_sessions m on j.match_kind='manual' and
 const cache = new WeakMap<Match, { until: number; locations: Located[] }>()
 
 function positions(row: Publication, match: Match): Located[] {
+  if (match.sessionRevision != null && match.sessionRevision !== row.revision) return []
   if (!row.document || row.players?.length !== 4) return []
   const source = { matchId: row.match_id, players: row.players, originalDocument: row.document }
   const input = resolveShotMapInput(row, row.match_id, source, row.annotations, row.reviewed)
@@ -82,6 +84,7 @@ function positions(row: Publication, match: Match): Located[] {
     if (!Object.hasOwn(shots, event.shotType)) continue
     result.push({
       player: event.playerId,
+      touch: event.touchIndex ?? undefined,
       match: match.id,
       manual: match.manual,
       point: event.rallyId,
@@ -93,7 +96,7 @@ function positions(row: Publication, match: Match): Located[] {
   return result
 }
 
-export async function profileLocations(selected: Match[], id: string) {
+export async function publishedContacts(selected: Match[], id: string) {
   const videos = selected.filter((m) => m.video && m.players.some((p) => p.id === id))
   const now = Date.now()
   const missing = videos.filter((m) => (cache.get(m)?.until ?? 0) <= now)
@@ -107,12 +110,14 @@ export async function profileLocations(selected: Match[], id: string) {
       cache.set(match, { until: now + 60000, locations: row ? positions(row, match) : [] })
     }
   }
+  return videos.flatMap((video) => cache.get(video)?.locations ?? [])
+}
+
+export async function profileLocations(selected: Match[], id: string) {
   const locations: ProfileLocation[] = []
-  for (const video of videos) {
-    for (const { player, match, manual, point, shot, x, y } of cache.get(video)?.locations ?? []) {
-      if (player !== id) continue
-      locations.push({ match, manual, point, x, y, shot })
-    }
+  for (const { player, match, manual, point, shot, x, y } of await publishedContacts(selected, id)) {
+    if (player !== id) continue
+    locations.push({ match, manual, point, x, y, shot })
   }
   return { locations }
 }
