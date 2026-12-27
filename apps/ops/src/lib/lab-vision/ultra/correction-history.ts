@@ -4,6 +4,7 @@ import { researchParent, ResearchError, type replayResearch } from './research'
 
 type Report = ReturnType<typeof replayResearch>
 type Point = Report['c']['points'][number]
+type Positions = Report['c']['positionChanges']
 type Change = {
   point: number
   ruling: string
@@ -11,6 +12,7 @@ type Change = {
   to: unknown
   keepFlag: boolean
   reviewedContacts: number[]
+  positions?: { before: Positions; after: Positions }
 }
 type Revision = {
   number: number
@@ -22,7 +24,7 @@ type Revision = {
 type Lineage = { postBenchmark?: boolean; revision?: Revision; parentRunId?: string }
 const hex = /^[a-f0-9]{64}$/
 // Same point-level fields as the revision tool. In particular server, winner,
-// point times, side changes and scoring checkpoints must survive a correction.
+// point times and scoring checkpoints must survive a correction.
 const editable = new Set([
   'contacts', 'outcome', 'reason', 'ending', 'confidence', 'assistBy', 'assistReason', 'forcedBy',
   'opening', 'firstFault', 'lets', 'returnFailure', 'outsideRecoveryBy', 'netCord', 'netTouch',
@@ -54,7 +56,7 @@ function call(p: Point) {
 }
 
 function verifyChange(before: Point, after: Point, edit: Change, held: boolean) {
-  check(before && after && !same(before, after) && typeof edit.ruling === 'string' && edit.ruling.trim())
+  check(before && after && (edit.positions !== undefined || !same(before, after)) && typeof edit.ruling === 'string' && edit.ruling.trim())
   check(same(edit.from, call(before)) && same(edit.to, call(after)))
   check(same(fixed(before), fixed(after)) && edit.keepFlag === held)
   check(after.ending.checked && !after.ending.unresolved)
@@ -88,7 +90,6 @@ export async function verifiedHistory(current: Report) {
     const old = prior.c as Report['c'] & Lineage
     check(old.runId === c.parentRunId && old.runId !== c.runId && prior.summary.freeze === revision.parentFreeze &&
       prior.summary.digest === revision.parent && revision.number === (old.revision?.number ?? 1) + 1)
-    check(same(c, { ...old, runId: c.runId, parentRunId: old.runId, postBenchmark: true, revision, points: c.points }))
     check(same(prior.b.reviews, child.b.reviews) && same(prior.b.stoppages, child.b.stoppages))
     if (prior.b.held.length) {
       check(record.decisions)
@@ -102,15 +103,29 @@ export async function verifiedHistory(current: Report) {
     }
     check(Array.isArray(revision.changes) && revision.changes.length && old.points.length === c.points.length)
     const points = old.points.slice()
+    let positions = old.positionChanges
     const edited = new Set<number>()
     for (const edit of revision.changes) {
       const n = edit.point
       check(Number.isSafeInteger(n) && !edited.has(n) && !child.b.stoppages.includes(n))
       edited.add(n)
       verifyChange(old.points[n - 1], c.points[n - 1], edit, child.b.held.includes(n))
+      if (edit.positions !== undefined) {
+        const log = edit.positions
+        // Both snapshots must be complete, point-owned, and match the archived charts.
+        check(log && !edit.keepFlag && Array.isArray(positions) && Array.isArray(c.positionChanges))
+        check(old.positionChanges.every((e, i, rows) => i === 0 || e.t >= rows[i - 1].t))
+        check(same(log.before, old.positionChanges.filter(e => e.point === n)) &&
+          same(log.after, c.positionChanges.filter(e => e.point === n)) && !same(log.before, log.after))
+        const lower = n === 1 ? -1 : old.points[n - 2].end
+        check(log.after.every(e => e.t > lower && e.t <= old.points[n - 1].end))
+        positions = [...positions.filter(e => e.point !== n), ...log.after].sort((a, b) => a.t - b.t)
+      }
       points[n - 1] = c.points[n - 1]
     }
-    check(same(points, c.points))
+    const expected = { ...old, runId: c.runId, parentRunId: old.runId, postBenchmark: true, revision, points }
+    if (positions !== old.positionChanges) expected.positionChanges = positions
+    check(same(c, expected))
     archive.push(record)
     child = prior
   }

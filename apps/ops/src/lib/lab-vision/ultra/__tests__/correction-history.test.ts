@@ -84,4 +84,48 @@ describe('corrected first reports', () => {
       await expect(run(item)).rejects.toThrow()
     }
   })
+
+  it('can revise a crossing and carry its order into the next point without changing that point', async () => {
+    const order = [0, 1, 2, 3]
+    const crossed = [1, 0, 2, 3]
+    const crossing = { point: 1, t: 8, kind: 'crossing', from: order, to: crossed, confidence: 'high', evidence: 'Video' }
+    const ends = { ...crossing, point: 2, t: 12, kind: 'ends', to: [3, 2, 1, 0] }
+    const bridge = { ...ends, from: crossed }
+    const another = { ...crossing, point: 3, t: 20 }
+    const nextPoint = { ...point, start: 12, end: 15 }
+    const last = { ...point, start: 18, end: 23 }
+    const old = {
+      ...prior,
+      c: { ...previous, points: [previous.points[0], nextPoint, last], positionChanges: [ends, another] },
+    } as unknown as typeof prior
+    const changes = [
+      { ...change, positions: { before: [] as typeof crossing[], after: [crossing] } },
+      { ...change, point: 2, to: before, positions: { before: [ends], after: [bridge] } },
+    ]
+    const rev = { ...revision, changes }
+    const child = {
+      ...active, b: { ...active.b, revision: rev },
+      c: { ...chart, points: [corrected, nextPoint, last], positionChanges: [crossing, bridge, another], revision: rev },
+    }
+    load.mockResolvedValue({ prior: old, ...record })
+    expect(await run(child as typeof active)).toEqual([record])
+    for (const mutate of [
+      (a: typeof child) => { a.c.revision.changes[1].positions.before = [] },
+      (a: typeof child) => { a.c.revision.changes[1].positions.after = [ends] },
+      (a: typeof child) => { a.c.revision.changes[1].positions.after.push(another) },
+      (a: typeof child) => { a.c.revision.changes[1].positions.after[0].point = 1 },
+      (a: typeof child) => { a.c.revision.changes[1].positions.after[0].t = 9 },
+      (a: typeof child) => { a.c.revision.changes[1].positions.after[0].t = 16 },
+      (a: typeof child) => { a.c.positionChanges[2].t++ },
+      (a: typeof child) => { a.c.positionChanges.reverse() },
+      (a: typeof child) => { a.c.points[2].server = 2 },
+      (a: typeof child) => { a.c.points[1].start++ },
+      (a: typeof child) => { a.c.points[1].contacts[0].player = 3 },
+      (a: typeof child) => { a.c.revision.changes.pop() },
+    ]) {
+      const bad = structuredClone(child)
+      mutate(bad)
+      await expect(run(bad as typeof active)).rejects.toThrow()
+    }
+  })
 })
