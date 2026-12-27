@@ -2,7 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Pool, type PoolClient } from 'pg'
 import { z } from 'zod'
 import { assertActiveGrant, auditMcp, type McpGrant } from './access'
-import { scope } from './channel'
+import { scope, mixedAccess, padelChallenge } from './channel'
+import { check } from '../rate-limit'
 
 let pool: Pool | undefined
 function connection() {
@@ -120,25 +121,49 @@ async function read(question: Question) {
     client.release(discard)
   }
 }
-export function createChatGPTServer(grant: McpGrant) {
-  if (grant.channel !== 'chatgpt' || !grant.oauthAccessHash) throw Error('ChatGPT authorization required')
+export function createChatGPTServer(grant?: McpGrant) {
+  const mixed = mixedAccess()
+  if (grant ? grant.channel !== 'chatgpt' || !grant.oauthAccessHash : !mixed)
+    throw Error('ChatGPT authorization required')
   const server = new McpServer(
-    { name: 'padel-labs', version: '1.0.0' },
+    { name: 'padel-labs', version: '1.1.0' },
     {
       instructions:
         'Only reviewed professional tournament participation is available. Include the season and cutoff. Ask for clarification on ambiguous names. Do not infer match results or rankings.',
     },
   )
+  const publicTools = new Set(['activity', 'compare'])
+  const isPublic = (tool: string) => mixed && publicTools.has(tool)
   async function run(tool: string, question: Question) {
+    if (!grant && !isPublic(tool)) {
+      return {
+        isError: true,
+        _meta: { 'mcp/www_authenticate': [padelChallenge] },
+        content: [
+          {
+            type: 'text' as const,
+            text: 'Link an invited Padel Labs account to use this feature. Player totals and comparisons are available without linking.',
+          },
+        ],
+      }
+    }
+    if (!grant && !check('chatgpt-public-lookups', 120, 60_000).allowed) {
+      return {
+        isError: true,
+        content: [
+          { type: 'text' as const, text: 'The public lookup limit has been reached. Retry in a minute.' },
+        ],
+      }
+    }
     try {
-      await assertActiveGrant(grant)
-      await auditMcp(grant.id, tool + '.started', 'chatgpt')
+      if (grant) await assertActiveGrant(grant)
+      if (grant) await auditMcp(grant.id, tool + '.started', 'chatgpt')
       const result = await read(question)
-      await assertActiveGrant(grant)
-      await auditMcp(grant.id, tool + '.completed', 'chatgpt')
+      if (grant) await assertActiveGrant(grant)
+      if (grant) await auditMcp(grant.id, tool + '.completed', 'chatgpt')
       return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result }
     } catch {
-      await auditMcp(grant.id, tool + '.failed', 'chatgpt').catch(() => {})
+      if (grant) await auditMcp(grant.id, tool + '.failed', 'chatgpt').catch(() => {})
       return {
         isError: true,
         content: [
@@ -158,14 +183,16 @@ export function createChatGPTServer(grant: McpGrant) {
     .optional()
     .describe('Year. Omit for the latest reviewed season.')
   const player = z.string().trim().min(2).max(100)
-  const hints = {
+  const hints = (tool: string) => ({
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [scope] }] },
-  }
+    _meta: {
+      securitySchemes: [...(isPublic(tool) ? [{ type: 'noauth' }] : []), { type: 'oauth2', scopes: [scope] }],
+    },
+  })
   server.registerTool(
     'get_player_activity',
     {
-      ...hints,
+      ...hints('activity'),
       title: 'Player tournament starts',
       description: 'Look up reviewed starts by player name, split by tour.',
       inputSchema: { player, season },
@@ -175,7 +202,7 @@ export function createChatGPTServer(grant: McpGrant) {
   server.registerTool(
     'list_player_tournaments',
     {
-      ...hints,
+      ...hints('events'),
       title: 'Tournament history',
       description: 'List events a player started, newest first.',
       inputSchema: { player, season, limit: z.number().int().min(1).max(100).default(20) },
@@ -185,7 +212,7 @@ export function createChatGPTServer(grant: McpGrant) {
   server.registerTool(
     'compare_player_activity',
     {
-      ...hints,
+      ...hints('compare'),
       title: 'Compare players',
       description: 'Compare individual tournament counts for two players, regardless of pairing.',
       inputSchema: { first: player, second: player, season },
@@ -195,7 +222,7 @@ export function createChatGPTServer(grant: McpGrant) {
   server.registerTool(
     'count_players_by_starts',
     {
-      ...hints,
+      ...hints('counts'),
       title: 'Count players by tournament starts',
       description: 'Count men and women with at least the specified number of starts, inclusive.',
       inputSchema: { season, minimum: z.number().int().min(1).max(500) },

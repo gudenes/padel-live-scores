@@ -1,18 +1,24 @@
-import { type Channel, scope } from './channel'
+import { type Channel, mixedAccess, padelChallenge } from './channel'
+import { check } from '../rate-limit'
 import { createChatGPTServer } from './tournaments'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { authenticateMcp, McpAccessError } from '@/lib/mcp/access'
 import { createSportsServer } from '@/lib/mcp/server'
 import { hasAdminRequestOrigin } from '@/lib/admin-request-origin'
 function challenge(channel: Channel) {
-  const suffix = channel === 'chatgpt' ? '/chatgpt' : ''
-  return `Bearer resource_metadata="https://admin.padelnachos.com/.well-known/oauth-protected-resource/api/mcp${suffix}", scope="${channel === 'chatgpt' ? scope : 'sports:read'}"`
+  return channel === 'chatgpt'
+    ? padelChallenge
+    : 'Bearer resource_metadata="https://admin.padelnachos.com/.well-known/oauth-protected-resource/api/mcp", scope="sports:read"'
 }
 export async function postMcp(request: Request, channel: Channel) {
   if (request.headers.has('origin') && !hasAdminRequestOrigin(request))
     return Response.json({ error: 'Invalid origin.' }, { status: 403 })
   try {
-    const grantId = await authenticateMcp(request, channel)
+    // Never downgrade invalid, expired or revoked credentials to anonymous.
+    const anonymous = channel === 'chatgpt' && mixedAccess() && !request.headers.has('authorization')
+    if (anonymous && !check('chatgpt-public-requests', 600, 60_000).allowed)
+      throw new McpAccessError('Please retry in one minute.', 429)
+    const grantId = anonymous ? undefined : await authenticateMcp(request, channel)
     // Bound actual streamed input, not merely the untrusted Content-Length header.
     const reader = request.body?.getReader()
     if (!reader) return Response.json({ error: 'JSON body required.' }, { status: 400 })
@@ -34,7 +40,9 @@ export async function postMcp(request: Request, channel: Channel) {
     } catch {
       return Response.json({ error: 'Invalid JSON.' }, { status: 400 })
     }
-    const server = channel === 'chatgpt' ? createChatGPTServer(grantId) : createSportsServer(grantId)
+    if (channel === 'sports' && !grantId) throw new McpAccessError('Authentication required.', 401)
+    const server =
+      channel === 'sports' && grantId ? createSportsServer(grantId) : createChatGPTServer(grantId)
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
@@ -69,7 +77,7 @@ export async function postMcp(request: Request, channel: Channel) {
   }
 }
 export async function getMcp(request: Request, channel: Channel) {
-  if (!request.headers.has('authorization'))
+  if (!request.headers.has('authorization') && !(channel === 'chatgpt' && mixedAccess()))
     return Response.json(
       { error: 'Authentication required.' },
       { status: 401, headers: { 'WWW-Authenticate': challenge(channel), 'Cache-Control': 'no-store' } },

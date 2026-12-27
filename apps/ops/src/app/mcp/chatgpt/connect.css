@@ -322,3 +322,20 @@
   overflow-wrap: anywhere;
   max-width: 100%;
 }
+.pc-comparison {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+}
+.pc-comparison > div > div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+}
+.pc-comparison progress {
+  display: block;
+  width: 100%;
+  height: 12px;
+  accent-color: #688811;
+  margin-top: 3px;
+}

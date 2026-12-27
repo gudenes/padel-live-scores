@@ -83,7 +83,28 @@ function Copy({ value, title }: { value: string; title: string }) {
   )
 }
 
-export function Setup({ linked = false, preview = false }: { linked?: boolean; preview?: boolean }) {
+export function Setup({
+  linked = false,
+  preview = false,
+  listing = null,
+}: {
+  linked?: boolean
+  preview?: boolean
+  listing?: string | null
+}) {
+  if (listing && !linked)
+    return (
+      <>
+        <h2>Open Padel Labs</h2>
+        <p>
+          Select the plugin in ChatGPT. You can compare players right away. For tournament histories and
+          participation counts, approve access when ChatGPT asks.
+        </p>
+        <a className="ui-btn" data-variant="primary" href={listing} rel="noreferrer">
+          Open Padel Labs in ChatGPT ↗
+        </a>
+      </>
+    )
   return linked ? (
     <>
       <h2>ChatGPT connected</h2>

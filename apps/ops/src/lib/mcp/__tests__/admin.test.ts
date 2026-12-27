@@ -363,13 +363,13 @@ it('isolates ChatGPT grants, reviewed starts, OAuth, discovery, tools and discon
   await expect(authenticateMcp(tokenRequest(tokens.access_token))).rejects.toMatchObject({ status: 401 })
   const grant = await authenticateMcp(tokenRequest(tokens.access_token), 'chatgpt')
   expect(await connected(grant.id)).toBe(true)
-  const call = async (method: string, params = {}) =>
+  const call = async (method: string, params = {}, bearer: string | null = tokens.access_token) =>
     await (
       await pilotMcp(
         new Request(resource, {
           method: 'POST',
           headers: {
-            authorization: 'Bearer ' + tokens.access_token,
+            ...(bearer !== null ? { authorization: 'Bearer ' + bearer } : {}),
             'content-type': 'application/json',
             accept: 'application/json, text/event-stream',
           },
@@ -395,6 +395,38 @@ it('isolates ChatGPT grants, reviewed starts, OAuth, discovery, tools and discon
     })
     expect(result.result.structuredContent).toMatchObject({ results: [{ tournaments: 2, premier_padel: 2 }] })
     expect(JSON.stringify(result)).not.toContain('private_field')
+    expect((await call('tools/list', {}, null)).error).toContain('token')
+    vi.stubEnv('CHATGPT_MCP_ACCESS', 'mixed')
+    const anonymous = async (name: string, args: Record<string, unknown>) =>
+      (await call('tools/call', { name, arguments: args }, null)).result
+    const list = (await call('tools/list', {}, null)).result.tools
+    expect(
+      list
+        .filter((t: { _meta: { securitySchemes: { type: string }[] } }) =>
+          t._meta.securitySchemes.some((x) => x.type === 'noauth'),
+        )
+        .map((t: { name: string }) => t.name),
+    ).toEqual(['get_player_activity', 'compare_player_activity'])
+    expect(
+      (await anonymous('get_player_activity', { player: 'Tapia', season: 2026 })).structuredContent,
+    ).toEqual(result.result.structuredContent)
+    expect(
+      (await anonymous('compare_player_activity', { first: 'Tapia', second: 'Triay' })).structuredContent
+        .results,
+    ).toHaveLength(2)
+    for (const [name, args] of [
+      ['list_player_tournaments', { player: 'Tapia' }],
+      ['count_players_by_starts', { minimum: 2 }],
+    ] as const) {
+      const locked = await anonymous(name, args)
+      expect(locked.isError).toBe(true)
+      expect(locked._meta['mcp/www_authenticate'][0]).toContain('/api/mcp/chatgpt')
+      expect(locked.structuredContent).toBeUndefined()
+      const allowed = await call('tools/call', { name, arguments: args })
+      expect(allowed.result.structuredContent).toBeTruthy()
+    }
+    expect((await call('tools/list', {}, 'invalid')).error).toContain('token')
+    expect((await GET()).status).toBe(200)
   } finally {
     vi.unstubAllEnvs()
   }

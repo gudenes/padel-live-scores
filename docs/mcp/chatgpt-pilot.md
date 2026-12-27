@@ -36,3 +36,7 @@ The pilot has four read-only tools. Match scores, scouting, rankings, live resul
 ## Local verification
 
 From `apps/ops` with the locked dependencies installed, run `npm test -- --maxWorkers=1 src/lib/mcp tests/proxy-lazy-auth.test.ts src/lib/__tests__/admin-oauth-domains.test.ts src/lib/__tests__/auth-cookie.test.ts src/lib/__tests__/email-link-form.test.ts`. Tests use simulated identity providers and an isolated PostgreSQL fixture with the real MCP transport. Live provider and ChatGPT acceptance still require the release checks above.
+
+## Optional directory release
+
+See [ChatGPT directory preparation](chatgpt-directory.md) for the opt-in mixed access mode. The invitation-only pilot remains the default.

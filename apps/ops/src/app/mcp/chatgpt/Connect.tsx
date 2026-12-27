@@ -3,7 +3,7 @@ import { Preview } from './Preview'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { auth, signIn, signOut } from '@/lib/auth'
-import { issuer, setupPath } from '@/lib/mcp/channel'
+import { listingUrl, issuer, setupPath } from '@/lib/mcp/channel'
 import {
   validateAuthorization,
   bindMcpGrant,
@@ -57,6 +57,24 @@ export async function Connect({ authorization }: { authorization?: URLSearchPara
   if (user?.id)
     await bindMcpGrant(user.id, user.mcpEmailVerified ? (user.email ?? undefined) : undefined, 'chatgpt')
   const grant = user?.id ? await userGrant(user.id, 'chatgpt') : undefined
+  const listing = listingUrl()
+  if (!authorization && listing && !grant)
+    return (
+      <>
+        <h2>Ask in ChatGPT</h2>
+        <p>Look up a player’s tournament starts or compare two players without a Padel Labs account.</p>
+        <blockquote>How many tournaments did Agustín Tapia play in 2026?</blockquote>
+        <a className="ui-btn" data-variant="primary" href={listing} rel="noreferrer">
+          Open Padel Labs in ChatGPT ↗
+        </a>
+        <small>Event histories and participation counts require an invited account.</small>
+        {user && (
+          <form action={switchUser}>
+            <Submit variant="ghost">Sign out and switch account</Submit>
+          </form>
+        )}
+      </>
+    )
   const grantId = grant?.id
   async function google() {
     'use server'
@@ -140,7 +158,7 @@ export async function Connect({ authorization }: { authorization?: URLSearchPara
         ) : (
           <>
             <h2>Connect to ChatGPT</h2>
-            <p>Use your invited email to unlock complimentary access. No card or credits needed.</p>
+            <p>Sign in with the invited email to access tournament histories and participation counts.</p>
             {googleReady ? (
               <form action={google}>
                 <Submit>
@@ -203,7 +221,7 @@ export async function Connect({ authorization }: { authorization?: URLSearchPara
               </form>
             </>
           ) : (
-            <Setup linked={linked} />
+            <Setup linked={linked} listing={listing} />
           )}
           <small>
             Invitation expires{' '}
