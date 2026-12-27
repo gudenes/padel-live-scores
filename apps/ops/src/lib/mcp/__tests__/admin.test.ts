@@ -305,6 +305,8 @@ it('isolates ChatGPT grants, reviewed starts, OAuth, discovery, tools and discon
   expect((await pilotDiscovery(new Request(resource))).headers.get('www-authenticate')).toContain(
     'api/mcp/chatgpt',
   )
+  expect(issuer).toBe('https://admin.padellabs.tech/mcp/chatgpt')
+  expect(resource).toBe('https://admin.padellabs.tech/api/mcp/chatgpt')
   expect(await (await metadata()).json()).toMatchObject({
     issuer,
     registration_endpoint: resource + '/register',

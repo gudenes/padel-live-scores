@@ -4,8 +4,9 @@ export function table(channel: Channel) {
   return channel === 'chatgpt' ? 'public.chatgpt_mcp_' : 'public.sports_mcp_'
 }
 export const setupPath = '/mcp/chatgpt'
-export const issuer = 'https://admin.padelnachos.com' + setupPath
-export const resource = 'https://admin.padelnachos.com/api/mcp/chatgpt'
+export const chatgptOrigin = 'https://admin.padellabs.tech'
+export const issuer = chatgptOrigin + setupPath
+export const resource = chatgptOrigin + '/api' + setupPath
 export const scope = 'padel:read'
 
 // A changed account email must not silently transfer an active invitation.
@@ -20,8 +21,7 @@ export function currentIdentity(channel: Channel) {
 export function mixedAccess() {
   return process.env.CHATGPT_MCP_ACCESS === 'mixed'
 }
-export const padelChallenge =
-  'Bearer resource_metadata="https://admin.padelnachos.com/.well-known/oauth-protected-resource/api/mcp/chatgpt", scope="padel:read"'
+export const padelChallenge = `Bearer resource_metadata="${chatgptOrigin}/.well-known/oauth-protected-resource/api${setupPath}", scope="${scope}"`
 
 // No speculative listing links. Only use the ChatGPT URL copied after publication.
 export function listingUrl() {

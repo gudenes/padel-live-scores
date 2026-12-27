@@ -3,15 +3,8 @@ import { Preview } from './Preview'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { auth, signIn, signOut } from '@/lib/auth'
-import { listingUrl, issuer, setupPath } from '@/lib/mcp/channel'
-import {
-  validateAuthorization,
-  bindMcpGrant,
-  userGrant,
-  authorizeUser,
-  MCP_ORIGIN,
-  OAuthError,
-} from '@/lib/mcp/oauth'
+import { listingUrl, issuer, setupPath, chatgptOrigin } from '@/lib/mcp/channel'
+import { validateAuthorization, bindMcpGrant, userGrant, authorizeUser, OAuthError } from '@/lib/mcp/oauth'
 import { connected, disconnect } from '@/lib/mcp/account'
 import { check } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
@@ -19,7 +12,7 @@ import { Setup, Submit, PasswordLogin } from './Controls'
 
 async function verifyOrigin() {
   const h = await headers()
-  if (h.get('origin') !== MCP_ORIGIN) throw Error('Please use the original Padel Labs link.')
+  if (h.get('origin') !== chatgptOrigin) throw Error('Please use the original Padel Labs link.')
   return h
 }
 
@@ -97,10 +90,7 @@ export async function Connect({ authorization }: { authorization?: URLSearchPara
       redirect(setupPath + '/email?failed=1')
     let ok = false
     try {
-      const next = new URL(
-        await signIn('resend', { redirect: false, email: address, redirectTo: target }),
-        MCP_ORIGIN,
-      )
+      const next = new URL(await signIn('resend', { redirect: false, email: address, redirectTo: target }))
       ok = next.pathname.endsWith('/verify-request') && !next.searchParams.has('error')
     } catch {
       ok = false
@@ -231,7 +221,7 @@ export async function Connect({ authorization }: { authorization?: URLSearchPara
               month: 'short',
               year: 'numeric',
             })}
-            . {query ? 'Manage access at admin.padelnachos.com/mcp/chatgpt.' : ''}
+            . {query ? 'Manage access at admin.padellabs.tech/mcp/chatgpt.' : ''}
           </small>
           {linked && (
             <details>
