@@ -12,6 +12,7 @@ import {
   type ShotMapPublication,
 } from '@/lib/lab-vision/shot-map-publication'
 import { requireField, sha } from './standard14'
+import { verifySupplementalBall } from './supplemental-ball'
 import type { Report } from './report'
 
 type Target = {
@@ -122,7 +123,12 @@ export async function verifyRecording(report: Report, row: Target) {
     continuation = page.NextContinuationToken
   } while (continuation)
   requireField(expected.size === 0, 'Upload all measured results before importing the report.')
-  return { job_id: report.jobId, setup: r.setup, manifest, receipt: r, base }
+  const verifiedBall = b.delivery.supplementalBall === undefined
+    ? undefined
+    : await verifySupplementalBall(
+        b.delivery.supplementalBall, report.file.includeBallTracking, r, manifestBytes, get
+      )
+  return { job_id: report.jobId, setup: r.setup, manifest, receipt: r, base, verifiedBall }
 }
 
 type Local = NonNullable<Awaited<ReturnType<typeof verifyRecording>>>

@@ -3,7 +3,9 @@ import { isDeepStrictEqual as same } from 'node:util'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { videoUuid } from '@/lib/scouting/match-video'
 import { compile } from './ultra.mjs'
-import { loadResearch, replayResearch } from './research'
+import { loadResearch, replayResearch, ResearchError } from './research'
+import type { SupplementalBall } from './supplemental-ball'
+import { verifiedHistory } from './correction-history'
 
 export class ImportError extends Error {}
 export function requireField(condition: unknown, message: string): asserts condition {
@@ -23,6 +25,7 @@ type Bundle = {
 type Delivery = {
   jobId: string
   mediaETag: string
+  supplementalBall?: SupplementalBall
   parent?: { digest: string; freeze: string }
   local?: { attemptId: string; receipt: string }
 }
@@ -66,6 +69,7 @@ export function evidence14(b: ReturnType<typeof open14>, analysis: ReturnType<ty
       /^"[a-f0-9]{32}(?:-[1-9]\d*)?"$/i.test(d.mediaETag) &&
       (!d.parent || (hex.test(d.parent.freeze) && hex.test(d.parent.digest))) &&
       (!d.local || (videoUuid.test(d.local.attemptId) && hex.test(d.local.receipt))) &&
+      (d.supplementalBall === undefined || (d.local && chart.videoSetup?.includeBallTracking === false)) &&
       chart.videoSetup?.upload === 'existing' &&
       chart.source?.processedVideoId &&
       hex.test(chart.source.sha256) &&
@@ -104,7 +108,8 @@ export async function archive14(id: string, evidence: Evidence14) {
   let original
   if (prior) {
     const raw = JSON.stringify(prior.b)
-    const { c, b, summary } = replayResearch(id, raw)
+    const active = replayResearch(id, raw)
+    const { c, b, summary } = active
     requireField(
       !prior.s.provisional &&
         !summary.provisional &&
@@ -145,7 +150,15 @@ export async function archive14(id: string, evidence: Evidence14) {
         sha(admin) === sums['admin.json'],
       'Unable to verify the complete original freeze.'
     )
-    original = { research: raw, analysis, admin }
+    try {
+      const history = await verifiedHistory(active)
+      original = { research: raw, analysis, admin, ...(history.length && { history }) }
+    } catch (error) {
+      if (error instanceof ResearchError) throw new ImportError(error.message)
+      throw error
+    }
   }
-  return gzipSync(JSON.stringify({ version: 1, packet, original }), { level: 4 })
+  const archive = gzipSync(JSON.stringify({ version: 1, packet, original }), { level: 4 })
+  requireField(archive.length <= 16_000_000, 'The full Ultra history exceeds the report archive limit.')
+  return archive
 }
