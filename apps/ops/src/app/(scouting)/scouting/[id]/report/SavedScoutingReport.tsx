@@ -5,6 +5,8 @@ import {useMatchOpening} from "../../MatchOpening";
 import UltraImport from "./UltraImport";
 import ShareReport from "./ShareReport";
 import MethodologyGuide from "@/components/scouting/MethodologyGuide";
+import { scoutVersion } from "@/lib/scouting/scout-version";
+import ReportQuality from "./view/ReportQuality";
 import ReportTrail from "./view/ReportTrail";
 import { useRouter } from "next/navigation";
 import type {InitialReport} from "@/lib/scouting/report-session";
@@ -143,6 +145,8 @@ export default function SavedScoutingReport({
   }, [matchId, manual, liveReview, attempt, initialReport]);
   const data = useMemo(() => report ? reportView(report, context, methodology) : null, [report, context, methodology]);
   const [coverageOpen, setCoverageOpen] = useState(false);
+  const ultraVersion = report && data?.finished && !manual && !liveReview ? scoutVersion(report) : undefined;
+  const showQuality = canViewCoverage && !manual && !liveReview && data?.finished === true;
   const closeCoverage = canViewCoverage && coverageOpen ? () => setCoverageOpen(false) : undefined;
   const pbp = officialPoints(context),
     hasMatch = (context.players?.length ?? 0) > 0,
@@ -229,6 +233,8 @@ export default function SavedScoutingReport({
           manual={manual}
           tournament={manual ? privateMatch?.tournament_label : context.meta.tournament}
           finished={data?.finished}
+          ultraVersion={ultraVersion}
+          onQuality={showQuality ? () => setCoverageOpen(true) : undefined}
           status={loading || error ? "" : manual ? ["Private scouting", privateMatch?.match_date].filter(Boolean).join(" · ")
             : data ? data.finished ? "Scouted" : "Scouting in progress"
             : hasMatch ? pbp.length ? "PBP available · Not scouted" : "Official match · Not scouted" : ""}
@@ -293,6 +299,9 @@ export default function SavedScoutingReport({
           reviewContext={{matchId,manual,userId,reportRevision:report.source==="video"?report.revision:undefined}}
           onScopeChange={setScope}
           onCloseCoverage={closeCoverage}
+          quality={showQuality && closeCoverage ? (
+            <ReportQuality ultraVersion={ultraVersion} key={matchId + ':' + report.revision} data={data} matchId={matchId} revision={report.revision} />
+          ) : undefined}
         />
       ) : hasMatch ? (
         <PbpInsightsView onCloseCoverage={closeCoverage} reviewContext={{matchId,manual,userId}} matchId={manual ? undefined : matchId} context={context} onScopeChange={setScope} />

@@ -8,4 +8,5 @@ export function MatchInsightsView(props: {
   reviewContext?: {matchId:string;manual:boolean;userId:string;reportRevision?:number;shareToken?:string};
   onScopeChange: (scope:string) => void;
   onCloseCoverage?: () => void;
+  quality?: ReactNode;
 }): ReactNode;

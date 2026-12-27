@@ -32,10 +32,10 @@ it('opens the saved extension insights without posting or creating admin scoutin
  expect(coverage.getAttribute('aria-haspopup')).toBe('dialog')
  fireEvent.click(coverage)
  expect(settings.open).toBe(false)
- expect(screen.getByRole('dialog',{name:'Data coverage'})).toBeTruthy()
+ expect(screen.getByRole('dialog',{name:'Data quality'})).toBeTruthy()
  expect(screen.getByText(/The score includes a starting score/)).toBeTruthy()
- fireEvent.click(screen.getByRole('button',{name:'Close data coverage'}))
- expect(screen.queryByRole('dialog',{name:'Data coverage'})).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:'Close data quality'}))
+ expect(screen.queryByRole('dialog',{name:'Data quality'})).toBeNull()
  expect(screen.getByRole('button',{name:'Overview'}).getAttribute('aria-pressed')).toBe('true')
  fireEvent.click(screen.getByLabelText('Export match data'));expect(screen.getByRole('button',{name:'All match data (JSON)'})).toBeTruthy()
  fireEvent.click(screen.getByLabelText('Export match data'))
@@ -132,4 +132,80 @@ it.each(['Data coverage','Reports'])('ignores retired tab %s for viewers includi
  expect(screen.queryByRole('button',{name:'Data coverage'})).toBeNull()
  expect(screen.queryByRole('dialog',{name:'Data coverage'})).toBeNull()
  expect(screen.queryByText('Reports')).toBeNull()
+})
+
+it('opens full-match quality from Scouted, loads evidence on demand and links only timed gaps', async () => {
+  const matchId = 'c087ef11-0737-4311-b381-d5d116eabe36'
+  const video = 'ff03d90e-0b16-43f3-a70e-b9bc36b39019'
+  const run = '144ab864-139e-4164-818b-a13e1861affa'
+  const uploaded = (time: number) => ({ ...snap(time), documentId: run, videoId: video, mediaId: 'upload:' + video })
+  const session = { ...row, document: { ...row.document, captureMode: 'video', label: 'LabVision Ultra 1.4 / ' + run,
+    setup: { ...row.document.setup, processedVideoId: video },
+    rallies: [{ ...row.document.rallies[0], start: uploaded(100), end: uploaded(110) }],
+  } }
+  const fetch = vi.fn(async (url: string) => {
+    if (url.includes('/quality?')) return Response.json({
+      video: true, tracking: true, source: 'ultra14', sample: [{ label: 'Winning pair', known: 7, total: 7 }, { label: 'Ending type', known: 5, total: 7 }],
+    })
+    return Response.json({ result: null })
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(createElement(SavedScoutingReport, {
+    matchId, canViewCoverage: true, initialReport: { session, source: 'video', canResume: false },
+  }))
+  const trigger = await screen.findByRole('button', { name: /Scouted · Ultra 1.4 · View data quality/ })
+  expect(within(trigger).getByText('Ultra 1.4')).toBeTruthy()
+  expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
+  const requests = () => fetch.mock.calls.filter(([url]) => url.includes('/quality?'))
+  expect(requests()).toHaveLength(0)
+  fireEvent.click(trigger)
+  const dialog = within(screen.getByRole('dialog', { name: 'Data quality' }))
+  const agreement = await dialog.findByText('Sample agreement', { selector: 'summary span' })
+  expect(dialog.queryByText('Compare with official records')).toBeNull()
+  expect(dialog.queryByText('Data sources')).toBeNull()
+  const guideButton = dialog.getByRole('button', { name: 'How to read data quality' })
+  fireEvent.click(guideButton)
+  const guide = screen.getByRole('dialog', { name: 'Reading data quality' })
+  for (const range of ['90 and above', '75 to under 90', 'Below 75']) expect(within(guide).getByText(range)).toBeTruthy()
+  fireEvent.click(within(guide).getByRole('button', { name: 'Got it' }))
+  expect(guide.hasAttribute('open')).toBe(false)
+  fireEvent.click(guideButton)
+  fireEvent(guide, new Event('cancel', { cancelable: true }))
+  expect(guide.hasAttribute('open')).toBe(false)
+  expect(screen.getByRole('dialog', { name: 'Data quality' })).toBeTruthy()
+  const fields = dialog.getByText('Field coverage', { selector: 'summary span' })
+  const classification = dialog.getByText(/Shot classifications ·/)
+  expect(dialog.getByRole('button', { name: 'About Shots classified' })).toBeTruthy()
+  expect(dialog.getByRole('button', { name: 'About Minutes covered' })).toBeTruthy()
+  for (const control of [agreement, fields, classification]) expect(control.closest('details')?.open).toBe(false)
+  expect(classification.closest('details')?.parentElement?.closest('details')).toBe(fields.closest('details'))
+  fireEvent.click(agreement)
+  expect(agreement.closest('details')?.open).toBe(true)
+  expect(dialog.getByText('71.4%')).toBeTruthy()
+  expect(dialog.getByText('5 / 7')).toBeTruthy()
+  const hint = dialog.getByRole('button', { name: 'About Winning pair' })
+  fireEvent.focus(hint)
+  expect(dialog.getByRole('tooltip').textContent).toContain('7 of 7 sampled rallies matched')
+  fireEvent.blur(hint)
+  expect(dialog.queryByRole('tooltip')).toBeNull()
+  expect(dialog.getByText('Tracking complete')).toBeTruthy()
+  expect(requests()).toHaveLength(1)
+  fireEvent.click(fields)
+  expect(fields.closest('details')?.open).toBe(true)
+  expect(classification.closest('details')?.open).toBe(false)
+  fireEvent.click(dialog.getByText(/Missing fields/))
+  expect(dialog.getByRole('link', { name: /Review point 1 · Serve direction/ }).getAttribute('href'))
+    .toBe('/scouting/' + matchId + '/report?point=last')
+  fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Overview' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+it('keeps the Scouted status read-only for a viewer without coverage access', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ result: null })))
+  render(createElement(SavedScoutingReport, {
+    matchId: 'viewer', initialReport: { session: row, source: 'video', canResume: false },
+  }))
+  expect(await screen.findByText('Scouted')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /View data quality/ })).toBeNull()
 })

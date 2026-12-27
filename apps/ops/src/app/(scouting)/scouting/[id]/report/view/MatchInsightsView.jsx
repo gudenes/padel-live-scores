@@ -330,7 +330,7 @@ function Panel({ title, sub, children, className = "" }) {
     </section>
   );
 }
-export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, shared = false, pregameMatchId, reviewContext, matchFinished = data.finished }) {
+export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, quality, shared = false, pregameMatchId, reviewContext, matchFinished = data.finished }) {
   const [pregameStore]=useState(createPregameStore);
   const sharedVideo=useSharedVideo(shared?reviewContext?.shareToken:undefined,data.processedVideoId);
   const [focusedPlayer,setFocusedPlayer]=useState(null);
@@ -880,7 +880,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, shared
           )}
         </div>
         {!shared && onCloseCoverage && (
-          <CoverageDialog onClose={onCloseCoverage}>
+          <CoverageDialog onClose={onCloseCoverage} title={quality ? "Data quality" : undefined}>
         {data.partial && (
           <p className="coverageNotice">
             {data.finished ? "Scouting completed" : "Scouting in progress"}
@@ -889,7 +889,8 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, shared
             {data.hasScoreAdjustments && <>{data.scoreOnlyPoints > 0 ? " " : ""}The score includes a starting score or manual corrections; these do not add recorded points or player statistics.</>}
           </p>
         )}
-              <Panel title="Two sources, clearly separated">
+            {quality || (
+              <Panel title="Data sources">
                 <div className="seg">
                   <button
                     className="ui-btn" data-size="sm" data-variant={source==="scout"?"primary":"ghost"} aria-pressed={source==="scout"}
@@ -951,33 +952,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, shared
                   observations.
                 </p>
               </Panel>
-              <Panel title="What we can build now">
-                <div className="capgrid">
-                  {[
-                    [
-                      "From PBP",
-                      "Score progression · point runs · breaks · pressure moments · service/return team results",
-                    ],
-                    [
-                      "From scouting",
-                      "Team summary · Player Score · assists · smash effectiveness · outcome / finishing-stroke filters",
-                    ],
-                    [
-                      "With Expert taps",
-                      "Tracked rally length · hitter sequences · inferred cross-court / line direction",
-                    ],
-                    [
-                      "Needs new capture",
-                      "Ball landing heatmaps · exact trajectories · forehand/backhand splits · net occupancy",
-                    ],
-                  ].map(([l, v]) => (
-                    <div key={l}>
-                      <h3>{l}</h3>
-                      <p>{v}</p>
-                    </div>
-                  ))}
-                </div>
-              </Panel>
+            )}
           </CoverageDialog>
         )}
         <footer>
