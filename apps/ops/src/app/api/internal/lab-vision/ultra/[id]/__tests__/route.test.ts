@@ -455,6 +455,14 @@ describe('Ultra 1.4 first reports', () => {
     b.files['analysis.json'] = gzipSync('{}').toString('base64')
     expect(() => readReport(id, b)).toThrow(/file differs/)
   })
+  it('refuses unverified supplemental data and a correction without a stored parent', async () => {
+    const c = currentChart()
+    Object.assign(c.delivery, { supplementalBall: { reviewed: true } })
+    expect((await request('publish', pack14(c))).status).toBe(400)
+    const edited = { ...currentChart(), postBenchmark: true, parentRunId: randomUUID() }
+    expect((await request('publish', pack14(edited))).status).toBe(400)
+    expect(inserted()).toHaveLength(0)
+  })
   it('keeps research, incomplete, unreviewed and mismatched reports out of player totals', async () => {
     const b = pack14()
     const c = currentChart()

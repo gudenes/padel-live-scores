@@ -1,3 +1,4 @@
+import { reviewedDelivery } from './correction-history'
 import { evidence14, open14, requireField, sha } from './standard14'
 export { ImportError } from './standard14'
 import { isDeepStrictEqual as same } from 'node:util'
@@ -30,7 +31,7 @@ export function readReport(id: string, input: unknown) {
       b.format === 'labvision-ultra/' + c.version &&
       c.purpose === 'first-report' &&
       !c.benchmark &&
-      !c.postBenchmark &&
+      reviewedDelivery(c, !!modern) &&
       c.fullCoverage === true,
     'Only complete first reports can be published.'
   )
@@ -127,6 +128,15 @@ export function checkTarget(report: Report, row: SavedTarget | undefined) {
     'Video timing, player links or court setup differ from this report.'
   )
   const m = validateViewerManifest(row.manifest, s)
+  const supplement = report.evidence?.delivery.supplementalBall
+  const requested = v.includeBallTracking
+  if (supplement !== undefined) {
+    requireField(
+      requested === false && report.evidence?.delivery.local && same(row.verifiedBall, supplement),
+      'A verified local measurement is required for supplemental ball tracking.'
+    )
+  }
+  const measured = supplement === undefined ? requested : true
   requireField(
     !m.partial &&
       m.end === s.duration &&
@@ -135,9 +145,9 @@ export function checkTarget(report: Report, row: SavedTarget | undefined) {
       m.movement.timebase === 'source-video-seconds' &&
       m.activity?.version === 1 &&
       m.players.every((p: { key: string }) => m.performance?.[p.key]?.observed_s > 0) &&
-      s.includeBallTracking === v.includeBallTracking &&
-      m.includeBallTracking === v.includeBallTracking &&
-      (!v.includeBallTracking || (m.ballEngine && m.racketEngine)),
+      s.includeBallTracking === measured &&
+      m.includeBallTracking === measured &&
+      (!measured || (m.ballEngine && m.racketEngine)),
     'Check the full analysis, tracking coverage and requested ball detection.'
   )
 }

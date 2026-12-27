@@ -450,6 +450,25 @@ export async function loadResearch(id: string) {
   check(b.freeze === s.freeze && same(b.held, s.held), 'Report index mismatch.')
   return { s, b, c }
 }
+// These objects are written by the correction workflow before switching the active index.
+// Always derive their keys from the stored child, never from a client-supplied path.
+export async function researchParent(id: string, digest: string) {
+  const key = dataKey(id, digest)
+  const [index, data, decisions] = await Promise.all([
+    get(root + 'versions/' + id + '/' + digest + '.json', 50000),
+    get(key),
+    get(root + 'decisions/' + id + '/' + digest + '.json'),
+  ])
+  check(index && data && hash(data.raw) === digest, 'Missing or changed correction history.')
+  const prior = replayResearch(id, data.raw)
+  const saved = JSON.parse(index.raw)
+  check(
+    same(saved, { ...prior.summary, published: saved.published }) && typeof saved.published === 'string',
+    'The saved correction index differs from its report.',
+  )
+  return { prior, raw: data.raw, index: index.raw, decisions: decisions?.raw }
+}
+
 export async function importResearch(id: string, raw: string, write: boolean, receipt: string | null) {
   const { c, b, summary: s } = replayResearch(id, raw)
   check(!write || receipt === s.digest, 'Preview this exact research report before publishing.')
