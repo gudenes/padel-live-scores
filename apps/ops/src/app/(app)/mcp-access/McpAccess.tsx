@@ -1,6 +1,7 @@
 'use client'
 import {useEffect,useState} from 'react'
 import '../team-access/access.css'
+import ChatGPTInvitations from './ChatGPTInvitations'
 type Grant={id:string;email:string;token_prefix:string;expires_at:string;revoked_at:string|null;last_used_at:string|null}
 async function fetchAccess(){
  const response=await fetch('/api/internal/mcp-access',{cache:'no-store'})
@@ -36,11 +37,14 @@ export default function McpAccess(){
  return <section className="access-page">
   <h1>MCP data access</h1>
   <p className="intro">Give selected people read-only access to sports data from their AI tools. This does not give them access to the admin.</p>
+  <ChatGPTInvitations/>
+  <details open={!!credential}><summary>Analyst access · includes private scouting data</summary>
+  <p>Only grant this broader access to approved analysts. For the ChatGPT pilot use the complimentary invitation above.</p>
   {!configured&&<p role="status">The MCP database connection is not configured yet. Tokens will work after setup is complete.</p>}
-  <div className="ui-panel access-form"><h2>Connect Claude or ChatGPT</h2><p>Server URL: <code>https://admin.padelnachos.com/api/mcp</code></p><p>Choose OAuth authentication and automatic client registration. Sign in with the invited email, then approve read-only access. No client ID, client secret, or copied token is needed.</p></div>
+  <div className="ui-panel access-form"><h2>Analyst server for Claude or ChatGPT</h2><p>Server URL: <code>https://admin.padelnachos.com/api/mcp</code></p><p>Choose OAuth authentication and automatic client registration. Sign in with the invited email, then approve read-only access. No client ID, client secret, or copied token is needed.</p></div>
   <form className="ui-panel access-form" onSubmit={e=>{e.preventDefault();void change(email.trim().toLowerCase(),'grant')}}>
    <div className="access-fields"><label>Invitee email<input className="ui-input" type="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>
-    <button className="ui-btn" data-variant="primary" disabled={busy}>Grant read-only access</button></div>
+    <button className="ui-btn" data-variant="primary" disabled={busy}>Grant analyst access</button></div>
    <p className="role-description">For Claude and ChatGPT, share the server URL below. They sign in with this invited email and approve read-only access. No invitation email is sent. Tokens are available for other MCP clients.</p>
   </form>
   <p className="access-message" role="status">{message}</p>
@@ -62,5 +66,6 @@ export default function McpAccess(){
    </div>})}
   </div>
   <p className="preview-note">Sports data includes player profiles, matches, scores, rankings, statistics, scouting records, teams and equipment. Account credentials, staff identities and internal notes are excluded. Queries cannot edit records. Requests are limited to 60 per minute per token, with up to 200 rows per query; larger datasets can be paginated.</p>
+  </details>
  </section>
 }
