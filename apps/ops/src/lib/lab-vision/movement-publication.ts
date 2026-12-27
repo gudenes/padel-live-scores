@@ -1,3 +1,7 @@
+import { appendFrames, profileMovement, type TimedRally } from '../scouting/intelligence/profile-movement'
+import { linkedTrack } from '../scouting/tracking-roster'
+import { matchTactics } from '../scouting/intelligence/player-tactics'
+import { profileRallies, type WithRallies } from '../scouting/intelligence/profile-rallies'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -36,17 +40,18 @@ export const localReportDir = () => join(process.cwd(), '.next', 'cache', 'movem
 export function reportStore(directory?: string) {
   const storage = directory ? null : videoStorage()
   const key = (version: string, part: string) => {
-    if (!/^[a-f0-9]{64}$/.test(version) || !/^(overview|player-[0-3])$/.test(part))
+    if (!/^[a-f0-9]{64}$/.test(version) || !/^(overview|player-[0-3]|profile-v1)$/.test(part))
       throw Error('Invalid movement report')
     return version + '/' + part + '.json.gz'
   }
   return {
-    async read(version: string, part: string) {
+    async read(version: string, part: string, abortSignal?: AbortSignal) {
       const path = key(version, part)
       try {
         if (!storage) return await readFile(join(directory!, path))
         const obj = await storage.client.send(
           new GetObjectCommand({ Bucket: storage.Bucket, Key: 'movement-reports/' + path }),
+          { abortSignal },
         )
         return Buffer.from(await obj.Body!.transformToByteArray())
       } catch (error) {
@@ -85,6 +90,7 @@ export function reportStore(directory?: string) {
 async function sourceData(job: Job, m: AnalysisManifest, sourceDir?: string) {
   const { prefix } = job.result.viewer
   const keys = m.players.map((p) => p.key)
+  const frames = Object.fromEntries(keys.map((key) => [key, [] as Parameters<typeof appendFrames>[0]]))
   const loads = Object.fromEntries(keys.map((key) => [key, createLoadTrack(key)]))
   const source: MovementData = { data: {}, motion: {} }
   for (const key of keys) {
@@ -121,6 +127,7 @@ async function sourceData(job: Job, m: AnalysisManifest, sourceDir?: string) {
       for (const { chunk, rows } of parts)
         for (const key of keys) {
           loads[key].append(rows)
+          appendFrames(frames[key], rows, key)
           source.data[key].push(...chunk.data[key])
           source.motion[key].push(...chunk.motion[key])
         }
@@ -128,7 +135,7 @@ async function sourceData(job: Job, m: AnalysisManifest, sourceDir?: string) {
   } finally {
     storage?.client.destroy()
   }
-  return { ...source, loads }
+  return { ...source, loads, frames }
 }
 
 type Options = { directory?: string; sourceDir?: string; expectedVersion?: string }
@@ -160,8 +167,9 @@ export async function publishMovement(jobId: string, options: Options = {}) {
 async function publish(row: PublicationSource, version: string, options: Options) {
   const store = reportStore(options.directory)
   try {
-    // Write overview last. It is the completion marker for this exact revision.
-    if (await store.read(version, 'overview')) return { version, reused: true }
+    // The existing overview remains valid if only the player summary needs backfilling.
+    const existing = await store.read(version, 'overview')
+    if (existing && (await store.read(version, 'profile-v1'))) return { version, reused: true }
     const manifest: AnalysisManifest = {
       ...row.result.viewer.manifest,
       scoutingAlignment: { version: 1, offsetSeconds: 0, method: 'source-video-seconds' },
@@ -186,6 +194,32 @@ async function publish(row: PublicationSource, version: string, options: Options
     )
     const intervals = movementIntervals(manifest, points)
     const source = await sourceData(row, manifest, options.sourceDir)
+    // Build profile summaries from the very same saved match and tracking revision.
+    // Keep scout roles separate from camera order. Never infer identity by slot alone.
+    const tactics: WithRallies = matchTactics(
+      report.model.tracking.timeline,
+      row.document as Parameters<typeof matchTactics>[1],
+    ) as WithRallies
+    const saved = new Map(tactics[profileRallies]?.map((p) => [p.id, p]))
+    const windows: TimedRally[] = points
+      .flatMap((p) => {
+        const rally = saved.get(p.id)
+        return rally && p.start != null && p.end != null ? [{ ...rally, start: p.start, end: p.end }] : []
+      })
+      .sort((a, b) => a.start - b.start)
+    const players = row.players.map((player, slot) => {
+      const track = linkedTrack(player, slot, manifest.players)
+      if (!track) return null
+      const k = track.key
+      return {
+        id: player.id,
+        movement: profileMovement(source.frames[k], source.data[k], source.motion[k], windows, slot),
+      }
+    })
+    if (existing) {
+      await store.write(version, 'profile-v1', { version, players })
+      return { version, reused: true, profileAdded: true }
+    }
     const playerBytes = []
     for (const [index, track] of manifest.players.entries()) {
       const detail = buildPlayerReport(manifest, points, track, source, intervals)
@@ -193,6 +227,7 @@ async function publish(row: PublicationSource, version: string, options: Options
     }
     const overview = buildOverview(manifest, row.players, source, intervals, points)
     const overviewBytes = await store.write(version, 'overview', overview)
+    await store.write(version, 'profile-v1', { version, players })
     return {
       version,
       reused: false,

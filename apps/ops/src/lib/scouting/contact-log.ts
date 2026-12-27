@@ -3,6 +3,7 @@ import type {TimelinePoint} from './tracking'
 
 type Confidence='high'|'medium'|'low'
 type Contact={
+  touchIndex?:number
   player:number
   shot?:Shot
   side?:ShotSide
@@ -43,7 +44,7 @@ export function contactLog(points:TimelinePoint[],rallies:ContactRally[]){
     const attempts=new Map(r?.attempts?.filter(a=>a.touchIndex!==undefined).map(a=>[a.touchIndex,a]))
     const contacts:Contact[]=(r?.touches??[]).map((t,index)=>{
       const a=annotations.get(index),smash=attempts.get(index)
-      return {player:t.player,order:t.order,t:t.snapshot?.time,shot:smash?'smash':a?.shot,smashType:smash?.smashType,side:a?.side,returnType:a?.returnType,confidence:a?.confidence}
+      return {touchIndex:index,player:t.player,order:t.order,t:t.snapshot?.time,shot:smash?'smash':a?.shot,smashType:smash?.smashType,side:a?.side,returnType:a?.returnType,confidence:a?.confidence}
     })
     // Only merge adjacent matching identities. A missing tap must never shift
     // the final classification onto someone else's stroke.
