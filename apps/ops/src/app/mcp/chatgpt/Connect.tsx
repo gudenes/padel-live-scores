@@ -15,7 +15,7 @@ import {
 import { connected, disconnect } from '@/lib/mcp/account'
 import { check } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
-import { Setup, Submit } from './Controls'
+import { Setup, Submit, PasswordLogin } from './Controls'
 
 async function verifyOrigin() {
   const h = await headers()
@@ -191,7 +191,8 @@ export async function Connect({ authorization }: { authorization?: URLSearchPara
                 </form>
               </details>
             )}
-            {!googleReady && !emailReady ? (
+            {configured && <PasswordLogin target={target} />}
+            {!configured ? (
               <>
                 <small role="status">Sign-in is unavailable on this server.</small>
               </>

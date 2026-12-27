@@ -339,3 +339,28 @@
   accent-color: #688811;
   margin-top: 3px;
 }
+
+.pc-wrap footer {
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.pc-wrap footer a {
+  color: inherit;
+  text-underline-offset: 4px;
+  padding: 6px 0;
+}
+.pc-wrap footer a:hover {
+  color: white;
+  text-decoration: underline;
+}
+.pc-card label {
+  display: block;
+  margin-top: 12px;
+}
+.pc-card h3 {
+  margin: 20px 0 4px;
+  font-size: 16px;
+}
+.pc-card h3 + p {
+  margin-top: 6px;
+}

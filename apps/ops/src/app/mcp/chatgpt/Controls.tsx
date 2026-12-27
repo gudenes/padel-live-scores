@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { signIn } from 'next-auth/react'
 import { useFormStatus } from 'react-dom'
 import { resource, setupPath } from '@/lib/mcp/channel'
 
@@ -170,5 +171,66 @@ export function Setup({
         </p>
       </details>
     </>
+  )
+}
+
+export function PasswordLogin({ target }: { target: string }) {
+  const [failed, setFailed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  return (
+    <details>
+      <summary>Sign in with a password</summary>
+      <form
+        onSubmit={async (event) => {
+          event.preventDefault()
+          if (busy) return
+          setBusy(true)
+          setFailed(false)
+          const data = new FormData(event.currentTarget)
+          try {
+            const result = await signIn('credentials', {
+              redirect: false,
+              redirectTo: target,
+              email: String(data.get('email')),
+              password: String(data.get('password')),
+            })
+            if (result?.ok && !result.error && result.url) {
+              window.location.assign(target)
+              return
+            }
+          } catch {
+            // Keep the original OAuth request available for a retry.
+          }
+          setFailed(true)
+          setBusy(false)
+        }}
+      >
+        <label>
+          Email address
+          <input
+            className="ui-input"
+            type="email"
+            name="email"
+            autoComplete="username"
+            required
+            maxLength={254}
+          />
+        </label>
+        <label>
+          Password
+          <input
+            className="ui-input"
+            type="password"
+            name="password"
+            autoComplete="current-password"
+            required
+          />
+        </label>
+        <button className="ui-btn" data-variant="primary" type="submit" disabled={busy}>
+          {busy ? 'Signing in…' : 'Sign in'}
+        </button>
+        {failed && <small role="alert">Couldn’t sign in. Check your details or try again later.</small>}
+      </form>
+    </details>
   )
 }

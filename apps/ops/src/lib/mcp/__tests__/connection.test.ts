@@ -49,6 +49,7 @@ it('offers the real Google and email forms without claiming a connection', async
   const html = await view()
   expect(html).toContain('Continue with Google')
   expect(html).toContain('Send sign-in link')
+  expect(html).toContain('Sign in with a password')
   expect(html).not.toContain('Local preview')
   expect(html).not.toContain('Allow read-only access')
   expect(fake.signIn).not.toHaveBeenCalled()

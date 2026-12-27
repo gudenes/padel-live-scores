@@ -11,7 +11,8 @@ function challenge(channel: Channel) {
     : 'Bearer resource_metadata="https://admin.padelnachos.com/.well-known/oauth-protected-resource/api/mcp", scope="sports:read"'
 }
 export async function postMcp(request: Request, channel: Channel) {
-  if (request.headers.has('origin') && !hasAdminRequestOrigin(request))
+  const chatOrigin = channel === 'chatgpt' && request.headers.get('origin') === 'https://chatgpt.com'
+  if (request.headers.has('origin') && !chatOrigin && !hasAdminRequestOrigin(request))
     return Response.json({ error: 'Invalid origin.' }, { status: 403 })
   try {
     // Never downgrade invalid, expired or revoked credentials to anonymous.
