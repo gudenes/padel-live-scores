@@ -3,7 +3,7 @@ import {useEffect,useState,useTransition} from 'react'
 import {useRouter} from 'next/navigation'
 import {catalogFilters,catalogUrl,type CatalogFilters} from '@/lib/scouting/match-catalog'
 
-export default function WatchlistFilter({userId,filters}:{userId:string;filters:CatalogFilters}){
+export default function WatchlistFilter({userId,filters,compact=false}:{userId:string;filters:CatalogFilters;compact?:boolean}){
  const router=useRouter(),[pending,startTransition]=useTransition(),[error,setError]=useState('')
  const key='pn-admin-favourite-players:'+userId
  function readPlayers(){
@@ -27,5 +27,5 @@ export default function WatchlistFilter({userId,filters}:{userId:string;filters:
    setError('');startTransition(()=>router.push(href,{scroll:false}))
   }catch{setError('Could not read your watchlist in this browser.')}
  }
- return <><button type="button" className="ui-btn" data-variant={filters.watchlist?'primary':'ghost'} aria-pressed={!!filters.watchlist} disabled={pending} onClick={toggle}>My Watchlist</button>{error&&<span role="alert">{error}</span>}</>
+ return <><button type="button" className="ui-btn" data-variant={!compact&&filters.watchlist?'primary':'ghost'} aria-pressed={!!filters.watchlist} disabled={pending} onClick={toggle}>{compact?'Watchlist':'My Watchlist'}</button>{error&&<span role="alert">{error}</span>}</>
 }

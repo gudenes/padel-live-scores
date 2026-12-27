@@ -3,7 +3,7 @@ import {catalogFilters,catalogUrl,loadMatchCatalog,MATCH_PAGE_SIZE} from '../mat
 const row=(n:number,scouted=false)=>({match_id:String(n),kind:'match',has_scouting:scouted,players:[{id:'a',name:'Catalog A',avatar_url:'photo-a',country:'AR',ranking:3}]})
 describe('paginated match catalog',()=>{
  it('defaults to all matches and bounds malformed filter/page input',()=>{
-  expect(catalogFilters({})).toEqual({assistant:'',tournamentQuery:'',playerName:'',outcome:'',from:'',to:'',round:'',tournament:'',tournamentLabel:'',watchlist:'',watched:'',mine:'',player:'',league:'',q:'',status:'',kind:'',scouting:'',scouter:'',date:'',page:1})
+  expect(catalogFilters({})).toEqual({category:'',events:'',assistant:'',tournamentQuery:'',playerName:'',outcome:'',from:'',to:'',round:'',tournament:'',tournamentLabel:'',watchlist:'',watched:'',mine:'',player:'',league:'',q:'',status:'',kind:'',scouting:'',scouter:'',date:'',page:1})
   expect(catalogFilters({page:'-7',status:'injected',kind:['private'],scouting:'bogus',date:'anything'})).toMatchObject({page:1,status:'',kind:'',scouting:'',date:''})
   expect(catalogFilters({page:'99999999'}).page).toBe(100000)
  })
@@ -127,4 +127,20 @@ it('uses saved scores for compact cards and calendar boundaries for Madrid dates
  expect(data.rows[0].cardSummary).toEqual({completed:true,failed:false,sets:[{a:6,b:2}]})
  expect(query.mock.calls[0][0]).toContain("::date+1)::timestamp at time zone 'Europe/Madrid'")
  expect(catalogFilters({date:'2026-02-31'}).date).toBe('')
+})
+
+it('round-trips gender and distinct tournaments, discards unrecognised values and paginates player results in Matches',async()=>{
+ const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222'
+ const filters=catalogFilters({category:'women',events:[a,'invalid',a,b].join(','),player:a,page:'2'})
+ expect(filters.events).toBe(a+','+b)
+ expect(catalogFilters({category:'invalid',events:'n/a'})).toMatchObject({category:'',events:''})
+ const url=new URL(catalogUrl(filters),'https://local.test')
+ expect(catalogFilters(Object.fromEntries(url.searchParams))).toEqual(filters)
+ const query=vi.fn().mockResolvedValue({rows:Array.from({length:25},(_,i)=>({...row(i),match_count:255}))})
+ const result=await loadMatchCatalog({query} as any,filters,{},true)
+ expect(result.total).toBe(255)
+ expect(result.rows).toHaveLength(24)
+ expect(query.mock.calls[0][1].slice(22)).toEqual(['women',[a,b]])
+ expect(query.mock.calls[0][1].slice(6,8)).toEqual([25,24])
+ expect(result.hasNext).toBe(true)
 })

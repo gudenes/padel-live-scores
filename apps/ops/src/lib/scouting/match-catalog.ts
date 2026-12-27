@@ -10,9 +10,10 @@ export function catalogFilters(params:Record<string,string|string[]|undefined>){
  const allowed=(key:string,values:string[])=>values.includes(text(key))?text(key):''
  const validDate=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value?value:''
  const watchlist=allowed('watchlist',['1'])
+ const events=typeof params.events==='string'?[...new Set(params.events.slice(0,370).split(',').filter(id=>/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)))].slice(0,10).join(','):''
  const rawPlayers=typeof params.watched==='string'?params.watched:''
  const watched=watchlist?[...new Set(rawPlayers.split(',').filter(id=>/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)))].slice(0,50).join(','):''
- return {tournamentQuery:text('tournamentQuery').trim(),assistant:allowed('assistant',['1']),playerName:text('playerName').trim(),outcome:allowed('outcome',['won','lost']) as ''|'won'|'lost',from:validDate(text('from')),to:validDate(text('to')),round:allowed('round',['final','semifinal','quarterfinal','round_of_16','round_of_32','round_of_64']),tournament:/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text('tournament'))?text('tournament'):'',tournamentLabel:typeof params.tournamentLabel==='string'?params.tournamentLabel.trim().slice(0,300):'',watchlist,watched,mine:allowed('mine',['1']),player:/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text('player'))?text('player'):'',league:allowed('league',LEAGUE_GROUPS.flatMap(g=>g.options.map(([value])=>value))),q:text('q').trim(),status:allowed('status',['finished','live','scheduled','walkover','retired']),
+ return {events,category:allowed('category',['men','women']),tournamentQuery:text('tournamentQuery').trim(),assistant:allowed('assistant',['1']),playerName:text('playerName').trim(),outcome:allowed('outcome',['won','lost']) as ''|'won'|'lost',from:validDate(text('from')),to:validDate(text('to')),round:allowed('round',['final','semifinal','quarterfinal','round_of_16','round_of_32','round_of_64']),tournament:/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text('tournament'))?text('tournament'):'',tournamentLabel:typeof params.tournamentLabel==='string'?params.tournamentLabel.trim().slice(0,300):'',watchlist,watched,mine:allowed('mine',['1']),player:/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text('player'))?text('player'):'',league:allowed('league',LEAGUE_GROUPS.flatMap(g=>g.options.map(([value])=>value))),q:text('q').trim(),status:allowed('status',['finished','live','scheduled','walkover','retired']),
   kind:allowed('kind',['match','private']),scouting:allowed('scouting',['scouted','unscouted','pending']),
   scouter:text('scouter').trim(),date:validDate(text('date')),
   page:Math.max(1,Math.min(100000,Number.parseInt(text('page')||'1')||1))}
@@ -25,6 +26,12 @@ export function catalogUrl(filters:CatalogFilters,changes:Partial<CatalogFilters
  return '/scouting'+(p.size?'?'+p:'?view=all')
 }
 // Page lightweight metadata first. Never fetch or replay every scouting document.
+// Keep the window and displayed page in the same order. Recent results precede upcoming fixtures.
+const CATALOG_ORDER=`case when sort_date is null then 3 else 0 end,
+ case when ($13::uuid is not null or $14='1') then case when match_status='live' then 0 when match_status='scheduled' then 1 else 2 end
+ else case when match_status='scheduled' then 1 else 0 end end,
+ case when match_status='scheduled' then sort_date end asc nulls last,
+ sort_date desc nulls last,match_id desc,kind`
 export const CATALOG_SQL=`with sessions as (
  select match_id,updated_at,updated_by,assigned_scouter_user_id,creator_user_id,score->>'phase' as scout_phase,'match'::text as kind,'video'::text as source from public.operator_video_scouting_sessions
  union all
@@ -34,21 +41,23 @@ export const CATALOG_SQL=`with sessions as (
  where not exists(select 1 from public.operator_video_scouting_sessions v where v.match_id=a.match_id)
  ), catalog as (
  select m.id as match_id,'match'::text as kind,m.scheduled_at as sort_date,m.scheduled_at as match_date,
- m.tournament_id,t.level as league_tier,m.status::text as match_status,m.duration,m.round,m.category,m.winner_pair,coalesce(t.name,'Tournament') as tournament_name,
+ m.tournament_id,t.level as league_tier,m.status::text as match_status,m.duration,m.round,m.category,m.winner_pair,coalesce(t.name,'Tournament') as tournament_name,t.location as tournament_location,t.country as tournament_country,
  null::jsonb as players,
  array[m.pair1_player1_id,m.pair1_player2_id,m.pair2_player1_id,m.pair2_player2_id] as player_ids,
  array[m.pair1_player1_name,m.pair1_player2_name,m.pair2_player1_name,m.pair2_player2_name] as player_names
  from public.matches m left join public.tournaments t on t.id=m.tournament_id
  union all
  select pm.id,'private',coalesce(pm.match_date::timestamptz,pm.created_at),pm.match_date::timestamptz,
- null::uuid,null,null,null,null,null,null::integer,coalesce(nullif(pm.tournament_label,''),'Private match'),pm.players,null::uuid[],null::text[]
+ null::uuid,null,null,null,null,null,null::integer,coalesce(nullif(pm.tournament_label,''),'Private match'),null::text,null::text,pm.players,null::uuid[],null::text[]
  from public.operator_manual_scouting_matches pm
  ), filtered as (
  select c.*,s.source,s.updated_at,s.updated_by,s.assigned_scouter_user_id,u.email as assigned_email,
  (s.match_id is not null) as has_scouting
  from catalog c left join sessions s on s.match_id=c.match_id and s.kind=c.kind
  left join public.users u on u.id=s.assigned_scouter_user_id
- where ($1='' or c.players::text ilike '%'||$1||'%' or array_to_string(c.player_names,' ') ilike '%'||$1||'%' or c.tournament_name ilike '%'||$1||'%' or exists(select 1 from public.players sp where sp.id=any(c.player_ids) and sp.name ilike '%'||$1||'%'))
+ where ($1='' or c.players::text ilike '%'||$1||'%' or array_to_string(c.player_names,' ') ilike '%'||$1||'%' or c.tournament_name ilike '%'||$1||'%' or c.tournament_location ilike '%'||$1||'%' or exists(select 1 from public.players sp where sp.id=any(c.player_ids) and (sp.name ilike '%'||$1||'%' or sp.display_name ilike '%'||$1||'%')))
+ and ($23='' or c.category::text=$23)
+ and ($24::uuid[] is null or c.tournament_id=any($24::uuid[]))
  and ($16::uuid is null or c.tournament_id=$16::uuid)
  and ($17='' or (c.kind='private' and c.tournament_name=$17))
  and ($2='' or c.match_status=$2) and ($3='' or c.kind=$3)
@@ -66,17 +75,21 @@ export const CATALOG_SQL=`with sessions as (
  and ($21='' or regexp_replace(lower(c.round),'[ _-]','','g')=any(case $21 when 'final' then array['final','finals','f'] when 'semifinal' then array['semifinal','semifinals','sf','1/2'] when 'quarterfinal' then array['quarterfinal','quarterfinals','quarter','qf','1/4'] when 'round_of_16' then array['roundof16','r16','1/8'] when 'round_of_32' then array['roundof32','r32','1/16'] when 'round_of_64' then array['roundof64','r64','1/32'] else array[]::text[] end))
  and ($22='' or strpos(lower(c.tournament_name),lower($22))>0)
  ), paged as materialized (
- select * from filtered order by case when ($13::uuid is not null or $14='1') then case when match_status='live' then 0 when match_status='scheduled' then 1 else 2 end else 0 end, case when ($13::uuid is not null or $14='1') and match_status='scheduled' then sort_date end asc nulls last, case when $13::uuid is null and $14<>'1' then (sort_date at time zone 'Europe/Madrid')::date end desc nulls last, case when $13::uuid is null and $14<>'1' then sort_date end asc nulls last, sort_date desc nulls last,match_id desc,kind limit $7 offset $8
- ) select f.*,coalesce(f.players,(select jsonb_agg(jsonb_build_object('id',p.id,'name',coalesce(p.name,f.player_names[slot.n],'Player TBC'),'avatar_url',p.avatar_url,'country',p.country,'ranking',p.ranking) order by slot.n) from generate_subscripts(f.player_ids,1) as slot(n) left join public.players p on p.id=f.player_ids[slot.n])) as players,
+ select *, count(*) over()::int as match_count from filtered order by ${CATALOG_ORDER} limit $7 offset $8
+ ) select f.*,coalesce(f.players,(select jsonb_agg(jsonb_build_object('id',p.id,'name',coalesce(p.name,f.player_names[slot.n],'Player TBC'),'display_name',nullif(p.display_name,''),'avatar_url',p.avatar_url,'country',p.country,'ranking',p.ranking) order by slot.n) from generate_subscripts(f.player_ids,1) as slot(n) left join public.players p on p.id=f.player_ids[slot.n])) as players,
  (select jsonb_agg(jsonb_build_object('a',st.pair1_games,'b',st.pair2_games) order by st.set_number) from public.sets st where st.match_id=f.match_id and f.kind='match') as official_sets,
+ (select jsonb_agg(jsonb_build_object('set',s.set_number,'winner',g.winner_pair,'tiebreak',g.is_tiebreak,
+    'server',case when g.server_player_id=any(f.player_ids[1:2]) then 1 when g.server_player_id=any(f.player_ids[3:4]) then 2 end))
+  from public.games g join public.sets s on s.id=g.set_id
+  where f.kind='match' and g.match_id=f.match_id and g.winner_pair in (1,2)) as game_results,
  (f.kind='match' and (exists(select 1 from public.match_points mp where mp.match_id=f.match_id) or exists(select 1 from public.games g where g.match_id=f.match_id and cardinality(g.points)>0))) as has_pbp
- from paged f order by case when ($13::uuid is not null or $14='1') then case when match_status='live' then 0 when match_status='scheduled' then 1 else 2 end else 0 end, case when ($13::uuid is not null or $14='1') and match_status='scheduled' then sort_date end asc nulls last, case when $13::uuid is null and $14<>'1' then (sort_date at time zone 'Europe/Madrid')::date end desc nulls last, case when $13::uuid is null and $14<>'1' then sort_date end asc nulls last, sort_date desc nulls last,match_id desc,kind`
+ from paged f order by ${CATALOG_ORDER}`
 
-export async function loadMatchCatalog(db:Pick<Pool,'query'>,filters:CatalogFilters,viewer:{id?:string;email?:string|null}={}){
+export async function loadMatchCatalog(db:Pick<Pool,'query'>,filters:CatalogFilters,viewer:{id?:string;email?:string|null}={},paginateAll=false){
  const {q,status,kind,scouting,scouter,date,page,league,mine,player,watchlist,watched}=filters
- const limited=filters.assistant!=='1'&&(!!player||watchlist==='1')
+ const limited=!paginateAll&&filters.assistant!=='1'&&(!!player||watchlist==='1')
  const size=limited?10:MATCH_PAGE_SIZE
- const result=await db.query(CATALOG_SQL,[q,status,kind,scouting,scouter,date,size+1,limited?0:(page-1)*size,league,mine,viewer.id??null,viewer.email??'',player||null,watchlist,watched?watched.split(','):[],filters.tournament||null,filters.tournamentLabel,filters.outcome,filters.from,filters.to,filters.round,filters.tournamentQuery])
+ const result=await db.query(CATALOG_SQL,[q,status,kind,scouting,scouter,date,size+1,limited?0:(page-1)*size,league,mine,viewer.id??null,viewer.email??'',player||null,watchlist,watched?watched.split(','):[],filters.tournament||null,filters.tournamentLabel,filters.outcome,filters.from,filters.to,filters.round,filters.tournamentQuery,filters.category,filters.events?filters.events.split(','):null])
  const rows=result.rows.slice(0,size),hasNext=!limited&&result.rows.length>size
  const ids=rows.filter(r=>r.has_scouting).map(r=>r.match_id)
  if(ids.length){
@@ -92,7 +105,7 @@ export async function loadMatchCatalog(db:Pick<Pool,'query'>,filters:CatalogFilt
    // Saved roster order must match the scouting timeline; catalog avatars stay attached by ID.
    row.avatars=Object.fromEntries(row.players.filter((p:any)=>p.id).map((p:any)=>[p.id,p.avatar_url]))
    const profiles=new Map(row.players.filter((p:any)=>p.id).map((p:any)=>[p.id,p]))
-   const players=session.players.map((p:any)=>{const profile=profiles.get(p.id) as any;return {...p,...(profile?{existingPlayerId:profile.existingPlayerId,avatar_url:profile.avatar_url,country:profile.country,ranking:profile.ranking}:{})}})
+   const players=session.players.map((p:any)=>{const profile=profiles.get(p.id) as any;return {...p,...(profile?{existingPlayerId:profile.existingPlayerId,display_name:profile.display_name,avatar_url:profile.avatar_url||p.avatar_url,country:profile.country||p.country,ranking:profile.ranking}:{})}})
    Object.assign(row,session,{players})
    // The video save transaction stores the score from the same revision.
    // Legacy documents without it still use the validated replay.
@@ -101,5 +114,5 @@ export async function loadMatchCatalog(db:Pick<Pool,'query'>,filters:CatalogFilt
    }
   }}
  }
- return {rows,hasNext}
+ return {rows,hasNext,total:Number(result.rows[0]?.match_count??0)}
 }

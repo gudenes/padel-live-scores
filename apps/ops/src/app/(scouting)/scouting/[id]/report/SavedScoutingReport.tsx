@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
+import {useMatchOpening} from "../../MatchOpening";
 import UltraImport from "./UltraImport";
 import ShareReport from "./ShareReport";
 import MethodologyGuide from "@/components/scouting/MethodologyGuide";
@@ -73,6 +74,11 @@ export default function SavedScoutingReport({
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [attempt, setAttempt] = useState(0);
+  const opening = useMatchOpening();
+  useEffect(() => {
+    if (loading) opening?.preparing(matchId);
+    else opening?.ready(matchId);
+  }, [loading, matchId, opening]);
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
