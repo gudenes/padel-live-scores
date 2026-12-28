@@ -1,4 +1,6 @@
 'use client'
+import { needsLightPplCrest } from '@/lib/ppl-crest'
+import crestStyles from '@/components/ppl/PplCrest.module.css'
 
 // Franchise page body: hero, division switch, totals, and three panels.
 //
@@ -308,7 +310,7 @@ function Crest({ name, url, color, size }: {
   return (
     // Plain <img>: crests are on firebasestorage.googleapis.com, which is not
     // in next.config's remotePatterns, and next/image refuses unknown hosts.
-    <img
+    <img className={`${crestStyles.crest} ${needsLightPplCrest(name) ? crestStyles.light : ''}`}
       src={url} alt={name} onError={() => setErr(true)}
       style={{
         width: size, height: size, borderRadius: '50%', objectFit: 'contain',

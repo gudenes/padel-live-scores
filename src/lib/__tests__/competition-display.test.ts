@@ -20,9 +20,12 @@ for (const [locale, messages] of Object.entries(locales)) {
       for (const [key, value] of Object.entries(messages.competitionLabels)) {
         if (typeof value === 'string') expect(t(key, { count: 2, date: '2026-04-26' })).not.toContain('competitionLabels.')
       }
-      for (const aliases of [['F', 'Final', 'Finals'], ['SF', 'SemiFinals', 'semi-finals'], ['QF', 'Quarterfinals', 'quarter finals'], ['R16', 'Round of 16'], ['R128', 'Round of 128'], ['Q1'], ['Q2'], ['Q3']]) {
+      for (const aliases of [['F', 'Final', 'Finals', 'Championship'], ['SF', 'SemiFinals', 'semi-finals'], ['QF', 'Quarterfinals', 'quarter finals'], ['R16', 'Round of 16'], ['R128', 'Round of 128'], ['Q1'], ['Q2'], ['Q3']]) {
         for (const alias of aliases) expect(competitionRoundLabel(alias, t)).toBe(t(`rounds.${aliases[0]}`))
       }
+      expect(competitionRoundLabel('Preliminary Round', t)).toBe(t('preliminaryRound'))
+      expect(competitionRoundLabel('Group Stage', t)).toBe(t('groupStage'))
+      expect(competitionRoundLabel('3rd Place', t)).toBe(t('thirdPlace'))
       expect(competitionRoundLabel('provider_unknown_99', t)).toBe('—')
       expect(competitionRoundLabel(null, t)).toBe('')
       expect(t('matchCount', { count: 1 })).not.toBe(t('matchCount', { count: 2 }))
