@@ -3,7 +3,7 @@ import { review } from './review-overheads.mjs'
 import { isDeepStrictEqual as same } from 'node:util'
 const note = (x) => typeof x === 'string' && x.trim().length > 0
 const overheads = new Set(['smash', 'bandeja', 'vibora', 'rulo', 'gancho'])
-const expected = { winner: 'no-reply', forced: 'contact', unforced: 'contact', double_fault: 'double-fault' }
+const expected = { winner: 'no-reply', forced: 'contact', unforced: 'contact', double_fault: 'double-fault', net_post: 'net-post' }
 // Evidence is observed by the video reviewer. The validator checks consistency, not intent or actual spin.
 export function audit(chart, issues, stats) {
   const { points, runId, positionChanges = [] } = chart,

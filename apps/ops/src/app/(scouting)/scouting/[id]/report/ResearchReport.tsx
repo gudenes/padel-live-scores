@@ -17,6 +17,7 @@ const outcomes: Record<string, string> = {
   forced: 'Forced error',
   unforced: 'Unforced error',
   double_fault: 'Double fault',
+  net_post: 'Net-post violation',
 }
 function PlayerTable({ data, eligible }: { data: Study; eligible: Rally[] }) {
   const rows = data.players.map((name, i) => {
@@ -338,11 +339,12 @@ export default function ResearchReport({ data: d }: { data: Study }) {
                 <p>
                   Point to {players.slice(p.winner === 'a' ? 0 : 2, p.winner === 'a' ? 2 : 4).join(' / ')} ·{' '}
                   {p.hits.length} contacts
+                  {p.violationBy != null && <> · Net-post violation by {players[p.violationBy]}</>}
                 </p>
                 {s.provisional && held && (
                   <p>
-                    <strong>Suggested call</strong> · {players[lastHit?.player ?? p.server]} ·{' '}
-                    {lastHit && <>{call(lastHit.shot)} · </>}
+                    <strong>Suggested call</strong> · {players[p.violationBy ?? lastHit?.player ?? p.server]} ·{' '}
+                    {p.violationBy == null && lastHit && <>{call(lastHit.shot)} · </>}
                     {outcomes[p.outcome]}
                   </p>
                 )}

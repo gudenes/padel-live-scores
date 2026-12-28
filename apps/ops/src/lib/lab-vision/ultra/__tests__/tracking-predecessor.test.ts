@@ -1,0 +1,238 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { PGlite } from '@electric-sql/pglite'
+import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
+import { POST } from '@/app/api/internal/lab-vision/ultra/[id]/route'
+import { predecessorHash } from '../tracking-predecessor'
+import { sha } from '../standard14'
+
+// Exercise the real recording, SQL, viewer, scout and shot-map paths. Packet
+// replay and the research archive are independently covered by the route tests.
+vi.mock('../report', async original => ({
+  ...await original<typeof import('../report')>(), readReport: () => report,
+}))
+vi.mock('../standard14', async original => ({
+  ...await original<typeof import('../standard14')>(), archive14: async () => Buffer.from('archive'),
+}))
+vi.mock('@/lib/auth', () => ({ auth: () => ({ user: { id: owner, isOperator: true } }) }))
+vi.mock('@/lib/rate-limit', () => ({ check: () => ({ allowed: true }) }))
+vi.mock('@/lib/db', () => ({ pgPool: () => ({ connect: () => ({ query, release() {} }) }) }))
+vi.mock('@/lib/match-video-storage', () => ({ videoStorage: () => ({ client: { send }, Bucket: 'test' }) }))
+vi.mock('next/server', () => ({ after: vi.fn() }))
+
+const owner = randomUUID(), id = randomUUID(), videoId = randomUUID(), jobId = randomUUID()
+const oldId = randomUUID(), attemptId = randomUUID(), base = `analysis/${jobId}/${attemptId}/`
+const players = ['A', 'B', 'C', 'D'].map(name => ({ id: randomUUID(), name }))
+const file = { name: 'match.mp4', size: 88, lastModified: 1 }
+const order = [0, 1, 3, 2]
+const points = [[.3,.3],[.7,.3],[.9,.9],[.1,.9],[.2,.5],[.8,.5],[.4,.4],[.6,.4],[.3,.7],[.7,.7]]
+const calibration = {
+  version: 1, file, recording: 'broadcast', confirmed: true, source: 'manual',
+  matchStart: 10, duration: 60, offset: 31674, calibrationTime: 11,
+  playerIds: players.map(p => p.id), playerNames: players.map(p => p.name),
+  identities: players.map(p => p.name), points: points.map(([x, y]) => ({ x, y })),
+}
+const oldSetup = { ...calibration, includeBallTracking: false, analysisSeconds: 50 }
+const setup = {
+  ...calibration, matchStart: 0, offset: 0, analysisSeconds: 60, includeBallTracking: true,
+  identities: order.map(i => players[i].name),
+}
+const oldViewer = {
+  version: 1, broadcastOffset: 31674, start: 10, end: 60, duration: 60, chunks: 1, chunkSeconds: 60,
+  partial: false, includeBallTracking: false, ballEngine: null, racketEngine: null,
+  sourceDimensions: [1920, 1080], inverseHomography: [[1,0,0],[0,1,0],[0,0,1]], coverage: [[10,60,1]],
+  players: players.map((p, i) => ({ ...p, key: 'p' + i, team: Math.floor(i / 2) })),
+  performance: Object.fromEntries(players.map((_, i) => ['p' + i, {
+    observed_s: 20, distance_m: 15, max_speed_kmh: 12, average_speed_kmh: 3,
+  }])),
+}
+const manifest = {
+  ...oldViewer, broadcastOffset: 0, start: 0, includeBallTracking: true, ballEngine: 'ball', racketEngine: 'racket',
+  movement: { version: 1, chunks: 1, timebase: 'source-video-seconds' },
+  activity: { version: 1, duration: 0, timebase: 'source-video-seconds', windows: [] },
+  scoutingAlignment: { version: 1, offsetSeconds: 0, method: 'source-video-seconds' },
+}
+const predecessor = {
+  jobId: oldId, broadcastOffset: 31674, matchStart: 10, analysisSeconds: 50, clock: 'source-video-seconds',
+  setupSHA256: predecessorHash(oldSetup), manifestSHA256: predecessorHash(oldViewer),
+}
+const local = { attemptId, receipt: '' }
+const mediaETag = '"' + 'a'.repeat(32) + '"'
+const report = {
+  matchId: id, videoId, jobId, players, duration: 60, first: 12, runId: randomUUID(), digest: sha('packet'),
+  file: { ...file, recording: 'broadcast', t: 11, order, points, includeBallTracking: true },
+  sets: [{ a: 6, b: 0 }], points: 1, score: {}, stats: {},
+  document: {
+    setup: { processedVideoId: videoId, firstServer: 0, otherServer: 2, rule: 'star-point' },
+    rallies: [{ id: randomUUID(), start: { time: 12 }, end: { time: 16 },
+      point: { outcome: 'winner', player: 0, shot: 'volley' },
+      touches: [{ player: 0, snapshot: { time: 14 } }] }],
+  },
+  evidence: { source: sha('video'), delivery: { local, mediaETag, parent: { digest: sha('prior') } } },
+}
+
+const files = new Map<string, Buffer>()
+function prepare(changes: Record<string, unknown> = {}, viewer = manifest) {
+  files.clear()
+  const assets = Object.entries({ 'manifest.json': viewer, '000.json': { rows: [] }, 'movement-000.json': {} })
+    .map(([file, value]) => {
+      const bytes = Buffer.from(JSON.stringify(value))
+      files.set(base + 'viewer/' + file, bytes)
+      return { file, size: bytes.length, sha256: sha(bytes) }
+    })
+  const archive = Buffer.from('results')
+  files.set(base + 'results.tar.gz', archive)
+  const receipt = Buffer.from(JSON.stringify({
+    version: 1, origin: 'mac-fast-lite-v1', matchId: id, jobId, videoId, attemptId, etag: mediaETag,
+    bytes: file.size, sourceSHA256: report.evidence.source, trackSHA256: sha('track'), calibrationSHA256: sha('court'),
+    archive: { sha256: sha(archive), size: archive.length }, viewer: { version: 1, assets }, setup,
+    metrics: Object.fromEntries(players.map(p => [p.name, {}])), predecessor, ...changes,
+  }))
+  files.set(base + 'import.json', receipt)
+  local.receipt = sha(receipt)
+}
+async function send(cmd: HeadObjectCommand | GetObjectCommand | ListObjectsV2Command) {
+  if (cmd instanceof HeadObjectCommand) return { ContentLength: file.size, ETag: mediaETag }
+  if (cmd instanceof ListObjectsV2Command)
+    return { Contents: [...files].map(([Key, value]) => ({ Key, Size: value.length })) }
+  const bytes = files.get(cmd.input.Key!)!
+  return { ContentLength: bytes.length, Body: {
+    transformToByteArray: () => bytes, transformToString: () => bytes.toString(),
+  } }
+}
+
+const db = new PGlite()
+let race: string | undefined
+const query = vi.fn(async (sql: string, values?: unknown[]) => {
+  if (sql === 'BEGIN' && race) await db.exec(race)
+  return db.query(sql, values)
+})
+async function request(action = 'preview') {
+  const origin = 'https://admin.padellabs.tech'
+  const response = await POST(new Request(origin + '/?action=' + action, {
+    method: 'POST', headers: { origin, 'x-ultra-digest': report.digest }, body: '{}',
+  }), { params: Promise.resolve({ id }) })
+  return response.status
+}
+
+beforeAll(async () => {
+  await db.exec(`
+    CREATE TABLE matches(id uuid primary key,status text,pair1_player1_id uuid,pair1_player2_id uuid,pair2_player1_id uuid,pair2_player2_id uuid);
+    CREATE TABLE players(id uuid,name text);
+    CREATE TABLE sets(match_id uuid,set_number int,pair1_games int,pair2_games int);
+    CREATE TABLE match_video_uploads(id uuid primary key,match_id uuid,match_kind text,owner_user_id text,status text,object_key text,file_name text,byte_size bigint,duration_seconds float8,broadcast_offset float8,calibration_setup jsonb);
+    CREATE TABLE lab_vision_jobs(id uuid primary key,video_id uuid references match_video_uploads(id),owner_user_id text,status text,stage text,attempt_id uuid,setup jsonb,result jsonb,updated_at timestamptz default now());
+    CREATE TABLE lab_vision_annotations(job_id uuid,payload jsonb,created_at timestamptz,id uuid);
+    CREATE TABLE lab_vision_annotation_alignments(job_id uuid,payload jsonb);
+    CREATE TABLE operator_scouting_sessions(match_id uuid);
+    CREATE TABLE operator_video_scouting_sessions(match_id uuid primary key,revision int,write_id uuid,document jsonb,score jsonb,stats jsonb,players jsonb,updated_by text,updated_at timestamptz,updated_by_user_id uuid,assigned_scouter_user_id uuid,creator_user_id uuid);
+    CREATE TABLE operator_video_scouting_ultra_sources(match_id uuid primary key,run_id uuid,video_id uuid,job_id uuid,source_sha256 text,freeze_sha256 text,parent_sha256 text,archive_sha256 text,archive_gzip bytea,imported_by uuid);
+  `)
+  await db.query("INSERT INTO matches VALUES ($1,'finished',$2,$3,$4,$5)", [id, ...calibration.playerIds])
+  for (const p of players) await db.query('INSERT INTO players VALUES ($1,$2)', [p.id, p.name])
+  await db.query('INSERT INTO sets VALUES ($1,1,6,0)', [id])
+}, 15000)
+afterAll(async () => { await db.close() })
+beforeEach(async () => {
+  prepare()
+  race = undefined
+  query.mockClear()
+  await db.exec('TRUNCATE match_video_uploads,lab_vision_jobs,operator_scouting_sessions,operator_video_scouting_sessions,operator_video_scouting_ultra_sources')
+  await db.query("INSERT INTO match_video_uploads VALUES ($1,$2,'canonical',$3,'ready','video',$4,88,60,31674,$5)",
+    [videoId, id, owner, file.name, calibration])
+  await db.query("INSERT INTO lab_vision_jobs(id,video_id,owner_user_id,status,setup,result) VALUES ($1,$2,$3,'complete',$4,$5)",
+    [oldId, videoId, owner, oldSetup, { viewer: { manifest: oldViewer } }])
+})
+
+describe('private full-video measurements on an existing upload', () => {
+  it('links one full job and one scout while keeping the short job and broadcast clock intact', async () => {
+    const original = () => db.query('SELECT * FROM lab_vision_jobs WHERE id=$1', [oldId])
+    const before = await original()
+    expect(await request()).toBe(200)
+    expect(query.mock.calls.some(([sql]) => sql.includes('FOR UPDATE'))).toBe(false)
+    expect(await request('publish')).toBe(200)
+    expect(query.mock.calls.some(([sql]) => sql.includes('lab_vision_jobs WHERE video_id=$1 FOR UPDATE NOWAIT'))).toBe(true)
+    expect((await original()).rows).toEqual(before.rows)
+    expect((await db.query('SELECT broadcast_offset,calibration_setup FROM match_video_uploads')).rows)
+      .toEqual([{ broadcast_offset: 31674, calibration_setup: calibration }])
+    const saved = await db.query(`SELECT j.id,j.setup,j.status,j.result,s.document FROM lab_vision_jobs j
+      JOIN operator_video_scouting_ultra_sources u ON u.job_id=j.id JOIN operator_video_scouting_sessions s USING(match_id)`)
+    expect(saved.rows).toMatchObject([{ id: jobId, setup, status: 'complete', document: report.document,
+      result: { imported: { predecessor }, review: { status: 'ready' }, shotMap: { data: {
+        alignmentMethod: 'source-video-seconds', events: [{ time: 14 }],
+      } } } }])
+    expect(await request('publish')).toBe(409)
+    expect((await db.query('SELECT id FROM lab_vision_jobs')).rows).toHaveLength(2)
+  })
+
+  it('rejects missing or inconsistent private evidence and partial or unexpected inventory', async () => {
+    local.receipt = sha('changed')
+    expect(await request()).toBe(409)
+    for (const change of [
+      { predecessor: undefined }, { predecessor: null }, { matchId: randomUUID() }, { videoId: randomUUID() },
+      ...[{ jobId }, { matchStart: 9 }, { analysisSeconds: 51 }, { broadcastOffset: 0 },
+        { clock: 'broadcast' }, { setupSHA256: sha('other') }, { manifestSHA256: sha('other') }]
+        .map(fields => ({ predecessor: { ...predecessor, ...fields } })),
+    ]) {
+      prepare(change)
+      expect(await request()).toBe(409)
+    }
+    prepare({}, { ...manifest, scoutingAlignment: { ...manifest.scoutingAlignment, offsetSeconds: 31674 } })
+    expect(await request()).toBe(409)
+    prepare()
+    files.set(base + 'unlisted', Buffer.alloc(1))
+    expect(await request()).toBe(409)
+    files.delete(base + 'unlisted')
+    files.delete(base + 'viewer/movement-000.json')
+    expect(await request()).toBe(409)
+  })
+
+  it('refuses existing engines or a different roster even when the changed job is pinned', async () => {
+    for (const viewer of [{ ...oldViewer, ballEngine: 'ball' }, { ...oldViewer, racketEngine: 'racket' }]) {
+      await db.query('UPDATE lab_vision_jobs SET result=$1', [{ viewer: { manifest: viewer } }])
+      prepare({ predecessor: { ...predecessor, manifestSHA256: predecessorHash(viewer) } })
+      expect(await request()).toBe(409)
+    }
+    const changed = { ...oldSetup, playerIds: [...oldSetup.playerIds].reverse() }
+    await db.query('UPDATE lab_vision_jobs SET setup=$1,result=$2', [changed, { viewer: { manifest: oldViewer } }])
+    await db.query('UPDATE match_video_uploads SET calibration_setup=$1', [{ ...calibration, playerIds: changed.playerIds }])
+    prepare({ predecessor: { ...predecessor, setupSHA256: predecessorHash(changed) } })
+    expect(await request()).toBe(409)
+  })
+
+  it('rolls back the new scout when the new job ID is already in use', async () => {
+    await db.query("INSERT INTO lab_vision_jobs(id,video_id,status) VALUES ($1,$2,'failed')", [jobId, videoId])
+    expect(await request('publish')).toBe(409)
+    expect((await db.query('SELECT * FROM operator_video_scouting_sessions')).rows).toHaveLength(0)
+    expect((await db.query('SELECT * FROM operator_video_scouting_ultra_sources')).rows).toHaveLength(0)
+    expect((await db.query('SELECT status FROM lab_vision_jobs WHERE id=$1', [jobId])).rows).toEqual([{ status: 'failed' }])
+  })
+
+  it.each(['queued', 'running', 'complete'])('rolls back when a %s job appears after preflight', async status => {
+    race = `INSERT INTO lab_vision_jobs(id,video_id,status) SELECT gen_random_uuid(),video_id,'${status}' FROM lab_vision_jobs`
+    expect(await request('publish')).toBe(409)
+    expect((await db.query('SELECT * FROM operator_video_scouting_sessions')).rows).toHaveLength(0)
+  })
+
+  it.each([
+    "UPDATE lab_vision_jobs SET owner_user_id='other'",
+    "UPDATE lab_vision_jobs SET status='failed'",
+    "UPDATE lab_vision_jobs SET result=jsonb_set(result,'{viewer,manifest,ballEngine}','true')",
+    'UPDATE match_video_uploads SET broadcast_offset=0',
+    "UPDATE match_video_uploads SET calibration_setup=jsonb_set(calibration_setup,'{offset}','0')",
+    'INSERT INTO operator_video_scouting_ultra_sources(match_id) SELECT id FROM matches',
+    'INSERT INTO operator_scouting_sessions(match_id) SELECT id FROM matches',
+  ])('rechecks the locked predecessor after %s', async mutation => {
+    race = mutation
+    expect(await request('publish')).toBe(409)
+    expect((await db.query('SELECT * FROM operator_video_scouting_sessions')).rows).toHaveLength(0)
+  })
+
+  it('preserves ordinary zero-offset imports with no predecessor', async () => {
+    await db.exec('DELETE FROM lab_vision_jobs; UPDATE match_video_uploads SET broadcast_offset=0')
+    expect(await request()).toBe(409)
+    prepare({ predecessor: undefined })
+    expect(await request('publish')).toBe(200)
+    expect((await db.query('SELECT id FROM lab_vision_jobs')).rows).toEqual([{ id: jobId }])
+  })
+})

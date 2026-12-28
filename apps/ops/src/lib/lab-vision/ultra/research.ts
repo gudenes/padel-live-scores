@@ -32,6 +32,7 @@ type Point = {
   end: number
   winner: string
   outcome: string
+  violationBy?: number
   server: number
   firstFault?: number
   lets?: number[]
@@ -168,7 +169,9 @@ export function decodeResearch(id: string, raw: string) {
               ? 'no-reply'
               : p.outcome === 'double_fault'
                 ? 'double-fault'
-                : 'contact') &&
+                : p.outcome === 'net_post'
+                  ? 'net-post'
+                  : 'contact') &&
           typeof p.reason === 'string' &&
           p.reason.trim() &&
           hasPointEvidence(p) &&
@@ -611,6 +614,7 @@ export async function researchView(
       end: p.end,
       winner: p.winner,
       outcome: p.outcome,
+      violationBy: p.outcome === 'net_post' ? p.violationBy : undefined,
       server: p.server,
       assist: p.assistBy,
       creator: p.forcedBy,

@@ -149,7 +149,7 @@ export function compile(input) {
         (df ? c.length === 0 && p.firstFault != null : c.length > 0 && c[0].player === p.server),
       'Serve or double fault'
     )
-    need(['winner', 'unforced', 'forced', 'double_fault'].includes(p.outcome), 'Unresolved outcome')
+    need(['winner', 'unforced', 'forced', 'double_fault', 'net_post'].includes(p.outcome), 'Unresolved outcome')
     need(typeof p.reason === 'string' && p.reason.trim(), 'Give evidence for the call')
     if (p.lets != null)
       need(
@@ -237,6 +237,30 @@ export function compile(input) {
       prev = c.at(-2),
       player = df ? p.server : last.player
     const point = { player, outcome: p.outcome }
+    const post = p.outcome === 'net_post'
+    if (post) {
+      const ending = p.ending
+      const validNote = value => typeof value === 'string' && value.trim().length >= 12
+      need(
+        version === '1.4' && p.reviewed === true && !p.unresolved && !p.incomplete &&
+        p.violationRule === 'net-post contact' && valid(p.violationBy) &&
+        c.length >= 3 && team(p.violationBy) !== team(last.player) &&
+        time(p.violationTime) && p.violationTime === p.end && last.t < p.violationTime &&
+        !last.pending && !last.unresolved && ending?.status === 'net-post' &&
+        ending.contested === true && ending.checked === true && !ending.unresolved &&
+        validNote(ending.evidence) && validNote(ending.secondLook) &&
+        ending.evidence.trim() !== ending.secondLook.trim() &&
+        ['assistBy','assistReason','forcedBy','x4','returnFailure','outsideRecoveryBy','netCord',
+         'netTouch','recovery','smashRecovery'].every(key => p[key] == null),
+        'A net-post ruling requires a verified opponent, legal last contact and separate replay evidence'
+      )
+      point.violationBy = p.violationBy
+      point.violationTime = p.violationTime
+    } else if (p.violationRule != null || p.violationBy != null || p.violationTime != null) {
+      // Keep old, explicitly disputed benchmark freezes replayable. They cannot be delivered.
+      need(input.purpose === 'benchmark' && p.unresolved === true && p.ending?.unresolved === true,
+        'Resolve the net-post ruling separately from the last contact')
+    }
     if (p.opening !== undefined) need(['1.3', '1.4'].includes(version), 'Opening fields require Ultra 1.3')
     if (['1.3', '1.4'].includes(version)) {
       const opening = p.opening === undefined ? {} : validateOpening(p.opening, p.firstFault != null, df, !c[1])
@@ -248,7 +272,7 @@ export function compile(input) {
       if (Object.keys(opening).length) point.opening = opening
     }
     need(
-      p.winner === (p.outcome === 'winner' ? team(player) : team(player) === 'a' ? 'b' : 'a'),
+      p.winner === (post || p.outcome === 'winner' ? team(player) : team(player) === 'a' ? 'b' : 'a'),
       'Wrong winning pair'
     )
     if (!df) {

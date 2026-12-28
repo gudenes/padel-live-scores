@@ -38,7 +38,9 @@ export function contactLog(points:TimelinePoint[],rallies:ContactRally[]){
   const byId=new Map(rallies.map(r=>[r.id,r]))
   const players=Array.from({length:4},()=>({forehand:0,backhand:0,unknown:0,classified:0,contacts:0,positions:0,speeds:0,totalKmh:0}))
   const log=points.flatMap(p=>{
-    if(p.player==null||!['winner','unforced','forced'].includes(p.outcome))return []
+    // On a net-post loss the timeline player committed the violation, without hitting the ball.
+    const ending=p.outcome==='net_post'?p.lastContact:p
+    if(ending?.player==null||!['winner','unforced','forced','net_post'].includes(p.outcome))return []
     const r=byId.get(p.id),o=r?.observations
     const annotations=new Map(o?.taps?.map(t=>[t.index,t]))
     const attempts=new Map(r?.attempts?.filter(a=>a.touchIndex!==undefined).map(a=>[a.touchIndex,a]))
@@ -49,11 +51,11 @@ export function contactLog(points:TimelinePoint[],rallies:ContactRally[]){
     // Only merge adjacent matching identities. A missing tap must never shift
     // the final classification onto someone else's stroke.
     const last=contacts.at(-1)
-    const finish:Contact={player:p.player,shot:p.shot,side:p.side,returnType:p.returnType,confidence:o?.finalConfidence}
-    if(last?.player===p.player)Object.assign(last,finish)
+    const finish:Contact={player:ending.player,shot:ending.shot,side:ending.side,returnType:p.returnType,confidence:o?.finalConfidence}
+    if(last?.player===ending.player)Object.assign(last,finish)
     else contacts.push(finish)
-    if(p.previousPlayer!==undefined){
-      const prior:Contact={player:p.previousPlayer,shot:p.previousShot,side:o?.previousSide,returnType:o?.previousReturnType,confidence:o?.previousConfidence}
+    if(ending.previousPlayer!==undefined){
+      const prior:Contact={player:ending.previousPlayer,shot:ending.previousShot,side:o?.previousSide,returnType:o?.previousReturnType,confidence:o?.previousConfidence}
       const before=contacts.at(-2)
       if(before?.player===prior.player){
         before.shot=prior.shot??before.shot

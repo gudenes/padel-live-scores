@@ -42,6 +42,10 @@ export function scoutingDocument(state){
   if(!complete)return;
   const p=r.point,end=videoAt(r.end);
   if(p.outcome==='double_fault')push(r.id,'double_fault',end,p.opening?{opening:p.opening}:{});
+  else if(p.outcome==='net_post'){
+   const {player,shot,side,previousPlayer,previousShot,violationBy}=p;
+   push(r.id,'net_post',end,{violationBy,lastContact:{player,shot,...(side?{side}:{}),previousPlayer,previousShot},...(p.opening?{opening:p.opening}:{})});
+  }
   else {const attempt=p.smashAttemptIndex??(r.attempts??[]).findLastIndex(a=>a.player===p.player);push(r.id,'point',end,{...p,smash:p.shot==='smash',...(p.smashAlreadyCounted?{smashAttemptId:r.id+'-smash-'+attempt}:{})});}
  };
  for(const r of state.rallies){if(r.point&&!r.undone)addRally(r,true);adjust(r.id,videoAt(r.end??r.start));}
@@ -59,7 +63,7 @@ export function match(state){
   for(let index=document.events.length-1;index>=0;index--){
    const event=document.events[index];
    if(event.kind==='score')break; // A manually seeded position already specifies its server.
-   if(!['point','double_fault','unclassified'].includes(event.kind))continue;
+   if(!['point','double_fault','unclassified','net_post'].includes(event.kind))continue;
    const before=replay({...document,events:document.events.slice(0,index)});
    if(before.score.sets.length<m.score.sets.length){
     const confirmed=document.events.slice(index+1).some(e=>e.kind==='server'&&pair(e.player)===pair(m.server));
@@ -82,7 +86,19 @@ export function validatePoint(raw,pending,server){
  const p={player:raw.player,outcome:raw.outcome};
  if(raw.opening!==undefined)p.opening=validateOpening(raw.opening,!!pending.firstFault,p.outcome==='double_fault',raw.shot==='serve');
  if(raw.shot==='return'&&((p.opening?.returnSide&&raw.side&&raw.side!==p.opening.returnSide)||(p.opening?.returnType&&raw.returnType&&raw.returnType!==p.opening.returnType)))throw Error('Conflicting return observations.');
- if(!Number.isInteger(p.player)||p.player<0||p.player>3||!['winner','unforced','forced','double_fault'].includes(p.outcome))throw Error('Choose a player and outcome.');
+ if(!Number.isInteger(p.player)||p.player<0||p.player>3||!['winner','unforced','forced','double_fault','net_post'].includes(p.outcome))throw Error('Choose a player and outcome.');
+ if(p.outcome==='net_post'){
+  const last=pending.touches?.at(-1),prior=pending.touches?.at(-2);
+  // Only accept a verified post contact after an opponent's recorded legal stroke.
+  if(pending.mode!=='expert'||!pending.end||!last||!prior||last.player!==p.player||
+     prior.player!==raw.previousPlayer||!raw.previousShot||!raw.shot||['serve','return'].includes(raw.shot)||
+     !Number.isInteger(raw.violationBy)||raw.violationBy<0||raw.violationBy>3||pair(raw.violationBy)===pair(p.player)||
+     !Number.isFinite(raw.violationTime)||raw.violationTime!==pending.end.time||!(last.snapshot.time<raw.violationTime)||
+     ['assistBy','forcedBy','x4','returnFailure','outsideRecoveryBy','netCord','netTouch','recovery','smashRecovery'].some(k=>raw[k]!=null))
+    throw Error('Confirm the net-post violation, final stroke and ruling time.');
+  p.violationBy=raw.violationBy;
+  p.violationTime=raw.violationTime;
+ }
  if(p.outcome==='double_fault'){
   if(!pending.firstFault||p.player!==server)throw Error('Record the first fault before a double fault.');
   return p;
@@ -97,7 +113,7 @@ export function validatePoint(raw,pending,server){
  if(raw.outsideRecoveryBy!==undefined){if(!Array.isArray(raw.outsideRecoveryBy)||raw.outsideRecoveryBy.length>4||new Set(raw.outsideRecoveryBy).size!==raw.outsideRecoveryBy.length||raw.outsideRecoveryBy.some(p=>!Number.isInteger(p)||p<0||p>3))throw Error('Choose valid players for outside recovery attempts.');p.outsideRecoveryBy=[...raw.outsideRecoveryBy];}
  if(raw.assistBy!==undefined){if(p.outcome!=='winner'||raw.assistBy!==(p.player^1))throw Error('Assist must credit the winner’s partner.');p.assistBy=raw.assistBy;}
  if(raw.forcedBy!==undefined){if(!Number.isInteger(raw.forcedBy)||raw.forcedBy<0||raw.forcedBy>3||p.outcome!=='forced'||pair(raw.forcedBy)===pair(p.player))throw Error('Forced-error credit must name an opponent of the player making the forced error.');p.forcedBy=raw.forcedBy;}
- if(raw.previousPlayer!==undefined){if(!Number.isInteger(raw.previousPlayer)||raw.previousPlayer<0||raw.previousPlayer>3||!['winner','forced','unforced'].includes(p.outcome)||pair(raw.previousPlayer)===pair(p.player))throw Error('Previous player must name an opponent for this point.');p.previousPlayer=raw.previousPlayer;}
+ if(raw.previousPlayer!==undefined){if(!Number.isInteger(raw.previousPlayer)||raw.previousPlayer<0||raw.previousPlayer>3||!['winner','forced','unforced','net_post'].includes(p.outcome)||pair(raw.previousPlayer)===pair(p.player))throw Error('Previous player must name an opponent for this point.');p.previousPlayer=raw.previousPlayer;}
  if(raw.previousShot!==undefined){if(p.previousPlayer===undefined||!Object.hasOwn(shots,raw.previousShot))throw Error('Choose a previous player and valid stroke.');p.previousShot=raw.previousShot;}
  if(p.previousPlayer!==undefined&&p.forcedBy!==undefined&&p.previousPlayer!==p.forcedBy)throw Error('Previous player and forced-error credit must agree.');
  if(raw.netTouch!==undefined){if(typeof raw.netTouch!=='boolean')throw Error('Invalid net touch tag.');if(raw.netTouch)p.netTouch=true;}
