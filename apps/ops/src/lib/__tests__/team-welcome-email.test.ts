@@ -1,18 +1,26 @@
-import {afterEach,expect,it,vi} from 'vitest'
+import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {teamWelcomeTemplate} from '../email/team-welcome-template'
-const mock=vi.hoisted(()=>({send:vi.fn()}))
-vi.mock('resend',()=>({Resend:class{emails={send:mock.send}}}))
+const mock=vi.hoisted(()=>({send:vi.fn(),key:vi.fn()}))
+vi.mock('resend',()=>({Resend:class{constructor(key:string){mock.key(key)} emails={send:mock.send}}}))
 import {sendTeamWelcomeEmail} from '../email/team-welcome'
+beforeEach(()=>{vi.stubEnv('TEAM_WELCOME_RESEND_API_KEY',undefined)})
 afterEach(()=>{vi.unstubAllEnvs();vi.resetAllMocks()})
 it.each(['viewer','scouter','admin'] as const)('renders branded HTML and plain text for %s',role=>{
  const email=teamWelcomeTemplate({email:'person@example.com',role})
- expect(email.html).toContain('https://admin.padelnachos.com/brand/padelnachos.png')
+ expect(email.subject).toMatch(/^Welcome to Padel Labs · (Viewer|Scouter|Administrator) access$/)
+ for(const content of [email.html.replace('<br>',' '), email.text]){
+  expect(content).toContain('You’re building the future of padel.')
+  expect(content).toContain('Where fan passion meets sports science.')
+  expect(content).not.toMatch(/Padel ?Nachos Admin|Padel Nachos|padelnachos.png/i)
+  expect(content).toContain('Email me a sign-in link')
+ }
+ expect(email.html).toContain('https://admin.padelnachos.com/brand/login-grid.png')
+ expect(email.html).toContain('href="https://admin.padelnachos.com/login"')
  expect(email.html).toContain('https://admin.padelnachos.com/brand/padellabs-white.png')
  expect(email.html).toContain('#c9f43b')
  expect(email.html).toContain('person@example.com')
  expect(email.text).toContain('https://admin.padelnachos.com/login')
- expect(email.text).toContain('Email me a sign-in link')
- expect(email.text).not.toContain('password is required to')
+ expect(email.text).toContain('You don’t need a new password.')
 })
 it('explains Viewer review notes while reserving scouting for Scouters',()=>{
  const viewer=teamWelcomeTemplate({email:'a@test.com',role:'viewer'}),scouter=teamWelcomeTemplate({email:'a@test.com',role:'scouter'})
@@ -27,11 +35,28 @@ it('escapes recipient data in HTML',()=>{
  expect(email.html).toContain('&lt;img src=x onerror=&quot;bad&quot;&gt;&amp;@test.com')
  expect(email.html).not.toContain('<img src=x')
 })
-it('passes both email formats to the existing service',async()=>{
+it('uses the Padel Labs mailbox even when the admin sender is configured',async()=>{
+ vi.stubEnv('AUTH_EMAIL_FROM','PadelNachos Admin <admin@padelnachos.com>')
  vi.stubEnv('RESEND_API_KEY','test-only')
  mock.send.mockResolvedValue({data:{id:'test-message'},error:null})
  await sendTeamWelcomeEmail({to:'person@example.com',role:'scouter'})
- expect(mock.send).toHaveBeenCalledWith(expect.objectContaining({to:'person@example.com',subject:expect.stringContaining('Scouter'),html:expect.any(String),text:expect.any(String)}))
+ expect(mock.key).toHaveBeenCalledWith('test-only')
+ expect(mock.send).toHaveBeenCalledWith(expect.objectContaining({from:'Padel Labs <hello@padellabs.tech>',to:'person@example.com',subject:expect.stringContaining('Scouter'),html:expect.any(String),text:expect.any(String)}))
+})
+it('uses a dedicated key when Padel Labs has its own sending account',async()=>{
+ vi.stubEnv('RESEND_API_KEY','admin-only')
+ vi.stubEnv('TEAM_WELCOME_RESEND_API_KEY','  labs-only  ')
+ mock.send.mockResolvedValue({data:{id:'test-message'},error:null})
+ await sendTeamWelcomeEmail({to:'person@example.com',role:'admin'})
+ expect(mock.key).toHaveBeenCalledExactlyOnceWith('labs-only')
+ expect(mock.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({from:'Padel Labs <hello@padellabs.tech>'}))
+})
+it('does not retry from another sender when a provider returns no message ID',async()=>{
+ vi.stubEnv('TEAM_WELCOME_RESEND_API_KEY','labs-only')
+ vi.stubEnv('RESEND_API_KEY','admin-only')
+ mock.send.mockResolvedValue({data:{},error:null})
+ await expect(sendTeamWelcomeEmail({to:'a@test.com',role:'viewer'})).rejects.toThrow('not accepted')
+ expect(mock.send).toHaveBeenCalledTimes(1)
 })
 it('treats provider rejection and missing configuration as failures',async()=>{
  vi.stubEnv('RESEND_API_KEY','test-only')
