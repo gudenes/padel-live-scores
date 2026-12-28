@@ -209,3 +209,17 @@ it('keeps the Scouted status read-only for a viewer without coverage access', as
   expect(await screen.findByText('Scouted')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /View data quality/ })).toBeNull()
 })
+
+it('opens the nine-zone smash view from player performance and keeps the selected player',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async (url:string)=>Response.json(url.includes('lab-vision/results')?{result:null}:{session:row})))
+ render(createElement(SavedScoutingReport,{matchId:'smash-navigation'}))
+ fireEvent.click(await screen.findByRole('button',{name:/Analyze One in this match/}))
+ fireEvent.click(screen.getByRole('button',{name:/Open smash map/}))
+ expect(screen.getByRole('button',{name:'Smash map'}).getAttribute('aria-pressed')).toBe('true')
+ const panel=within(screen.getByRole('region',{name:'Smash map'}))
+ expect(panel.getByRole('button',{name:'One'}).getAttribute('aria-pressed')).toBe('true')
+ expect(panel.getByText('100.0%')).toBeTruthy()
+ expect(await panel.findByText(/No contact positions/)).toBeTruthy()
+ fireEvent.click(screen.getByRole('button',{name:'Performance & shots'}))
+ expect(screen.getByRole('region',{name:'One analysis'})).toBeTruthy()
+})
