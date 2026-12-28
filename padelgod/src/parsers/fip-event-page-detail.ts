@@ -1,3 +1,4 @@
+import { parseCourtConditions } from '../lib/court-conditions.js';
 // Pure parsers for FIP padelfip.com event pages. Mirrors the parsers
 // that previously lived in the Vercel app's src/lib/fip-scraper.ts.
 //
@@ -189,7 +190,7 @@ export interface OverviewFields {
   signupFeeEur: number | null;
   venue: string | null;
   venueAddress: string | null;
-  venueType: string | null; // 'covered' | 'outdoor'
+  venueType: string | null; // lowercased FIP court description
   scheduleNotes: string | null;
   roundSchedule: RoundSchedule; // empty {} when no parse
 }
@@ -291,8 +292,7 @@ export function parseOverviewFields(html: string, ctx?: OverviewContext): Overvi
     }
   }
 
-  const courtRaw = findOverviewValue(html, 'Court conditions');
-  const venueType = courtRaw ? courtRaw.toLowerCase() : null;
+  const venueType = parseCourtConditions(html);
   const venue = findOverviewValue(html, 'Venue');
   const venueAddress = findOverviewValue(html, 'Address');
 

@@ -21,7 +21,10 @@
 import { useMemo, useState } from 'react'
 import { TIER_COLOR, DEFAULT_TIER_COLOR } from '@/lib/tier-colors'
 
+import { courtCondition } from '@/lib/court-conditions'
+
 interface TournamentLite {
+  venue_type: string | null
   id: string
   name: string
   starts_at: string | null
@@ -396,7 +399,7 @@ export function TournamentHoverCard({ t, x, y }: { t: TournamentLite; x: number;
   // Card width is fixed; clamp position so it never spills off-screen.
   const CARD_W = 280
   const left = Math.max(8, Math.min(window.innerWidth - CARD_W - 8, x - CARD_W / 2))
-  const top = Math.max(8, y - 200)  // float above the bar; 200 covers card height + gap
+  const top = Math.max(8, y - 225)  // leave space for the conditions row
 
   return (
     <div
@@ -430,6 +433,7 @@ export function TournamentHoverCard({ t, x, y }: { t: TournamentLite; x: number;
 
       <Row label="Dates" value={startEnd || '—'} />
       <Row label="Country" value={t.country ?? '—'} />
+      <Row label="Conditions" value={courtCondition(t.venue_type)} />
       <Row label="Matches" value={t.matchCount > 0 ? String(t.matchCount) : 'none yet'} accent={t.matchCount > 0 ? 'var(--lime-text)' : 'var(--live-text)'} />
       {prize && <Row label="Prize" value={prize} />}
       {drawSize && <Row label="Draw size" value={drawSize} />}

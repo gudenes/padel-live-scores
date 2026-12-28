@@ -17,7 +17,8 @@
 
 import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { PageHeader, KpiStrip, Kpi, Button } from '@/components/ui'
+import { PageHeader, KpiStrip, Kpi, Button, Pill } from '@/components/ui'
+import { COURT_CONDITIONS, courtCondition, type CourtCondition } from '@/lib/court-conditions'
 import PadelgodEntryListTab from './PadelgodEntryListTab'
 import TournamentMatchesSubtab from './TournamentMatchesSubtab'
 import TournamentDrawSubtab from './TournamentDrawSubtab'
@@ -189,6 +190,7 @@ export default function TournamentExplorerTab() {
   // the level chips. Storing as a Set keeps lookups O(1) for the chip
   // active-state check.
   const [selectedLevels, setSelectedLevels] = useState<Set<string>>(new Set())
+  const [courtFilter, setCourtFilter] = useState<CourtCondition | ''>('')
   // "Needs widget" toggle — when on, the table is filtered to FIP
   // tournaments that don't have a Crionet widget_id yet. Independent of
   // the level chips so the operator can sweep the gap across all tiers.
@@ -340,15 +342,11 @@ export default function TournamentExplorerTab() {
     return { liveNow, next7, next30, needsAttention, needsWidget }
   }, [tournaments])
 
-  // Apply client-side "Needs widget" filter on top of the server-fetched
-  // list. Server-side filtering would require a new query param + RPC
-  // change; this is a small enough set that filtering in-memory is fine.
-  const visibleTournaments = useMemo(() => {
-    if (!needsWidgetFilter) return tournaments
-    return tournaments.filter(
-      t => t.fip_id && !t.widgetId && !t.finalPlayed,
-    )
-  }, [tournaments, needsWidgetFilter])
+  // The list and calendar share the same local filters.
+  const visibleTournaments = useMemo(() => tournaments.filter(t =>
+    (!courtFilter || courtCondition(t.venue_type) === courtFilter) &&
+    (!needsWidgetFilter || (t.fip_id && !t.widgetId && !t.finalPlayed))
+  ), [tournaments, courtFilter, needsWidgetFilter])
 
   function toggleLevel(code: string) {
     setSelectedLevels(prev => {
@@ -360,6 +358,8 @@ export default function TournamentExplorerTab() {
   }
 
   function clearFilters() {
+    setCourtFilter('')
+    setNeedsWidgetFilter(false)
     setSelectedLevels(new Set())
     setFromDate(initialRange.from)
     setToDate(initialRange.to)
@@ -462,6 +462,20 @@ export default function TournamentExplorerTab() {
             />
           </div>
 
+          <div>
+            <label htmlFor="court-filter" style={filterLabelStyle}>Court conditions</label>
+            <select
+              id="court-filter"
+              className="ui-input"
+              style={{ fontSize: 12, padding: '5px 8px' }}
+              value={courtFilter}
+              onChange={e => setCourtFilter(e.target.value as CourtCondition | '')}
+            >
+              <option value="">All conditions</option>
+              {COURT_CONDITIONS.map(condition => <option key={condition}>{condition}</option>)}
+            </select>
+          </div>
+
           {/* Level chips, grouped */}
           <div style={{ flex: 1, minWidth: 280 }}>
             <label style={filterLabelStyle}>Level</label>
@@ -493,9 +507,8 @@ export default function TournamentExplorerTab() {
         <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text-3)' }}>
           {loadingList
             ? 'Loading…'
-            : needsWidgetFilter
-              ? `${visibleTournaments.length} of ${tournaments.length} tournaments need a widget_id`
-              : `${tournaments.length} tournament${tournaments.length === 1 ? '' : 's'} match${tournaments.length === 1 ? 'es' : ''} the filters`}
+            : `${visibleTournaments.length} of ${tournaments.length} tournaments shown`}
+          {needsWidgetFilter && ' · Needs widget'}
           {selectedLevels.size > 0 && ` · ${selectedLevels.size} of ${ALL_LEVEL_CODES.length} levels selected`}
         </div>
       </div>
@@ -516,16 +529,16 @@ export default function TournamentExplorerTab() {
       )}
 
       {/* Tournament table */}
-      {!loadingList && tournaments.length === 0 && !listError && (
+      {!loadingList && visibleTournaments.length === 0 && !listError && (
         <div style={{ ...card, color: 'var(--text-3)', fontSize: 12 }}>
           No tournaments match the current filters. Try widening the date
-          range or clearing level filters.
+          range or resetting the filters.
         </div>
       )}
 
-      {viewMode === 'calendar' && tournaments.length > 0 && (
+      {viewMode === 'calendar' && visibleTournaments.length > 0 && (
         <CalendarView
-          tournaments={tournaments}
+          tournaments={visibleTournaments}
           fromDate={fromDate}
           toDate={toDate}
           onSelect={id => { setSelectedId(id); setSubTab('entryList') }}
@@ -541,6 +554,7 @@ export default function TournamentExplorerTab() {
                 <th style={thStyle}>Tournament</th>
                 <th style={thStyle}>Level</th>
                 <th style={thStyle}>Country</th>
+                <th style={thStyle}>Conditions</th>
                 <th style={{ ...thStyle, textAlign: 'right' }}>Matches</th>
                 <th style={{ ...thStyle, textAlign: 'center' }} title="Entry List">EL</th>
                 <th style={{ ...thStyle, textAlign: 'center' }} title="Order of Play">OOP</th>
@@ -598,6 +612,7 @@ export default function TournamentExplorerTab() {
                     <td style={tdStyle}>
                       {t.country ?? '—'}
                     </td>
+                    <td style={tdStyle}><CourtFlag value={t.venue_type} /></td>
                     <td style={{ ...tdStyle, textAlign: 'right', color: t.matchCount === 0 ? 'var(--live-text)' : 'var(--text-1)', fontWeight: 600 }}>
                       {t.matchCount}
                     </td>
@@ -647,6 +662,18 @@ export default function TournamentExplorerTab() {
 
 // ── Tournament details header (drill-down view) ─────────────────────────
 
+function CourtFlag({ value, detail = false }: { value: string | null; detail?: boolean }) {
+  const category = courtCondition(value)
+  const description = value && category !== 'Unknown' && value.toLowerCase() !== category.toLowerCase()
+    ? value : undefined
+  return (
+    <span title={description}>
+      <Pill tone={category === 'Unknown' ? 'neutral' : 'lime'}>{category}</Pill>
+      {detail && description && <span style={{ display: 'block', marginTop: 4 }}>{description}</span>}
+    </span>
+  )
+}
+
 function TournamentDetailsHeader({ t, onRefetch }: { t: TournamentWithSources; onRefetch: () => void }) {
   const startEnd = [t.starts_at?.slice(0, 10), t.ends_at?.slice(0, 10)]
     .filter(Boolean)
@@ -662,7 +689,6 @@ function TournamentDetailsHeader({ t, onRefetch }: { t: TournamentWithSources; o
     || (t.prize_money_fip ? `€${t.prize_money_fip.toLocaleString()}` : null)
   const venueLine = [
     t.venue,
-    t.venue_type,
     t.n_courts ? `${t.n_courts} courts` : null,
     t.surface,
   ].filter(Boolean).join(' · ')
@@ -772,6 +798,7 @@ function TournamentDetailsHeader({ t, onRefetch }: { t: TournamentWithSources; o
           />
           <Field label="Sign-up fee" value={t.signup_fee_eur != null ? `€${t.signup_fee_eur}` : null} />
           <Field label="Draw size" value={drawSize || null} />
+          <Field label="Court conditions" value={<CourtFlag value={t.venue_type} detail />} />
           <Field label="Venue" value={venueLine || null} />
           {t.venue_address && <Field label="Address" value={t.venue_address} />}
           <Field label="PadelAPI ID" value={t.padelapi_id} mono />

@@ -1,3 +1,4 @@
+import { parseCourtConditions } from '../../../../../padelgod/src/lib/court-conditions'
 // src/app/api/cron/sync/route.ts
 // Weekly Sync Agent
 // Keeps tournaments, players, and match results up to date
@@ -308,7 +309,7 @@ async function fetchFipOverview(slug: string): Promise<FipOverviewData | null> {
     const venue      = find(pairs, ['venue', 'recinto', 'pabellón', 'pabellon'])
     const address    = find(pairs, ['direcci', 'address'])
 
-    const venueType  = find(generalInfo, ['venue type', 'tipo de pista', 'type', 'tipo'])
+    const venueType = parseCourtConditions(html)
     const courtsStr  = find(generalInfo, ['competition court', 'nº court', 'pistas', 'courts'])
     const surface    = find(generalInfo, ['superficie', 'surface'])
 
