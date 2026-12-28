@@ -1,13 +1,17 @@
 # Team welcome email
 
-A transactional welcome is sent after a new active grant or restoration commits successfully. Active role changes, suspensions and rejected requests do not send welcomes. Sign-in still requires the existing verified identity checks; the email contains a normal login URL, not an authentication token.
+Team access sends one welcome after an active grant or restoration commits. Role changes on active accounts, suspensions and rejected requests skip delivery. The sign-in button links to the existing admin login page. It contains no token and grants no access on its own.
 
-The email matches the admin branding with a dark dual-logo header, lime CTA and coral accent. Viewer, Scouter and Administrator variants describe their actual permissions. It includes HTML and plain text, the exact sign-in email and Google/email-link instructions. Scouters are directed to obtain the extension from their administrator and practise in Playground.
+The Padel Labs logo, headline, grid and lime button match the login screen. HTML and plain text include the sign-in address, Google and email-link instructions, and a first step for the Viewer, Scouter or Administrator role. The headline, role and button remain readable with remote images disabled.
 
-Uses the existing RESEND_API_KEY and AUTH_EMAIL_FROM configuration. Provider rejection/missing configuration returns a visible delivery warning while preserving the access grant. No existing members receive a backfill email. Delivery acceptance is not a receipt/read guarantee.
+## Before deploying
 
-Validation: 28 access/email tests passed with mocked delivery; production webpack build and TypeScript passed; desktop and 390px browser previews reviewed. No real emails were sent and no access was changed.
+1. Confirm that Resend has verified `padellabs.tech` and enabled sending in the account that owns the sending key. Confirm who receives replies at `hello@padellabs.tech`.
+2. If the existing `RESEND_API_KEY` cannot send for this domain, configure `TEAM_WELCOME_RESEND_API_KEY` on the admin service with a sending key for the verified domain. It takes precedence only for team welcomes. Keep `AUTH_EMAIL_FROM` and other email settings unchanged.
+3. With authorization, check an invitation to a controlled inbox. Verify the From header is `Padel Labs <hello@padellabs.tech>`, the role matches the grant and the button opens the admin login page.
 
-## Magic-link delivery checks
+The sender is fixed. A rejected message or missing provider ID results in a delivery warning. The grant remains valid and the app never retries under a different brand. Provider acceptance alone does not confirm inbox delivery.
 
-Admin login now checks the provider’s error response and message ID, and only proceeds to Auth.js’s verification page on an accepted email request. Failures remain in the email form with a retry/Google message. Safe diagnostic categories exclude recipients, authentication URLs, tokens and provider response bodies. Plain-text sign-in instructions accompany HTML. A provider-accepted message is not proof of inbox delivery.
+## Tests
+
+Run `npm test -- src/lib/__tests__/team-welcome-email.test.ts src/lib/__tests__/team-access-api.test.ts` in `apps/ops`. These tests mock delivery and database access.
