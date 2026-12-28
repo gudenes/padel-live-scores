@@ -101,7 +101,11 @@ export type Evidence14 = ReturnType<typeof evidence14>
 
 // Only delivery metadata can differ from a previously reviewed, clean study.
 // A study file itself can never be submitted as a first report.
-export async function archive14(id: string, evidence: Evidence14) {
+export async function archive14(
+  id: string,
+  evidence: Evidence14,
+  verifiedRecording?: { bytes: number; sourceSHA256: string }
+) {
   const { packet, chart, delivery } = evidence
   const prior = await loadResearch(id)
   requireField(!!prior === !!delivery.parent, 'Check the current Ultra research version before publishing.')
@@ -123,7 +127,19 @@ export async function archive14(id: string, evidence: Evidence14) {
         !('delivery' in c),
       'The original research version changed or still has open calls.'
     )
-    const old = c as typeof c & { videoSetup: { size: number; includeBallTracking: boolean } }
+    const old = c as typeof c & { videoSetup: { size?: number; includeBallTracking: boolean } }
+    // Older charts sometimes omitted size. Only a trusted local tracking receipt
+    // checked against the hosted recording can supply it. Keep the parent intact.
+    const setup = old.videoSetup
+    requireField(
+      setup &&
+        (Object.hasOwn(setup, 'size')
+          ? setup.size === chart.videoSetup.size
+          : delivery.local &&
+            verifiedRecording?.sourceSHA256 === old.source.sha256 &&
+            verifiedRecording.bytes === chart.videoSetup.size),
+      'The original recording size is different or could not be verified.'
+    )
     const expected = {
       ...old,
       purpose: 'first-report',
@@ -134,7 +150,6 @@ export async function archive14(id: string, evidence: Evidence14) {
     }
     requireField(
       same(chart, expected) &&
-        old.videoSetup?.size === chart.videoSetup.size &&
         old.videoSetup.includeBallTracking === chart.videoSetup.includeBallTracking,
       'The linked report changed a scoring call or an original measurement.'
     )
