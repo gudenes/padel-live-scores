@@ -22,7 +22,7 @@ vi.mock('next/server', () => ({ after: vi.fn() }))
 
 const owner = randomUUID(), id = randomUUID(), videoId = randomUUID(), jobId = randomUUID()
 const oldId = randomUUID(), attemptId = randomUUID(), base = `analysis/${jobId}/${attemptId}/`
-const players = ['A', 'B', 'C', 'D'].map(name => ({ id: randomUUID(), name }))
+const players = ['Arturo Coello Manso', 'Ana Perez Gomez', 'Ana Perez Franco', 'Guillermo Collado Losada'].map(name => ({ id: randomUUID(), name }))
 const file = { name: 'match.mp4', size: 88, lastModified: 1 }
 const order = [0, 1, 3, 2]
 const points = [[.3,.3],[.7,.3],[.9,.9],[.1,.9],[.2,.5],[.8,.5],[.4,.4],[.6,.4],[.3,.7],[.7,.7]]
@@ -129,7 +129,6 @@ beforeAll(async () => {
     CREATE TABLE operator_video_scouting_ultra_sources(match_id uuid primary key,run_id uuid,video_id uuid,job_id uuid,source_sha256 text,freeze_sha256 text,parent_sha256 text,archive_sha256 text,archive_gzip bytea,imported_by uuid);
   `)
   await db.query("INSERT INTO matches VALUES ($1,'finished',$2,$3,$4,$5)", [id, ...calibration.playerIds])
-  for (const p of players) await db.query('INSERT INTO players VALUES ($1,$2)', [p.id, p.name])
   await db.query('INSERT INTO sets VALUES ($1,1,6,0)', [id])
 }, 15000)
 afterAll(async () => { await db.close() })
@@ -137,7 +136,8 @@ beforeEach(async () => {
   prepare()
   race = undefined
   query.mockClear()
-  await db.exec('TRUNCATE match_video_uploads,lab_vision_jobs,operator_scouting_sessions,operator_video_scouting_sessions,operator_video_scouting_ultra_sources')
+  await db.exec('TRUNCATE players,match_video_uploads,lab_vision_jobs,operator_scouting_sessions,operator_video_scouting_sessions,operator_video_scouting_ultra_sources')
+  for (const p of players) await db.query('INSERT INTO players VALUES ($1,$2)', [p.id, p.name])
   await db.query("INSERT INTO match_video_uploads VALUES ($1,$2,'canonical',$3,'ready','video',$4,88,60,31674,$5)",
     [videoId, id, owner, file.name, calibration])
   await db.query("INSERT INTO lab_vision_jobs(id,video_id,owner_user_id,status,setup,result) VALUES ($1,$2,$3,'complete',$4,$5)",
@@ -163,6 +163,79 @@ describe('private full-video measurements on an existing upload', () => {
       } } } }])
     expect(await request('publish')).toBe(409)
     expect((await db.query('SELECT id FROM lab_vision_jobs')).rows).toHaveLength(2)
+  })
+
+  const rename = (name: string, slot = 3) =>
+    db.query('UPDATE players SET name=$1 WHERE id=$2', [name, players[slot].id])
+
+  it('keeps the full frozen roster and the shorter directory name when both jobs confirm all four slots', async () => {
+    await rename('Guillermo Collado')
+    expect(await request()).toBe(200)
+    expect(await request('publish')).toBe(200)
+    expect((await db.query('SELECT players FROM operator_video_scouting_sessions')).rows).toEqual([{ players }])
+    expect((await db.query('SELECT name FROM players WHERE id=$1', [players[3].id])).rows)
+      .toEqual([{ name: 'Guillermo Collado' }])
+    expect((await db.query("SELECT setup FROM lab_vision_jobs ORDER BY (setup->>'analysisSeconds')::int")).rows)
+      .toEqual([{ setup: oldSetup }, { setup }])
+    expect(await request('publish')).toBe(409)
+  })
+
+  it('requires the verified original job even if every ID and the new job agree', async () => {
+    await rename('Guillermo Collado')
+    await db.exec('DELETE FROM lab_vision_jobs; UPDATE match_video_uploads SET broadcast_offset=0')
+    prepare({ predecessor: undefined })
+    expect(await request()).toBe(409)
+    expect(await request('publish')).toBe(409)
+    expect((await db.query('SELECT * FROM operator_video_scouting_sessions')).rows).toHaveLength(0)
+  })
+
+  it('refuses partial words, spelling changes, initials, other names and a second shortened name', async () => {
+    for (const name of ['Guillermo', 'Guillermo Collad', 'Guillermo Colladó', 'G. Collado', 'Guillermo Losada',
+      'Guillermo Collado ', 'guillermo collado', 'Guillermo Collado Perez', 'Arturo Coello']) {
+      await rename(name)
+      expect(await request()).toBe(409)
+    }
+    await rename('Guillermo Collado')
+    await rename('Arturo Coello', 0)
+    expect(await request('publish')).toBe(409)
+    expect((await db.query('SELECT * FROM operator_video_scouting_sessions')).rows).toHaveLength(0)
+  })
+
+  it('refuses a short display name shared by two players on this court', async () => {
+    await rename('Ana Perez', 1)
+    expect(await request('publish')).toBe(409)
+  })
+
+  it('rejects a shorter directory name if either tracking roster has drifted', async () => {
+    await rename('Guillermo Collado')
+    const names = [...setup.playerNames.slice(0, 3), 'Guillermo Collado']
+    const changed = { playerNames: names, identities: names }
+    const viewer = { ...manifest, players: manifest.players.map((p, i) => ({ ...p, name: names[i] })) }
+    prepare({ setup: { ...setup, ...changed }, metrics: Object.fromEntries(names.map(n => [n, {}])) }, viewer)
+    expect(await request()).toBe(409)
+    const prior = { ...oldSetup, ...changed }
+    await db.query('UPDATE lab_vision_jobs SET setup=$1', [prior])
+    await db.query('UPDATE match_video_uploads SET calibration_setup=$1', [{ ...calibration, ...changed }])
+    prepare({ predecessor: { ...predecessor, setupSHA256: predecessorHash(prior) } })
+    expect(await request('publish')).toBe(409)
+  })
+
+  it.each([
+    "UPDATE players SET name='Guillermo Other' WHERE name='Guillermo Collado'",
+    'UPDATE matches SET pair2_player1_id=pair2_player2_id,pair2_player2_id=pair2_player1_id',
+    'UPDATE matches SET pair2_player2_id=pair2_player1_id',
+    'UPDATE matches SET pair2_player2_id=gen_random_uuid()',
+    "UPDATE players SET id=gen_random_uuid() WHERE name='Guillermo Collado'; UPDATE matches SET pair2_player2_id=(SELECT id FROM players WHERE name='Guillermo Collado')",
+    'UPDATE sets SET pair2_games=1',
+  ])('rechecks all names, slots and sets before saving a shorter name after %s', async mutation => {
+    await rename('Guillermo Collado')
+    expect(await request()).toBe(200)
+    race = mutation
+    expect(await request('publish')).toBe(409)
+    expect((await db.query('SELECT * FROM operator_video_scouting_sessions')).rows).toHaveLength(0)
+    expect((await db.query('SELECT id FROM lab_vision_jobs')).rows).toEqual([{ id: oldId }])
+    await db.query('UPDATE matches SET pair2_player1_id=$1,pair2_player2_id=$2', calibration.playerIds.slice(2))
+    await db.exec('UPDATE sets SET pair2_games=0')
   })
 
   it('rejects missing or inconsistent private evidence and partial or unexpected inventory', async () => {
