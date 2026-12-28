@@ -22,6 +22,7 @@ import {videoSource,replayRange} from '@/lib/scouting/video-review';
 import VideoReview from "./VideoReview";
 import OverviewMomentum from "./OverviewMomentum";
 import ShotDistribution from "./ShotDistribution";
+import MatchShotMap from "./MatchShotMap";
 import PlayerWorkspace from "./PlayerWorkspace";
 import MovementPerformance from "./MovementPerformance";
 import {replayPoints} from "@/lib/scouting/video-review";
@@ -350,6 +351,13 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
   useEffect(()=>{
     const q=new URLSearchParams(window.location.search);
     if(!shared){try{const saved=JSON.parse(sessionStorage.getItem('pn-report-view:'+location.pathname)||'null');if(saved){if(data.scopes[saved.scope]){setScope(saved.scope);onScopeChange?.(saved.scope)}if(['Pre-game','Overview','Players','Points & shots','Video review'].includes(saved.tab)&&(saved.tab!=='Pre-game'||pregameMatchId))setTab(saved.tab);if(Number.isInteger(saved.focusedPlayer)&&saved.focusedPlayer>=0&&saved.focusedPlayer<4)setFocusedPlayer(saved.focusedPlayer);if(['all','winner','unforced','forced','double_fault','net_post'].includes(saved.kind))setKind(saved.kind);if(['all','0','1','2','3'].includes(saved.player))setPlayer(saved.player)}}catch{}}
+    if(q.get('section')==='smashes'){
+      setTab('Players');
+      setPerformanceTab('smashes');
+      setFocusedPlayer(null);
+      setScope('all');
+      onScopeChange?.('all');
+    }
     if(q.get('analysis')==='1')setTab('Video review');
     const slot=q.get('playerSlot');if(slot!==null&&/^[0-3]$/.test(slot)){setFocusedPlayer(Number(slot));setTab('Players')}
     const point=q.get('point');if(point&&data.scopes.all.points.some(p=>p.id===point)){setReplayPoint(point);setTab('Video review')}
@@ -627,9 +635,20 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
           )}
           {tab === "Players" && (
             <>
-              <div role="group" className="mv-subtabs" aria-label="Player performance sections"><button className="ui-btn" aria-pressed={performanceTab==="statistics"} data-variant={performanceTab==="statistics"?"primary":"default"} onClick={()=>setPerformanceTab("statistics")}>Performance & shots</button><button className="ui-btn" aria-pressed={performanceTab==="movement"} data-variant={performanceTab==="movement"?"primary":"default"} onClick={()=>setPerformanceTab("movement")}>Movement load</button></div>
+              <div role="group" className="mv-subtabs" aria-label="Player performance sections">
+                {[['statistics','Performance & shots'],['smashes','Smash map'],['movement','Movement load']].map(([key,label])=>(
+                  <button type="button" className="ui-btn" key={key} aria-pressed={performanceTab===key}
+                    data-variant={performanceTab===key?'primary':'default'} onClick={()=>setPerformanceTab(key)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {performanceTab==="smashes"&&(
+                <MatchShotMap data={data} scope={scope} player={focusedPlayer} onPlayer={setFocusedPlayer}
+                  context={reviewContext} />
+              )}
               {performanceTab==="movement"&&<MovementPerformance key={focusedPlayer??"all"} points={replayPoints(data.scopes.all.points,data.scopes.all.taps)} context={reviewContext} players={data.players} scope={scope} focusedPlayer={focusedPlayer} />}
-              {performanceTab==="statistics"&&(focusedPlayer!=null?<PlayerWorkspace data={data} scope={scope} playerIndex={focusedPlayer} onPlayer={setFocusedPlayer} onClose={()=>setFocusedPlayer(null)} readOnly={shared} onReviewPoint={shared?reviewPoint:undefined} canReviewPoint={shared?canReplayPoint:undefined} renderImpact={(index,marked,label,markerTypes,onReview,canReview)=><Chart mode="impact" names={data.players.map(p=>p.name)} points={points} series={impact} labels={d.analysis.series.map(p=>p.number)} highlightedPlayer={index} markedPoints={marked} markerLabel={label} markerTypes={markerTypes} onReview={onReview} canReview={canReview}/>}/>:<ShotDistribution data={data} scope={scope} onPlayerSelect={openPlayer} />)}
+              {performanceTab==="statistics"&&(focusedPlayer!=null?<PlayerWorkspace onSmashMap={()=>setPerformanceTab("smashes")} data={data} scope={scope} playerIndex={focusedPlayer} onPlayer={setFocusedPlayer} onClose={()=>setFocusedPlayer(null)} readOnly={shared} onReviewPoint={shared?reviewPoint:undefined} canReviewPoint={shared?canReplayPoint:undefined} renderImpact={(index,marked,label,markerTypes,onReview,canReview)=><Chart mode="impact" names={data.players.map(p=>p.name)} points={points} series={impact} labels={d.analysis.series.map(p=>p.number)} highlightedPlayer={index} markedPoints={marked} markerLabel={label} markerTypes={markerTypes} onReview={onReview} canReview={canReview}/>}/>:<ShotDistribution data={data} scope={scope} onPlayerSelect={openPlayer} />)}
             </>
           )}
           {tab === "Video review" && <VideoReview movementPlayer={movementPlayer} movementTime={movementTime} data={data} scope={scope} readOnly={shared} initialPointId={replayPoint} reviewContext={reviewContext} sharedVideo={shared?sharedVideo:undefined} />}

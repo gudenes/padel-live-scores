@@ -21,7 +21,7 @@ type Marker = {
   index: number
   label: string
   color: string
-  url: string
+  url?: string
   muted: boolean
 }
 export function HalfCourt({
@@ -29,12 +29,14 @@ export function HalfCourt({
   label,
   focused,
   setFocused,
+  onSelect,
   children,
 }: {
   markers: Marker[]
   label: string
   focused: number | null
   setFocused: (index: number | null) => void
+  onSelect?: (index: number) => void
   children?: ReactNode
 }) {
   const count = markers.length
@@ -43,7 +45,7 @@ export function HalfCourt({
       <svg
         viewBox="0 0 220 234"
         role="group"
-        aria-label={label + (count ? '. Use arrow keys to browse points and Enter to open a point.' : '')}
+        aria-label={label + (count ? '. Use arrow keys to browse points and Enter to select a point.' : '')}
       >
         <rect width="220" height="234" rx="12" fill="#113733" />
         <rect x="10" y="17" width="200" height="200" rx="1" fill="#20544d" />
@@ -70,9 +72,16 @@ export function HalfCourt({
           <a
             key={index}
             href={url}
-            aria-label={label + ' ' + (i + 1) + ' of ' + count + ', review point'}
+            role={onSelect ? 'button' : undefined}
+            onClick={onSelect ? () => onSelect(index) : undefined}
+            aria-label={label + ' ' + (i + 1) + ' of ' + count + (onSelect ? ', select shot' : ', review point')}
             tabIndex={i === 0 ? 0 : -1}
             onKeyDown={(e) => {
+              if (onSelect && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault()
+                onSelect(index)
+                return
+              }
               const step =
                 e.key === 'ArrowRight' || e.key === 'ArrowDown'
                   ? 1
@@ -93,7 +102,7 @@ export function HalfCourt({
             onBlur={() => setFocused(null)}
             data-muted={muted}
           >
-            <title>{label} · Open point ↗</title>
+            <title>{label}{onSelect ? '' : ' · Open point ↗'}</title>
             <circle
               cx={10 + x * 20}
               cy={217 - y * 20}

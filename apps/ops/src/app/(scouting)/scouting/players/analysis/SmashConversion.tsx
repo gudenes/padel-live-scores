@@ -1,5 +1,5 @@
 'use client'
-import { minimum, percent, stats, extremes } from './smashStats'
+import { contactZones, lanes, minimum, percent, stats, extremes } from './smashStats'
 import SmashMap from './SmashMap'
 import { useState, useEffect } from 'react'
 import type { Attempt } from './smashStats'
@@ -8,7 +8,6 @@ import css from './smash.module.css'
 
 export const smashHelp =
   'Every tagged smash counts as an attempt, including repeats in one rally. A conversion is a direct winner or an opponent error credited to the smash on the next shot. Point win rate counts each distinct rally once. Positions use published match-detail contact positions, facing the net. The season map includes tracked positions only. The zone analysis total includes unmapped attempts. The guides compare zones with at least 15 attempts each. Outcome filters only change the visible markers. Coverage varies by match.'
-const lanes = ['Left', 'Middle', 'Right']
 const types = [
   ['all', 'All smashes'],
   ['power', 'Power'],
@@ -44,10 +43,10 @@ export default function SmashConversion({ attempts }: { attempts: Attempt[] }) {
   if (!attempts.length) return <p>No smash contacts tagged for this player and period.</p>
   const source = attempts
   const rows = source.filter((p) => kind === 'all' || p.kind === kind)
-  const zones = Array.from({ length: 9 }, (_, i) => ({
+  const zones = contactZones(rows).map(({ i, name, rows: attempts }) => ({
     i,
-    name: profileZones[Math.floor(i / 3)].label + ' · ' + lanes[i % 3].toLowerCase(),
-    ...stats(rows.filter((p) => p.cell === i)),
+    name,
+    ...stats(attempts),
   }))
   const mapped = zones.reduce((n, z) => n + z.n, 0)
   const ranked = zones.filter((z) => z.n >= minimum).sort((a, b) => b.rate - a.rate || b.n - a.n)

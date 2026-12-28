@@ -74,7 +74,7 @@ export type Sample = {
 }
 export type Pattern = { match: string; point: number; type: Shot; side?: string; won: boolean; cell: number }
 
-function cell(xy?: number[]) {
+export function contactZone(xy?: number[]) {
   if (!xy || xy.length !== 2 || !xy.every((v) => Number.isFinite(v) && v >= 0 && v <= 10)) return -1
   const [x, y] = xy
   return (y < 4 ? 0 : y < 7 ? 3 : 6) + Math.min(2, Math.floor((x * 3) / 10))
@@ -131,6 +131,19 @@ function addDirection(
   row.count++
   if (won) row.wins++
 }
+// A counter-winner or opponent error must immediately follow the smash.
+export function smashOutcome(outcome: string, remaining: number, hitter: number, next?: number) {
+  if (!remaining) return outcome === 'winner' ? 'winner' : 'error'
+  if (remaining === 1 && next != null && Math.floor(next / 2) !== Math.floor(hitter / 2)) {
+    return outcome === 'winner' ? 'counter' : 'created'
+  }
+  return 'continued'
+}
+
+export function isProfilePoint(p: Rally) {
+  return ['a', 'b'].includes(p.winner) && ['winner', 'forced', 'unforced'].includes(p.outcome)
+}
+
 export function summarizeProfile(samples: Sample[]) {
   const attempts: Attempt[] = [],
     replies: Reply[] = [],
@@ -139,7 +152,7 @@ export function summarizeProfile(samples: Sample[]) {
     patterns: Pattern[] = []
   for (const { id: match, slot, rallies, stage } of samples) {
     for (const p of rallies) {
-      if (!['a', 'b'].includes(p.winner) || !['winner', 'forced', 'unforced'].includes(p.outcome)) continue
+      if (!isProfilePoint(p)) continue
       const won = p.winner === (slot < 2 ? 'a' : 'b')
       const reply = p.hits.find((h) => h.shot === 'return')
       if (p.server === slot && p.side) {
@@ -153,7 +166,7 @@ export function summarizeProfile(samples: Sample[]) {
             flight: reply.flight ?? 'unknown',
             direction: p.dir ?? 'unknown',
             lost: !won,
-            cell: known ? cell(third.xy) : -1,
+            cell: known ? contactZone(third.xy) : -1,
             third: known ? (third.slot === slot ? 'Player' : 'Partner') : 'none',
             early: !won && p.thirdKnown !== false && p.hits.indexOf(reply) >= p.hits.length - 2,
           })
@@ -163,7 +176,7 @@ export function summarizeProfile(samples: Sample[]) {
         addDirection(returns, won, p.side ?? 'unknown', p.dir ?? 'unknown', reply.flight, reply.side)
       p.hits.forEach((h, j) => {
         if (h.slot !== slot || !h.shot || h.shot === 'serve' || !Object.hasOwn(shots, h.shot)) return
-        const c = cell(h.xy),
+        const c = contactZone(h.xy),
           x = h.xy?.[0],
           depth = h.xy?.[1]
         patterns.push({
@@ -175,17 +188,7 @@ export function summarizeProfile(samples: Sample[]) {
           cell: c < 0 ? -1 : Math.min(9, Math.floor(depth!)) * 10 + Math.min(9, Math.floor(x!)),
         })
         if (h.shot !== 'smash') return
-        const remaining = p.hits.length - j - 1
-        const result =
-          remaining === 0
-            ? p.outcome === 'winner'
-              ? 'winner'
-              : 'error'
-            : remaining === 1 && Math.floor(p.hits[j + 1].slot / 2) !== Math.floor(slot / 2)
-              ? p.outcome === 'winner'
-                ? 'counter'
-                : 'created'
-              : 'continued'
+        const result = smashOutcome(p.outcome, p.hits.length - j - 1, slot, p.hits[j + 1]?.slot)
         attempts.push({
           match,
           stage,

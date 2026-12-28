@@ -1,16 +1,9 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
-import { minimum, percent, stats, extremes, type Attempt, type Zone } from './smashStats'
+import { smashOutcomes as categories, minimum, percent, stats, extremes, type Attempt, type Zone } from './smashStats'
 import SmashCourt from './SmashCourt'
 import css from './shotmap.module.css'
 
-const categories = [
-  { id: 'winner', label: 'Winner', color: '#d6fa56' },
-  { id: 'created', label: 'Opponent error', color: '#70ddf7' },
-  { id: 'continued', label: 'In play', color: '#ff9965' },
-  { id: 'counter', label: 'Counter-winner', color: '#c6a4ff' },
-  { id: 'error', label: 'Smash error', color: '#ff577d' },
-]
 const byResult = Object.fromEntries(categories.map((c) => [c.id, c]))
 const kindLabel: Record<string, string> = { power: 'Power', x3: 'X3', soft: 'Soft', unknown: 'Unclassified' }
 type Props = {
