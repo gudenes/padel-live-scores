@@ -59,7 +59,9 @@ export function shotSeeds({source,manifest,annotations,jobId,videoId,alignment}:
    else if(time<manifest.start||time>manifest.end||time<0||time>manifest.duration)reason='outside_processed_window';
    const reviewedShot=annotation?.kind==='Shot contact'&&annotation.status!=='excluded'&&(annotation.status==='verified'||annotation.classificationReviewed)&&annotation.shot!=='Unknown'?annotation.shot:null;
    const smash=(r.attempts??[]).some((a:any)=>a.touchIndex===k&&a.player===slot);
-   const shotType=String(reviewedShot??(final?r.point.shot:smash?'smash':'unknown')??'unknown').toLowerCase();
+   // The final legal stroke is still a rally contact when the opponent touches the post.
+   const lastLegal=r.point.outcome==='net_post'&&k===touches.length-1&&slot===r.point.player;
+   const shotType=String(reviewedShot??(final||lastLegal?r.point.shot:smash?'smash':'unknown')??'unknown').toLowerCase();
    out.push({rallyId:r.id,point:before.points+1,set:before.score.sets.length,playerId:player?.id??'unknown',playerName:player?.name??'Unknown player',playerKey:identity?.key??null,outcome:final?r.point.outcome:'rally',rallyOutcome:r.point.outcome,touchIndex:k<0?null:k,shotType,candidateId,annotationId:annotation?.id??null,time,timing:verified?'verified':time===null?'unavailable':'estimated',status:'excluded',reason,expectedNear:before.near===(slot<2?'a':'b')});
   }
  }

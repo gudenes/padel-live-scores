@@ -10,10 +10,19 @@ export type Player = 0 | 1 | 2 | 3
 export type Outcome = 'winner' | 'forced' | 'unforced'
 export interface ScoreSeed { sets:{a:number;b:number}[]; game:{a:number|'Adv';b:number|'Adv'}; phase:'playing'|'tiebreak'; returns:number; server:Player }
 export type CourtSetup = Pick<ScoutDoc,'rule'|'firstServer'|'otherServer'|'near'>
+// A reviewed loss of point is a score event, separate from the last legal stroke.
+export interface LastContact {
+  player: Player
+  shot: Shot
+  side?: ShotSide
+  previousPlayer: Player
+  previousShot: Shot
+}
 export type Event = { id:string; at:string } & (
   | {kind:'point'; opening?:Opening; player:Player; outcome:Outcome; smash:boolean; smashAttemptId?:string; shot?:Shot; side?:ShotSide;returnType?:ReturnType;returnFailure?:ReturnFailure; assistBy?:Player; forcedBy?:Player;previousPlayer?:Player;previousShot?:Shot;netTouch?:boolean; outsideRecoveryBy?:Player[];recovery?:boolean;smashRecovery?:boolean;netCord?:'lucky'|'unlucky'}
   | {kind:'smash'; player:Player}
   | {kind:'unclassified'; team:'a'|'b'}
+  | {kind:'net_post'; violationBy:Player; lastContact:LastContact; opening?:Opening}
   | {kind:'flip'} | {kind:'swap'; team:'a'|'b'}
   | {kind:'server'; player:Player}
   | {kind:'score'; seed:ScoreSeed}
@@ -39,10 +48,10 @@ export function validateSuppressedBreaks(value:unknown):{set:number;game:number}
   })
 }
 export function freshDoc():ScoutDoc { return {version:1,rule:'star-point',firstServer:0,otherServer:2,near:'a',events:[]} }
+const player=(p:unknown)=>Number.isInteger(p)&&Number(p)>=0&&Number(p)<=3
 export function validateDoc(raw:unknown):ScoutDoc {
   if (!raw || typeof raw!=='object') throw Error('Invalid scouting session.')
   const d=raw as ScoutDoc
-  const player=(p:unknown)=>Number.isInteger(p)&&Number(p)>=0&&Number(p)<=3
   if(d.preparation!==undefined&&d.preparation!==true)throw Error('Invalid preparation mode.')
   if(d.version!==1||!['star-point','golden-point','advantage'].includes(d.rule)||!player(d.firstServer)||!player(d.otherServer)||teamOf(d.firstServer)===teamOf(d.otherServer)||!['a','b'].includes(d.near)||!Array.isArray(d.events)||d.events.length>5000)throw Error('Invalid session settings.')
   if(d.suppressedBreaks!==undefined)validateSuppressedBreaks(d.suppressedBreaks)
@@ -50,6 +59,8 @@ export function validateDoc(raw:unknown):ScoutDoc {
   for(const e of d.events){
     if(!e||typeof e!=='object'||typeof e.id!=='string'||e.id.length>80||ids.has(e.id)||!Number.isFinite(Date.parse(e.at)))throw Error('Invalid scouting event.')
     ids.add(e.id)
+    // The video validator binds a net-post ruling to actual touches and a reviewed ending.
+    // The manual score API cannot submit an unverified penalty as a raw event.
     if(!['point','smash','unclassified','flip','swap','server','score','start','game_start','rally_start','first_fault','double_fault','pair_arrived','court_setup','undo'].includes(e.kind))throw Error('Unknown scouting action.')
     if(['point','smash','server'].includes(e.kind)&&!player((e as {player:unknown}).player))throw Error('Invalid player.')
     if(e.kind==='start'&&!['match','observation'].includes(e.scope))throw Error('Invalid clock scope.')
@@ -120,7 +131,7 @@ export function replay(doc:ScoutDoc){
     if(e.kind==='server'){const before=score;score=apply(score,{kind:'set_server',team:teamOf(e.player),player:(e.player%2) as 0|1});tracking.handle(e,before,score);continue}
     if(score.phase==='finished')throw Error('Match has finished. Undo the last action to correct it.')
     if(e.kind==='smash'){rallySmashes.set(e.id,e.player);stats[e.player].smashes++;tracking.handle(e,score,score);continue}
-    if(e.kind!=='point'&&e.kind!=='unclassified'&&e.kind!=='double_fault')continue
+    if(e.kind!=='point'&&e.kind!=='unclassified'&&e.kind!=='double_fault'&&e.kind!=='net_post')continue
     let winningTeam:'a'|'b'
     if(e.kind==='point'){
       const s=stats[e.player]
@@ -145,6 +156,10 @@ export function replay(doc:ScoutDoc){
         if(e.outcome!=='winner'){prior.smashErrorsGenerated++;prior.smashPointsWon++}
       }
       winningTeam=e.outcome==='winner'?teamOf(e.player):teamOf(e.player)==='a'?'b':'a'
+    }else if(e.kind==='net_post'){
+      if(!player(e.violationBy)||!player(e.lastContact?.player)||teamOf(e.violationBy)===teamOf(e.lastContact.player))throw Error('Check the reviewed net-post ruling.')
+      // No stroke, assist, winner or personal error is created for the infringement.
+      winningTeam=teamOf(e.violationBy)==='a'?'b':'a'
     }else if(e.kind==='double_fault'){winningTeam=score.servingTeam==='a'?'b':'a'}else{winningTeam=e.team;unclassified++}
     // Older recovery observations lack an explicit attempt link. Attribute only
     // when all recorded rival smashes identify the same player in this rally.

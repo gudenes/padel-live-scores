@@ -2,6 +2,7 @@ import { after } from 'next/server'
 import { localReportDir, publishMovement } from '@/lib/lab-vision/movement-publication'
 import { archive14, requireField, sha } from '@/lib/lab-vision/ultra/standard14'
 import { linkMeasurements, mapMeasurements, verifyRecording } from '@/lib/lab-vision/ultra/local-tracking'
+import { checkTrackingTarget } from '@/lib/lab-vision/ultra/tracking-predecessor'
 import { importResearch, ResearchError, saveDecision } from '@/lib/lab-vision/ultra/research'
 import { invalidateIntelligence } from '@/lib/scouting/intelligence/cache'
 import { isDeepStrictEqual as same } from 'node:util'
@@ -19,6 +20,12 @@ export const runtime = 'nodejs'
 // Match the viewer's ordering so a newer sample cannot displace a full run.
 const target = `SELECT m.status, v.object_key, v.broadcast_offset,
  EXISTS (SELECT 1 FROM public.lab_vision_jobs WHERE video_id=v.id AND status IN ('queued','running','complete')) AS busy,
+ (j.owner_user_id=v.owner_user_id AND j.result->'imported' IS NULL
+  AND (j.setup - 'analysisSeconds' - 'includeBallTracking')=v.calibration_setup
+  AND NOT EXISTS (SELECT 1 FROM public.lab_vision_jobs
+    WHERE video_id=v.id AND id<>j.id AND status IN ('queued','running','complete'))
+  AND NOT EXISTS (SELECT 1 FROM public.operator_video_scouting_ultra_sources WHERE match_id=m.id)
+ ) AS sole_predecessor,
  v.file_name, v.byte_size, v.duration_seconds,
  (SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name) ORDER BY slot.n)
   FROM unnest(array[m.pair1_player1_id,m.pair1_player2_id,m.pair2_player1_id,m.pair2_player2_id])
@@ -29,7 +36,7 @@ const target = `SELECT m.status, v.object_key, v.broadcast_offset,
   EXISTS (SELECT 1 FROM public.operator_video_scouting_sessions WHERE match_id=m.id)) AS has_scout,
  j.id AS job_id,j.setup,j.result->'viewer'->'manifest' AS manifest
  FROM public.matches m JOIN public.match_video_uploads v ON v.match_id=m.id
- LEFT JOIN LATERAL (SELECT id,setup,result FROM public.lab_vision_jobs
+ LEFT JOIN LATERAL (SELECT id,owner_user_id,setup,result FROM public.lab_vision_jobs
    WHERE video_id=v.id AND status='complete' AND result->'viewer' IS NOT NULL
    ORDER BY (setup->>'analysisSeconds')::numeric DESC,updated_at DESC LIMIT 1) j ON true
  WHERE m.id=$1 AND v.id=$2 AND v.match_kind='canonical' AND v.status='ready' AND v.owner_user_id=$3`
@@ -130,15 +137,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (write) await db.query('SELECT id FROM public.matches WHERE id=$1 FOR UPDATE NOWAIT', [id])
     if (write && r.evidence)
       await db.query('SELECT id FROM public.match_video_uploads WHERE id=$1 FOR UPDATE NOWAIT', [r.videoId])
+    // The upload lock serializes new FK inserts. Lock existing jobs too, including
+    // inactive ones, so no status or calibration can change during the recheck.
+    if (write && measured?.predecessor)
+      await db.query('SELECT id FROM public.lab_vision_jobs WHERE video_id=$1 FOR UPDATE NOWAIT', [r.videoId])
     const row = (await db.query(target, [id, r.videoId, user.id])).rows[0]
-    if (r.evidence)
-      requireField(
-        row &&
-          row.object_key === verifiedKey &&
-          Number(row.broadcast_offset) === 0 &&
-          (!measured || (!row.job_id && !row.busy)),
-        'The upload or selected analysis changed. Refresh first.'
-      )
+    if (r.evidence) {
+      requireField(row && row.object_key === verifiedKey, 'The upload changed. Refresh first.')
+      checkTrackingTarget(r, row, measured?.predecessor)
+    }
     checkTarget(r, measured ? { ...row, ...measured } : row)
     if (write) {
       const saved = await db.query(insert, [

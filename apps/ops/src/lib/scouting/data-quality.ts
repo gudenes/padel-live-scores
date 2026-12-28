@@ -90,7 +90,7 @@ export function scoutingCoverage(data: {
     }
   }
   const hits = contacts.log.flatMap(r => r.contacts.map(hit => ({ id: r.id, hit })))
-  const played = points.filter(p => ['winner', 'forced', 'unforced'].includes(p.outcome))
+  const played = points.filter(p => ['winner', 'forced', 'unforced', 'net_post'].includes(p.outcome))
   const returns = played.filter(p => p.shot !== 'serve' && p.returnFailure !== 'miss')
 
   function field<T extends { id: string }>(label: string, rows: T[], present: (item: T) => boolean) {
@@ -110,7 +110,7 @@ export function scoutingCoverage(data: {
     classifications: localClasses(),
     shotGaps: [],
     rows: [
-      field('Point outcome', points, p => ['winner', 'forced', 'unforced', 'double_fault'].includes(p.outcome)),
+      field('Point outcome', points, p => ['winner', 'forced', 'unforced', 'double_fault', 'net_post'].includes(p.outcome)),
       ...(data.source === 'video' ? [field('Replay timestamps', timed, p => p.start !== null)] : []),
       field('Shot type', hits, ({ hit }) => classifiedShot(hit.shot)),
       field('Forehand or backhand', hits, ({ hit }) => hit.side === 'forehand' || hit.side === 'backhand'),

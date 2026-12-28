@@ -37,7 +37,7 @@ export function ultraCoverage(chart: Chart, held: number[]) {
     const end = time(p.end) && p.end <= duration
     if (start) starts++
     if (end) { ends++; previous = p.end }
-    const rated = ['winner', 'forced', 'unforced', 'double_fault'].includes(p.outcome) && ['a', 'b'].includes(p.winner)
+    const rated = ['winner', 'forced', 'unforced', 'double_fault', 'net_post'].includes(p.outcome) && ['a', 'b'].includes(p.winner)
     const timed = start && end && p.start < p.end && rated
     count(outcomes, timed, n)
     if (p.incomplete) partial++

@@ -13,37 +13,25 @@ import {
 } from '@/lib/lab-vision/shot-map-publication'
 import { requireField, sha } from './standard14'
 import { verifySupplementalBall } from './supplemental-ball'
+import { checkTrackingTarget, type TrackingTarget } from './tracking-predecessor'
 import type { Report } from './report'
 
-type Target = {
-  status: string
-  has_scout: boolean
-  file_name: string
-  byte_size: string
-  duration_seconds: number
-  broadcast_offset: number
-  object_key: string
-  job_id?: string
-  busy?: boolean
-}
 const hex = /^[a-f0-9]{64}$/
 
 // Trusted preparation writes the receipt last, after comparing the stored bytes.
 // Never accept storage paths, worker credentials or tracking data from the browser.
-export async function verifyRecording(report: Report, row: Target) {
+export async function verifyRecording(report: Report, row: TrackingTarget) {
   const b = report.evidence
   if (!b) return
   const { client, Bucket } = videoStorage()
   const file = await client.send(new HeadObjectCommand({ Bucket, Key: row.object_key }))
   requireField(
-    file.ContentLength === report.file.size &&
-      file.ETag === b.delivery.mediaETag &&
-      Number(row.broadcast_offset) === 0,
-    'The uploaded file or its time base changed.'
+    file.ContentLength === report.file.size && file.ETag === b.delivery.mediaETag,
+    'The uploaded file changed.'
   )
   const local = b.delivery.local
+  if (!local || !row.sole_predecessor) checkTrackingTarget(report, row)
   if (!local) return
-  requireField(!row.job_id && !row.busy, 'Tracking already exists or is underway. No job was replaced.')
   const base = `analysis/${report.jobId}/${local.attemptId}/`
   async function get(name: string, limit: number) {
     const obj = await client.send(new GetObjectCommand({ Bucket, Key: base + name }))
@@ -80,6 +68,7 @@ export async function verifyRecording(report: Report, row: Target) {
       JSON.stringify(r.metrics).length <= 50000,
     'The measured results belong to a different match, video or analysis.'
   )
+  const predecessor = checkTrackingTarget(report, row, r.predecessor)
   const setup = validateJobSetup(r.setup, {
     ...row,
     byte_size: Number(row.byte_size),
@@ -108,6 +97,15 @@ export async function verifyRecording(report: Report, row: Target) {
   )
   const expected = new Map(assets.map((a) => [base + 'viewer/' + a.file, a.size]))
   expected.set(base + 'results.tar.gz', r.archive.size)
+  if (predecessor) {
+    // The upload retains its broadcast clock. All new playback uses file seconds,
+    // including readers that would otherwise fall back to the upload offset.
+    requireField(
+      same(manifest.scoutingAlignment, { version: 1, offsetSeconds: 0, method: predecessor.clock }),
+      'The new tracking must use the source video clock.'
+    )
+    expected.set(base + 'import.json', bytes.length)
+  }
   // Prefix isolation plus exact inventory prevents using another job or partial upload.
   let continuation: string | undefined
   do {
@@ -115,6 +113,8 @@ export async function verifyRecording(report: Report, row: Target) {
       new ListObjectsV2Command({ Bucket, Prefix: base, ContinuationToken: continuation })
     )
     for (const entry of page.Contents ?? []) {
+      if (predecessor)
+        requireField(entry.Key && expected.has(entry.Key), 'Unexpected or duplicate analysis file.')
       if (entry.Key && expected.has(entry.Key)) {
         requireField(expected.get(entry.Key) === entry.Size, 'An analysis file has the wrong size.')
         expected.delete(entry.Key)
@@ -128,7 +128,7 @@ export async function verifyRecording(report: Report, row: Target) {
     : await verifySupplementalBall(
         b.delivery.supplementalBall, report.file.includeBallTracking, r, manifestBytes, get
       )
-  return { job_id: report.jobId, setup: r.setup, manifest, receipt: r, base, verifiedBall }
+  return { job_id: report.jobId, setup: r.setup, manifest, receipt: r, base, verifiedBall, predecessor }
 }
 
 type Local = NonNullable<Awaited<ReturnType<typeof verifyRecording>>>
@@ -181,6 +181,7 @@ export async function linkMeasurements(
       track: receipt.trackSHA256,
       calibration: receipt.calibrationSHA256,
       archive: receipt.archive.sha256,
+      ...(local.predecessor && { predecessor: local.predecessor }),
     },
   }
   // An import has no worker, lease or queued stage. Keep all earlier jobs intact.
@@ -188,9 +189,20 @@ export async function linkMeasurements(
     `INSERT INTO public.lab_vision_jobs
        (id,video_id,owner_user_id,setup,status,stage,attempt_id,result)
      SELECT $1,$2,$3,$4,'complete','review',$5,$6
-     WHERE NOT EXISTS (SELECT 1 FROM public.lab_vision_jobs WHERE video_id=$2 AND status IN ('queued','running','complete'))
+     WHERE NOT EXISTS (SELECT 1 FROM public.lab_vision_jobs
+       WHERE video_id=$2 AND status IN ('queued','running','complete') AND id IS DISTINCT FROM $7::uuid)
+       AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM public.lab_vision_jobs
+         WHERE id=$7 AND video_id=$2 AND owner_user_id=$3 AND status='complete'))
      ON CONFLICT DO NOTHING RETURNING id, video_id, setup, result`,
-    [job.id, job.video_id, operator, JSON.stringify(setup), receipt.attemptId, JSON.stringify(result)]
+    [
+      job.id,
+      job.video_id,
+      operator,
+      JSON.stringify(setup),
+      receipt.attemptId,
+      JSON.stringify(result),
+      local.predecessor?.jobId ?? null,
+    ]
   )
   const saved = inserted.rows[0]
   requireField(

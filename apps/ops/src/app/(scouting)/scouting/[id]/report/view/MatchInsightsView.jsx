@@ -349,7 +349,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
   const [navigationReady,setNavigationReady]=useState(false);
   useEffect(()=>{
     const q=new URLSearchParams(window.location.search);
-    if(!shared){try{const saved=JSON.parse(sessionStorage.getItem('pn-report-view:'+location.pathname)||'null');if(saved){if(data.scopes[saved.scope]){setScope(saved.scope);onScopeChange?.(saved.scope)}if(['Pre-game','Overview','Players','Points & shots','Video review'].includes(saved.tab)&&(saved.tab!=='Pre-game'||pregameMatchId))setTab(saved.tab);if(Number.isInteger(saved.focusedPlayer)&&saved.focusedPlayer>=0&&saved.focusedPlayer<4)setFocusedPlayer(saved.focusedPlayer);if(['all','winner','unforced','forced','double_fault'].includes(saved.kind))setKind(saved.kind);if(['all','0','1','2','3'].includes(saved.player))setPlayer(saved.player)}}catch{}}
+    if(!shared){try{const saved=JSON.parse(sessionStorage.getItem('pn-report-view:'+location.pathname)||'null');if(saved){if(data.scopes[saved.scope]){setScope(saved.scope);onScopeChange?.(saved.scope)}if(['Pre-game','Overview','Players','Points & shots','Video review'].includes(saved.tab)&&(saved.tab!=='Pre-game'||pregameMatchId))setTab(saved.tab);if(Number.isInteger(saved.focusedPlayer)&&saved.focusedPlayer>=0&&saved.focusedPlayer<4)setFocusedPlayer(saved.focusedPlayer);if(['all','winner','unforced','forced','double_fault','net_post'].includes(saved.kind))setKind(saved.kind);if(['all','0','1','2','3'].includes(saved.player))setPlayer(saved.player)}}catch{}}
     if(q.get('analysis')==='1')setTab('Video review');
     const slot=q.get('playerSlot');if(slot!==null&&/^[0-3]$/.test(slot)){setFocusedPlayer(Number(slot));setTab('Players')}
     const point=q.get('point');if(point&&data.scopes.all.points.some(p=>p.id===point)){setReplayPoint(point);setTab('Video review')}
@@ -655,6 +655,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                   <option value="unforced">Unforced error</option>
                   <option value="forced">Forced error</option>
                   <option value="double_fault">Double fault</option>
+                  {data.scopes.all.points.some(p=>p.outcome==="net_post") && <option value="net_post">Net-post violation</option>}
                 </select>
                 <select
                   value={player}
@@ -706,8 +707,8 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                           : data.players[chosen.player].name}
                       </h2>
                       <div className="detailbadge">
-                        {chosen.outcome.replace("_", " ")} ·{" "}
-                        {shots[chosen.shot] ?? "Stroke not recorded"}{chosen.side&&` · ${chosen.side}`}{chosen.returnType&&` · ${returnTypes[chosen.returnType]}`}{chosen.returnFailure&&` · ${returnFailures[chosen.returnFailure]}`}
+                        {chosen.outcome==="net_post"?"Net-post violation":chosen.outcome.replace("_", " ")} ·{" "}
+                        {chosen.lastContact?"Last shot by "+name(data.players[chosen.lastContact.player])+" · "+shots[chosen.lastContact.shot]:shots[chosen.shot] ?? "Stroke not recorded"}{chosen.side&&` · ${chosen.side}`}{chosen.returnType&&` · ${returnTypes[chosen.returnType]}`}{chosen.returnFailure&&` · ${returnFailures[chosen.returnFailure]}`}
                       </div>
                       {chosen.opening&&<details>
                         <summary>Serve &amp; return</summary>
@@ -782,7 +783,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                             ? "Unclassified"
                             : name(data.players[p.player])}
                         </span>
-                        <span>{p.outcome}</span>
+                        <span>{p.outcome==="net_post"?"Net-post violation":p.outcome}</span>
                         <small>{p.shot ?? "—"}</small>
                       </button>
                     ))}
