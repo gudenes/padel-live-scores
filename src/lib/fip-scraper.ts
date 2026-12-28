@@ -1,3 +1,4 @@
+import { parseCourtConditions } from '../../padelgod/src/lib/court-conditions'
 /**
  * fip-scraper.ts
  *
@@ -204,7 +205,7 @@ export interface OverviewFields {
   signupFeeEur: number | null
   venue: string | null
   venueAddress: string | null
-  venueType: string | null            // 'covered' | 'outdoor' (lowercased)
+  venueType: string | null            // lowercased FIP court description
   scheduleNotes: string | null        // multiline play-order text
   roundSchedule: RoundSchedule        // empty {} when no parse / no context
 }
@@ -745,8 +746,7 @@ export function parseOverviewFields(html: string, ctx?: OverviewContext): Overvi
   }
 
   // Court conditions — normalise to lowercase ("covered" / "outdoor").
-  const courtRaw = findOverviewValue(html, 'Court conditions')
-  const venueType = courtRaw ? courtRaw.toLowerCase() : null
+  const venueType = parseCourtConditions(html)
 
   const venue = findOverviewValue(html, 'Venue')
   const venueAddress = findOverviewValue(html, 'Address')

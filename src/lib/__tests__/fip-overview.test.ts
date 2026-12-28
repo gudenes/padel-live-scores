@@ -66,7 +66,12 @@ describe('parseOverviewFields — FIP Silver Cyprus I 2026', () => {
 })
 
 describe('parseOverviewFields — degenerate inputs', () => {
-  it('returns all-null when no overview block is present', () => {
+  it('uses the same General info fallback as the enrichment worker', () => {
+    expect(parseOverviewFields('<p>VENUE TYPE<br />INDOOR</p>').venueType).toBe('indoor')
+    expect(parseOverviewFields('<p>Type of Room: King Bed</p>').venueType).toBeNull()
+  })
+
+  it('returns empty fields when no overview block is present', () => {
     const fields = parseOverviewFields('<html><body><p>nothing here</p></body></html>')
     expect(fields).toEqual({
       registrationStatus: null,
@@ -75,6 +80,7 @@ describe('parseOverviewFields — degenerate inputs', () => {
       venueAddress: null,
       venueType: null,
       scheduleNotes: null,
+      roundSchedule: {},
     })
   })
 

@@ -8,13 +8,16 @@ describe('needsEnrichment', () => {
   const baseRow: TournamentRow = {
     id: 't1',
     slug: 'fip-bronze-test-2026',
+    url: null,
+    source: 'fip',
+    factsheet_url: null,
     fip_id: 'fip-bronze-test-2026',
     matchscorer_url: null,
     starts_at: null,
     ends_at: null,
     venue: null,
     venue_address: null,
-    venue_type: null,
+    venue_type: 'indoor',
     signup_fee_eur: null,
     schedule_notes: null,
     round_schedule: null,
@@ -46,6 +49,14 @@ describe('needsEnrichment', () => {
         venue: null,
       }),
     ).toBe(true);
+  });
+
+  it('retries a missing condition even when venue and the remaining fields are present', () => {
+    expect(needsEnrichment({
+      ...baseRow, matchscorer_url: 'widget', starts_at: '2020-04-01', ends_at: '2020-04-07',
+      venue: 'Club', venue_type: null, registration_status: 'closed',
+      prize_money_fip: 10000, prize_breakdown: { tiers: [] },
+    })).toBe(true);
   });
 
   it('returns false when all enrichable fields are populated AND the tournament has ended', () => {
@@ -121,6 +132,28 @@ const klHtml = readFileSync(
 );
 
 describe('runFipEventPageEnricher — end to end', () => {
+  it('only fills the court condition for a matching URL-only tournament', async () => {
+    const patches: unknown[] = [];
+    const query = {
+      select() { return this }, or() { return this }, order() { return this },
+      limit: async () => ({ data: [{
+        id: 'legacy', slug: null, fip_id: null, venue_type: null, starts_at: '2026-03-01',
+        url: 'https://www.padelfip.com/events/gijon-p2-2026/',
+      }] }),
+      update(patch: unknown) { patches.push(patch); return this },
+      eq() { return this }, is: async () => ({ error: null }),
+    };
+    const deps = {
+      supabase: { from: () => query },
+      httpClient: { get: async () => ({ data:
+        '<link rel="canonical" href="https://www.padelfip.com/events/gijon-p2-2026/">' +
+        '<p>01/03/2026 - 08/03/2026</p><p>VENUE TYPE: Indoor</p>',
+      }) },
+    } as unknown as Parameters<typeof runFipEventPageEnricher>[0];
+    expect((await runFipEventPageEnricher(deps)).enriched).toBe(1);
+    expect(patches).toEqual([{ venue_type: 'indoor', last_updated_by: 'padelgod' }]);
+  });
+
   it('fetches the FIP page, parses fields, and writes them to the row', async () => {
     const updates: Array<{ id: string; patch: Record<string, unknown> }> = [];
 
@@ -133,6 +166,7 @@ describe('runFipEventPageEnricher — end to end', () => {
           select: () => ({
             or: () => ({
               or: () => ({
+                order() { return this },
                 limit: async () => ({
                   data: [
                     {
@@ -213,6 +247,7 @@ describe('runFipEventPageEnricher — end to end', () => {
           select: () => ({
             or: () => ({
               or: () => ({
+                order() { return this },
                 limit: async () => ({
                   data: [
                     {
@@ -293,6 +328,7 @@ describe('runFipEventPageEnricher — end to end', () => {
           select: () => ({
             or: () => ({
               or: () => ({
+                order() { return this },
                 limit: async () => ({
                   data: [
                     {
@@ -427,6 +463,7 @@ describe('runFipEventPageEnricher — end to end', () => {
           select: () => ({
             or: () => ({
               or: () => ({
+                order() { return this },
                 limit: async () => ({
                   data: [
                     {
@@ -549,6 +586,7 @@ describe('runFipEventPageEnricher — end to end', () => {
           select: () => ({
             or: () => ({
               or: () => ({
+                order() { return this },
                 limit: async () => ({
                   data: [
                     {
@@ -638,6 +676,7 @@ describe('runFipEventPageEnricher — end to end', () => {
           select: () => ({
             or: () => ({
               or: () => ({
+                order() { return this },
                 limit: async () => ({
                   data: [
                     {
@@ -726,6 +765,7 @@ describe('runFipEventPageEnricher — end to end', () => {
             select: () => ({
               or: () => ({
                 or: () => ({
+                  order() { return this },
                   limit: async () => ({
                     data: [
                       {
@@ -799,6 +839,7 @@ describe('runFipEventPageEnricher — end to end', () => {
             select: () => ({
               or: () => ({
                 or: () => ({
+                  order() { return this },
                   limit: async () => ({
                     data: [
                       {

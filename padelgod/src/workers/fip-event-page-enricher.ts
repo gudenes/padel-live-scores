@@ -6,6 +6,7 @@
 // pass — discovery itself stays in padelgod's `tournament-discovery`
 // worker (the WP-listing pass).
 
+import { courtCondition, fipEventSlugFromUrl, parseCourtConditions } from '../lib/court-conditions.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AxiosInstance } from 'axios';
 import type { Logger } from 'pino';
@@ -35,6 +36,7 @@ export interface FipEventPageEnricherResult {
 export interface TournamentRow {
   id: string;
   slug: string | null;
+  url: string | null;
   source: string | null;
   fip_id: string | null;
   matchscorer_url: string | null;
@@ -92,7 +94,7 @@ export function needsEnrichment(row: TournamentRow): boolean {
   if (row.matchscorer_url == null) return true;
   if (row.starts_at == null) return true;
   if (row.ends_at == null) return true;
-  if (row.venue == null) return true;
+  if (row.venue == null || courtCondition(row.venue_type) === 'Unknown') return true;
   if (row.registration_status == null) return true;
   if (row.prize_money_fip == null) return true;
   if (row.prize_breakdown == null) return true;  // PR 3 — also retry when breakdown is missing
@@ -121,21 +123,23 @@ export async function runFipEventPageEnricher(
   deps: FipEventPageEnricherDeps,
 ): Promise<FipEventPageEnricherResult> {
   // 1. Load tournaments that might need enrichment. Filter:
-  //    - source = 'fip' OR fip_id IS NOT NULL (we have a way to fetch)
+  //    - FIP source, external ID, or a known FIP event URL
   //    - ends_at IS NULL OR ends_at > now() - 14 days (skip old archives)
   const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
   const { data: rows, error } = await deps.supabase
     .from('tournaments')
     .select(
-      'id, slug, source, fip_id, matchscorer_url, starts_at, ends_at, ' +
+      'id, slug, url, source, fip_id, matchscorer_url, starts_at, ends_at, ' +
         'venue, venue_address, venue_type, signup_fee_eur, schedule_notes, ' +
         'round_schedule, ' +
         'draw_size_md, draw_size_qd, ' +
         'registration_status, prize_money_fip, prize_breakdown, level, ' +
         'factsheet_url',
     )
-    .or(`source.eq.fip,fip_id.not.is.null`)
+    .or(`source.eq.fip,fip_id.not.is.null,url.like."https://www.padelfip.com/events/*"`)
     .or(`ends_at.is.null,ends_at.gte.${cutoff}`)
+    // The full season exceeds the batch cap. Keep current events ahead of distant ones.
+    .order('starts_at', { ascending: true, nullsFirst: true })
     .limit(ENRICH_BATCH_LIMIT);
   if (error) throw new Error(`tournaments read failed: ${error.message}`);
 
@@ -152,7 +156,9 @@ export async function runFipEventPageEnricher(
 
   for (let i = 0; i < targets.length; i++) {
     const t = targets[i]!;
-    const slug = t.slug ?? fipIdToSlug(t.fip_id);
+    const urlOnly = !t.slug && !t.fip_id;
+    const slug = t.slug ?? fipEventSlugFromUrl(t.url) ?? fipIdToSlug(t.fip_id);
+    if (urlOnly && t.venue_type != null) continue;
     if (!slug) continue;
 
     // Throttle between fetches — skip the wait on the very first iteration.
@@ -166,6 +172,20 @@ export async function runFipEventPageEnricher(
       const dates = parseEventDates(html);
       const matchscorer = parseMatchscorerIds(html);
       const canonicalSlug = parseCanonicalEventSlug(html);
+      // A URL alone is enough to fill a missing condition, but must never
+      // reassign a widget, change event dates, or refresh unrelated metadata.
+      if (urlOnly) {
+        if (canonicalSlug !== slug || !dates.startsAt || !t.starts_at ||
+            Math.abs(Date.parse(dates.startsAt) - Date.parse(t.starts_at)) > 4 * 86400000) continue;
+        const venueType = parseCourtConditions(html);
+        if (!venueType) continue;
+        const { error } = await deps.supabase.from('tournaments')
+          .update({ venue_type: venueType, last_updated_by: 'padelgod' })
+          .eq('id', t.id).is('venue_type', null);
+        if (error) throw new Error(error.message);
+        enriched++;
+        continue;
+      }
       const drawSize = parseDrawSizes(html);
       const overview = parseOverviewFields(html, {
         startsAt: t.starts_at ?? null,
@@ -363,7 +383,7 @@ export async function runFipEventPageEnricher(
       }
       writeFromFip('venue', t.venue, overview.venue)
       writeFromFip('venue_address', t.venue_address, overview.venueAddress)
-      writeFromFip('venue_type', t.venue_type, overview.venueType)
+      if (isCanonicalPage) writeFromFip('venue_type', t.venue_type, overview.venueType)
       writeFromFip('signup_fee_eur', t.signup_fee_eur, overview.signupFeeEur)
       writeFromFip('schedule_notes', t.schedule_notes, overview.scheduleNotes)
       // Only write when the parser produced something. Empty {} means the
