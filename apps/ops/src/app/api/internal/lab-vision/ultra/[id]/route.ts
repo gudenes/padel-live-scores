@@ -123,7 +123,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       verifiedKey = current.object_key
       measured = await verifyRecording(r, current)
       checkTarget(r, { ...current, ...measured })
-      archive = await archive14(id, r.evidence)
+      archive = await archive14(id, r.evidence, measured?.receipt)
       if (write && measured) shotMap = await mapMeasurements(r, measured)
     }
     await db.query(write ? 'BEGIN' : 'BEGIN READ ONLY')
