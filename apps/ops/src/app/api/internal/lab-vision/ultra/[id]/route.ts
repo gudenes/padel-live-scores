@@ -129,7 +129,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       )
       verifiedKey = current.object_key
       measured = await verifyRecording(r, current)
-      checkTarget(r, { ...current, ...measured })
+      checkTarget(r, { ...current, ...measured }, measured?.predecessor)
       archive = await archive14(id, r.evidence, measured?.receipt)
       if (write && measured) shotMap = await mapMeasurements(r, measured)
     }
@@ -146,7 +146,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       requireField(row && row.object_key === verifiedKey, 'The upload changed. Refresh first.')
       checkTrackingTarget(r, row, measured?.predecessor)
     }
-    checkTarget(r, measured ? { ...row, ...measured } : row)
+    checkTarget(r, measured ? { ...row, ...measured } : row, measured?.predecessor)
     if (write) {
       const saved = await db.query(insert, [
         id,

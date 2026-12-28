@@ -1,7 +1,9 @@
+import type { checkTrackingTarget } from './tracking-predecessor'
 import { reviewedDelivery } from './correction-history'
 import { evidence14, open14, requireField, sha } from './standard14'
 export { ImportError } from './standard14'
 import { isDeepStrictEqual as same } from 'node:util'
+import { fourPlayerIds } from '@/lib/scouting/tracking-roster'
 import type { VideoSetup } from '@/lib/scouting/video-setup'
 import { videoUuid } from '@/lib/scouting/match-video'
 import { validateViewerManifest } from '@/lib/lab-vision-results'
@@ -82,14 +84,37 @@ export function readReport(id: string, input: unknown) {
 }
 export type Report = ReturnType<typeof readReport>
 type SavedTarget = Record<string, unknown> & { setup?: VideoSetup & { includeBallTracking?: boolean } }
-export function checkTarget(report: Report, row: SavedTarget | undefined) {
+type VerifiedPredecessor = ReturnType<typeof checkTrackingTarget>
+
+// A directory entry may omit one trailing surname. Only the server-verified
+// previous analysis can enable this exception. Both tracking setups and
+// viewers must still agree exactly with the frozen names, IDs and order.
+function matchesRoster(report: Report, row: SavedTarget, previous: VerifiedPredecessor) {
+  const { players, evidence } = report
+  if (same(players, row.players)) return true
+  if (
+    !previous || row.sole_predecessor !== true || !evidence?.delivery.local || !evidence.delivery.parent ||
+    report.file.includeBallTracking !== true || !fourPlayerIds(players.map(p => p.id))
+  ) return false
+
+  return players.some(({ name }, slot) => {
+    const parts = name.split(' ')
+    if (parts.length !== 3 || !parts.every(part => /^\p{L}[\p{L}\p{M}]+$/u.test(part))) return false
+    const short = parts.slice(0, 2).join(' ')
+    if (players.some((p, i) => i !== slot && (p.name === short || p.name.startsWith(short + ' ')))) return false
+    // Compare the entire ordered roster with just this one substitution.
+    return same(row.players, players.map((p, i) => i === slot ? { ...p, name: short } : p))
+  })
+}
+
+export function checkTarget(report: Report, row: SavedTarget | undefined, previous?: VerifiedPredecessor) {
   requireField(
     row && row.status === 'finished',
     'Select a finished official match with a completed video analysis.'
   )
   requireField(!row.has_scout, 'This match already has a scouting session or draft. Nothing was changed.')
   requireField(
-    same(report.players, row.players) && same(report.sets, row.sets),
+    matchesRoster(report, row, previous) && same(report.sets, row.sets),
     'Check the official roster, player order and set scores.'
   )
   const s = row.setup,
