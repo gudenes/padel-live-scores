@@ -1,3 +1,4 @@
+import { compile } from './ultra.mjs'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import { researchParent, ResearchError, type replayResearch } from './research'
@@ -13,7 +14,14 @@ type Change = {
   keepFlag: boolean
   reviewedContacts: number[]
   positions?: { before: Positions; after: Positions }
-  endExtension?: { before: number; after: number; evidence: string }
+  winnerCorrection?: { before: string; after: string; evidence: string }
+  endExtension?: {
+    before: number
+    after: number
+    evidence: string
+    mode?: 'replace-last'
+    replacements?: { hit: number; evidence: string }[]
+  }
 }
 type Revision = {
   number: number
@@ -24,8 +32,7 @@ type Revision = {
 }
 type Lineage = { postBenchmark?: boolean; revision?: Revision; parentRunId?: string }
 const hex = /^[a-f0-9]{64}$/
-// Same point-level fields as the revision tool. In particular server, winner,
-// point starts and scoring checkpoints must survive a correction.
+// Fields outside this list are immutable except for the verified cases below.
 const editable = new Set([
   'contacts', 'outcome', 'reason', 'ending', 'confidence', 'assistBy', 'assistReason', 'forcedBy',
   'opening', 'firstFault', 'lets', 'returnFailure', 'outsideRecoveryBy', 'netCord', 'netTouch',
@@ -47,33 +54,94 @@ function check(valid: unknown): asserts valid {
   if (!valid) throw new ResearchError('Check the reviewed corrections and their original frozen versions.')
 }
 
+const evidence = (value: unknown) => typeof value === 'string' && value.trim().length > 0 && value.length <= 800
+
+// Both reports have already passed the research reader's double-fault and scoring checks.
+// The serve belongs to the server. It must not be added to the rally ledger.
 function call(p: Point) {
   const hit = p.contacts.at(-1)
-  check(hit)
+  if (!hit) {
+    check(p.outcome === 'double_fault' && p.reviewed && !p.incomplete && p.ending.status === 'double-fault' &&
+      p.ending.checked && evidence(p.ending.evidence) && evidence(p.ending.secondLook) &&
+      p.ending.evidence?.trim() !== p.ending.secondLook?.trim() && p.assistBy == null && p.forcedBy == null &&
+      Number.isInteger(p.server) && p.server >= 0 && p.server < 4 && p.winner === (p.server < 2 ? 'b' : 'a') &&
+      typeof p.firstFault === 'number' && p.firstFault >= p.start && p.firstFault < p.end)
+    return { player: p.server, shot: null, outcome: p.outcome, contacts: 0, assist: null, creator: null }
+  }
+  check(p.outcome !== 'double_fault')
   return {
     player: hit.player, shot: hit.shot, outcome: p.outcome, contacts: p.contacts.length,
     assist: p.assistBy ?? null, creator: p.forcedBy ?? null,
   }
 }
 
+// Two transposed winners may change one intermediate score only. Recompute the
+// native scoreboard from both immutable charts, including the serving order.
+function verifyTransposition(old: Report['c'], chart: Report['c'], edits: Change[], held: number[]) {
+  const swaps = edits.filter(x => x.winnerCorrection !== undefined).sort((a, b) => a.point - b.point)
+  if (!swaps.length) return
+  const [left, right] = swaps
+  check(swaps.length === 2 && left.point + 1 === right.point && swaps.some(x => held.includes(x.point)))
+  const i = left.point - 1
+  const a = old.points[i], b = old.points[i + 1]
+  check(a.server === b.server && a.winner !== b.winner &&
+    chart.points[i].winner === b.winner && chart.points[i + 1].winner === a.winner)
+  const before = compile(old).scoreCheckpoints
+  const after = compile(chart).scoreCheckpoints
+  check(before && after && before.length === old.points.length && after.length === before.length)
+  check(same(before.slice(0, i), after.slice(0, i)) && same(before.slice(i + 2), after.slice(i + 2)))
+  check(same(before[i].before, after[i].before) && same(before[i + 1].after, after[i + 1].after))
+  for (const scores of [before, after]) {
+    const first = scores[i], second = scores[i + 1]
+    check(first.before.phase === 'playing' && first.after.phase === 'playing' &&
+      same(first.after, second.before) && same(first.before.sets, second.after.sets))
+  }
+}
+
 function verifyChange(before: Point, after: Point, edit: Change, held: boolean, wasHeld: boolean, limit: number) {
   check(before && after && (edit.positions !== undefined || !same(before, after)) && typeof edit.ruling === 'string' && edit.ruling.trim())
   check(same(edit.from, call(before)) && same(edit.to, call(after)))
+  if (before.outcome === 'double_fault' || after.outcome === 'double_fault') {
+    check(!held && before.outcome === after.outcome && before.firstFault === after.firstFault &&
+      same(before.opening, after.opening) && same(before.lets, after.lets))
+  }
+  const expected = { ...before }
+  if (before.reviewed !== after.reviewed) {
+    check(wasHeld && !held && !before.reviewed && after.reviewed === true &&
+      evidence(after.ending.secondLook) && ((after as Point & { confidence?: string }).confidence === 'low' ||
+        after.contacts.some(hit => hit.confidence === 'low')))
+    expected.reviewed = true
+  }
+  if (edit.winnerCorrection !== undefined) {
+    const w = edit.winnerCorrection
+    check(w && !held && !edit.endExtension && after.contacts.length && w.before === before.winner &&
+      w.after === after.winner && (w.before === 'a' ? w.after === 'b' : w.before === 'b' && w.after === 'a') &&
+      evidence(w.evidence) && w.evidence === after.ending.secondLook)
+    expected.winner = w.after
+  }
   if (edit.endExtension !== undefined) {
-    // An observed continuation may extend an open rally. Its original strokes stay in place.
     const ext = edit.endExtension
     check(ext && wasHeld && !held && ext.before === before.end && ext.after === after.end &&
       Number.isFinite(ext.after) && ext.after > ext.before && ext.after <= limit)
-    check(typeof ext.evidence === 'string' && ext.evidence.trim() && ext.evidence.length <= 800 &&
-      after.ending.secondLook === ext.evidence)
-    const last = after.contacts.at(-1)
-    check(last && last.t > ext.before && last.t <= ext.after && after.contacts.length > before.contacts.length)
+    check(evidence(ext.evidence) && after.ending.secondLook === ext.evidence)
+    const last = after.contacts.at(-1), count = before.contacts.length
+    check(last && last.t > ext.before && last.t <= ext.after)
+    const replace = ext.mode === 'replace-last'
+    check(replace || ext.mode === undefined)
+    check(replace
+      ? count >= 2 && after.contacts.length === count && before.contacts[count - 1].t <= before.end
+      : count > 0 && after.contacts.length > count)
     const stroke = ({ t, player, order, shot, side }: Point['contacts'][number]) => ({ t, player, order, shot, side })
-    check(same(before.contacts.map(stroke), after.contacts.slice(0, before.contacts.length).map(stroke)))
-    check(same(fixed({ ...before, end: ext.after }), fixed(after)))
-  } else {
-    check(same(fixed(before), fixed(after)))
+    const changed: number[] = []
+    for (let i = 0; i < count - Number(replace); i++) {
+      if (!same(stroke(before.contacts[i]), stroke(after.contacts[i]))) changed.push(i + 1)
+    }
+    const replacements = ext.replacements ?? []
+    check(Array.isArray(replacements) && replacements.every(r => replace && r.hit > 1 && evidence(r.evidence)) &&
+      same(changed, replacements.map(r => r.hit)))
+    expected.end = ext.after
   }
+  check(same(fixed(expected), fixed(after)))
   check(edit.keepFlag === held)
   check(after.ending.checked && !after.ending.unresolved)
   const pending = before.contacts.flatMap((h, i) => h.pending || h.unresolved ? [i + 1] : [])
@@ -147,6 +215,7 @@ export async function verifiedHistory(current: Report) {
       }
       points[n - 1] = c.points[n - 1]
     }
+    verifyTransposition(old, c, revision.changes, prior.b.held)
     if (prior.b.provisional) {
       check(prior.b.held.every(n => child.b.held.includes(n) || edited.has(n)))
     }
