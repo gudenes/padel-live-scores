@@ -21,11 +21,11 @@ export function validateSuppressedBreaks(value) {
     });
 }
 export function freshDoc() { return { version: 1, rule: 'star-point', firstServer: 0, otherServer: 2, near: 'a', events: [] }; }
+const player = (p) => Number.isInteger(p) && Number(p) >= 0 && Number(p) <= 3;
 export function validateDoc(raw) {
     if (!raw || typeof raw !== 'object')
         throw Error('Invalid scouting session.');
     const d = raw;
-    const player = (p) => Number.isInteger(p) && Number(p) >= 0 && Number(p) <= 3;
     if (d.preparation !== undefined && d.preparation !== true)
         throw Error('Invalid preparation mode.');
     if (d.version !== 1 || !['star-point', 'golden-point', 'advantage'].includes(d.rule) || !player(d.firstServer) || !player(d.otherServer) || teamOf(d.firstServer) === teamOf(d.otherServer) || !['a', 'b'].includes(d.near) || !Array.isArray(d.events) || d.events.length > 5000)
@@ -37,6 +37,8 @@ export function validateDoc(raw) {
         if (!e || typeof e !== 'object' || typeof e.id !== 'string' || e.id.length > 80 || ids.has(e.id) || !Number.isFinite(Date.parse(e.at)))
             throw Error('Invalid scouting event.');
         ids.add(e.id);
+        // The video validator binds a net-post ruling to actual touches and a reviewed ending.
+        // The manual score API cannot submit an unverified penalty as a raw event.
         if (!['point', 'smash', 'unclassified', 'flip', 'swap', 'server', 'score', 'start', 'game_start', 'rally_start', 'first_fault', 'double_fault', 'pair_arrived', 'court_setup', 'undo'].includes(e.kind))
             throw Error('Unknown scouting action.');
         if (['point', 'smash', 'server'].includes(e.kind) && !player(e.player))
@@ -176,7 +178,7 @@ export function replay(doc) {
             tracking.handle(e, score, score);
             continue;
         }
-        if (e.kind !== 'point' && e.kind !== 'unclassified' && e.kind !== 'double_fault')
+        if (e.kind !== 'point' && e.kind !== 'unclassified' && e.kind !== 'double_fault' && e.kind !== 'net_post')
             continue;
         let winningTeam;
         if (e.kind === 'point') {
@@ -229,6 +231,12 @@ export function replay(doc) {
                 }
             }
             winningTeam = e.outcome === 'winner' ? teamOf(e.player) : teamOf(e.player) === 'a' ? 'b' : 'a';
+        }
+        else if (e.kind === 'net_post') {
+            if (!player(e.violationBy) || !player(e.lastContact?.player) || teamOf(e.violationBy) === teamOf(e.lastContact.player))
+                throw Error('Check the reviewed net-post ruling.');
+            // No stroke, assist, winner or personal error is created for the infringement.
+            winningTeam = teamOf(e.violationBy) === 'a' ? 'b' : 'a';
         }
         else if (e.kind === 'double_fault') {
             winningTeam = score.servingTeam === 'a' ? 'b' : 'a';

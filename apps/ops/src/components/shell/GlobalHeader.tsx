@@ -48,7 +48,7 @@ export function GlobalHeader({ userEmail = null, scoped = false, openSidebar, co
 
       <div className="gright">
         {!scoped&&<AnalysisTasks/>}
-        <a className="iconbtn" href="/downloads/padel-nachos-scout-0.2.24.zip" download="padel-nachos-scout-0.2.24.zip" aria-label="Download scouting extension" title="Download Scout v0.2.24 · installation guide and Mac / Windows helpers">
+        <a className="iconbtn" href="/downloads/padel-nachos-scout-0.2.25.zip" download="padel-nachos-scout-0.2.25.zip" aria-label="Download scouting extension" title="Download Scout v0.2.25 · installation guide and Mac / Windows helpers">
           <Icon id="download" />
         </a>
         <span className="envpill"><span className="d" />{process.env.NEXT_PUBLIC_PADEL_SIDEBAR_PREVIEW === '1' ? 'Local' : 'Prod'}</span>

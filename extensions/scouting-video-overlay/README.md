@@ -250,3 +250,7 @@ The optional versioned rally observations require contact-observations-v1. The a
 ## Scout 0.2.24 · LabVision Ultra 1.3
 
 The optional Serve & return section records live serve placement, depth, body pressure, side glass, fault reasons and details of the first reply. Leave unobserved values blank. Only record both bounce coordinates when the court is calibrated. A double fault accepts fault reasons only. Existing 1.2 observations remain readable.
+
+## Scout 0.2.25 · Reviewed net-post rulings
+
+The shared scorer can replay a reviewed Ultra 1.4 net-post ruling. The point goes to the opposing pair, and the final legal stroke stays tied to its original hitter and time. The ruling adds no shot, winner, assist or personal error. Use the reviewed Ultra import for this call. Quick-entry controls stay unchanged.
