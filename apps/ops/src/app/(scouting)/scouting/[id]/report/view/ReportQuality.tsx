@@ -241,7 +241,7 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
                 <div><dt>Starts / ends</dt><dd>{frozen.starts} / {frozen.ends}</dd></div>
               </dl>
             </>}
-            {review && <p><span>{review.video ? 'Video ready' : 'Video unavailable'}</span> · <span>{review.tracking ? 'Tracking complete' : 'Tracking unavailable'}</span></p>}
+            {review && <p><span>{review.video ? 'Video ready' : 'Video unavailable'}</span> · <span>{review.tracking ? (frozen && !frozen.full ? 'Player movement only' : 'Tracking complete') : 'Tracking unavailable'}</span></p>}
             {rallyTime && <p>{minuteClock(rallyTime.seconds)} in {rallyTime.count} timed {rallyTime.count === 1 ? 'rally' : 'rallies'}. Rally time excludes the breaks between points.</p>}
             {!!recording?.flagged && <p>{recording.flagged} recording segments with gaps excluded.</p>}
             {!frozen && <p>Unflagged point counts require a matching Ultra review.</p>}
@@ -291,14 +291,15 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
   )
 }
 
-export default function ReportQuality({ data, matchId, revision, ultraVersion }: {
+export default function ReportQuality({ data, matchId, revision, ultraVersion, provisional }: {
+  provisional?: ReviewEvidence
   ultraVersion?: UltraVersion
   data: ReportView
   matchId: string
   revision: number
 }) {
-  const video = data.source === 'video' ? data.processedVideoId : null
-  const [evidence, setEvidence] = useState<ReviewState>(video ? 'loading' : null)
+  const video = !provisional && data.source === 'video' ? data.processedVideoId : null
+  const [evidence, setEvidence] = useState<ReviewState>(provisional ?? (video ? 'loading' : null))
   const frozen = evidence && typeof evidence === 'object' ? evidence.coverage : undefined
   const coverage = useMemo(() => scoutingCoverage(data, frozen), [data, frozen])
   const [attempt, setAttempt] = useState(0)

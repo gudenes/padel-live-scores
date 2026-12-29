@@ -378,7 +378,8 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
       (player === "all" || p.player === Number(player))
   );
   const chosen = filter[Math.min(current, filter.length - 1)];
-  const canReplayPoint=point=>{const rally=d.taps.find(r=>r.id===point?.id);return (!!sharedVideo.video||!!videoSource(data.videoUrl??''))&&!!replayRange(rally?.start,rally?.end)};
+  const provisional=reviewContext?.provisional;
+  const canReplayPoint=point=>{const rally=d.taps.find(r=>r.id===point?.id);return (!!sharedVideo.video||!!videoSource(data.videoUrl??'')||!!(provisional && data.processedVideoId))&&!!replayRange(rally?.start,rally?.end)};
   const reviewPoint=point=>{if(!canReplayPoint(point))return;setReplayPoint(point.id);setTab('Video review');};
   const impact = d.analysis.series.length
     ? [0, 1, 2, 3].map((k) => d.analysis.series.map((p) => p.values[k]))
@@ -518,7 +519,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
           caption={points.length+" observed points"}
           detail={tab==="Players"?performanceTab+":"+focusedPlayer:""}
           score={data.sets.length>0&&<>{compactPair(0)}<span className="setScores">{setScores}</span>{compactPair(1)}</>}
-          action={!shared && reviewContext?.matchId && !reviewContext.manual && data.processedVideoId && (
+          action={!shared && !provisional && reviewContext?.matchId && !reviewContext.manual && data.processedVideoId && (
             <Link className="ui-btn" data-size="sm" prefetch={false} href={"/scouting/shot-explorer?match="+reviewContext.matchId}>Shot Explorer</Link>
           )}
         />
@@ -648,7 +649,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                   context={reviewContext} />
               )}
               {performanceTab==="movement"&&<MovementPerformance key={focusedPlayer??"all"} points={replayPoints(data.scopes.all.points,data.scopes.all.taps)} context={reviewContext} players={data.players} scope={scope} focusedPlayer={focusedPlayer} />}
-              {performanceTab==="statistics"&&(focusedPlayer!=null?<PlayerWorkspace onSmashMap={()=>setPerformanceTab("smashes")} data={data} scope={scope} playerIndex={focusedPlayer} onPlayer={setFocusedPlayer} onClose={()=>setFocusedPlayer(null)} readOnly={shared} onReviewPoint={shared?reviewPoint:undefined} canReviewPoint={shared?canReplayPoint:undefined} renderImpact={(index,marked,label,markerTypes,onReview,canReview)=><Chart mode="impact" names={data.players.map(p=>p.name)} points={points} series={impact} labels={d.analysis.series.map(p=>p.number)} highlightedPlayer={index} markedPoints={marked} markerLabel={label} markerTypes={markerTypes} onReview={onReview} canReview={canReview}/>}/>:<ShotDistribution data={data} scope={scope} onPlayerSelect={openPlayer} />)}
+              {performanceTab==="statistics"&&(focusedPlayer!=null?<PlayerWorkspace onSmashMap={()=>setPerformanceTab("smashes")} data={data} scope={scope} playerIndex={focusedPlayer} onPlayer={setFocusedPlayer} onClose={()=>setFocusedPlayer(null)} readOnly={shared} onReviewPoint={shared||provisional?reviewPoint:undefined} canReviewPoint={shared||provisional?canReplayPoint:undefined} renderImpact={(index,marked,label,markerTypes,onReview,canReview)=><Chart mode="impact" names={data.players.map(p=>p.name)} points={points} series={impact} labels={d.analysis.series.map(p=>p.number)} highlightedPlayer={index} markedPoints={marked} markerLabel={label} markerTypes={markerTypes} onReview={onReview} canReview={canReview}/>}/>:<ShotDistribution data={data} scope={scope} onPlayerSelect={openPlayer} />)}
             </>
           )}
           {tab === "Video review" && <VideoReview movementPlayer={movementPlayer} movementTime={movementTime} data={data} scope={scope} readOnly={shared} initialPointId={replayPoint} reviewContext={reviewContext} sharedVideo={shared?sharedVideo:undefined} />}
@@ -796,7 +797,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                         title={canReplayPoint(p)?`Review point ${p.number} in the video`:`View point ${p.number} details`}
                         key={p.id}
                       >
-                        <b>#{p.number}</b>
+                        <b>#{p.number}{provisional?.held.includes(p.number) && <span title="Flagged point" aria-label="Flagged point"> ⚑</span>}</b>
                         <span>
                           {p.player === null
                             ? "Unclassified"

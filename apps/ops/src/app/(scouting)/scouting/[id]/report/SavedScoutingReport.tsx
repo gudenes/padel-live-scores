@@ -29,6 +29,7 @@ import { ReportActions } from "./view/ReportActions";
 import { reportView, type ReportContext } from "@/lib/scouting/report-view";
 import styles from "../scout.module.css";
 import layout from "./report.module.css";
+import type { ProvisionalDetails } from "@/lib/scouting/provisional-report";
 type Report = ReturnType<typeof savedReport>;
 const emptyContext: ReportContext = {
   meta: {
@@ -51,6 +52,7 @@ export default function SavedScoutingReport({
   liveReview = false,
   context = emptyContext,
   initialReport,
+  provisional,
 }: {
   matchId: string;
   userId?: string;
@@ -61,6 +63,7 @@ export default function SavedScoutingReport({
   liveReview?: boolean;
   context?: ReportContext;
   initialReport?: InitialReport;
+  provisional?: ProvisionalDetails;
 }) {
   const router = useRouter();
   const [canResume,setCanResume]=useState(false)
@@ -145,7 +148,7 @@ export default function SavedScoutingReport({
   }, [matchId, manual, liveReview, attempt, initialReport]);
   const data = useMemo(() => report ? reportView(report, context, methodology) : null, [report, context, methodology]);
   const [coverageOpen, setCoverageOpen] = useState(false);
-  const ultraVersion = report && data?.finished && !manual && !liveReview ? scoutVersion(report) : undefined;
+  const ultraVersion = provisional ? "1.4" : report && data?.finished && !manual && !liveReview ? scoutVersion(report) : undefined;
   const showQuality = canViewCoverage && !manual && !liveReview && data?.finished === true;
   const closeCoverage = canViewCoverage && coverageOpen ? () => setCoverageOpen(false) : undefined;
   const pbp = officialPoints(context),
@@ -232,11 +235,11 @@ export default function SavedScoutingReport({
         <ReportTrail
           manual={manual}
           tournament={manual ? privateMatch?.tournament_label : context.meta.tournament}
-          finished={data?.finished}
+          finished={!provisional && data?.finished}
           ultraVersion={ultraVersion}
           onQuality={showQuality ? () => setCoverageOpen(true) : undefined}
           status={loading || error ? "" : manual ? ["Private scouting", privateMatch?.match_date].filter(Boolean).join(" · ")
-            : data ? data.finished ? "Scouted" : "Scouting in progress"
+            : data ? provisional ? "Provisional" : data.finished ? "Scouted" : "Scouting in progress"
             : hasMatch ? pbp.length ? "PBP available · Not scouted" : "Official match · Not scouted" : ""}
         />
           {comparisonAvailable && report && !manual && <Link className="ui-btn" data-variant="secondary" href={`/scouting/${matchId}/report?tab=ultra14`}>Compare with Ultra 1.4</Link>}
@@ -257,7 +260,7 @@ export default function SavedScoutingReport({
           resumeAction={!loading&&!error&&canResume&&report?.model.score.phase!=='finished'?data?.processedVideoId?<Link className="ui-btn" data-variant="secondary" href={`/scouting/${manual?'manual/':''}${matchId}/report?tab=live`}>Resume video scouting</Link>:<ScoutLaunchMenu matchId={matchId} continuing extension={resumeInExtension} label="Scouting options" placement="below"/>:undefined}
           loading={loading}
           scope={scope}
-          canExport={canExport && !exporting}
+          canExport={!provisional && canExport && !exporting}
           hasScout={!!report}
           hasPbp={!!pbp.length}
           onRefresh={() => {
@@ -285,6 +288,16 @@ export default function SavedScoutingReport({
           }
         />
       </header>
+      {provisional && data && (
+        <aside className={layout.provisional} aria-label="Provisional Ultra report">
+          <div>
+            <strong>Ultra 1.4 · Provisional</strong>
+            <span>{data.scopes.all.points.length} points · {provisional.held.length} flagged · {provisional.gaps.length} serves obscured</span>
+            <Link href={`/scouting/${matchId}/report?tab=research`}>Review flags</Link>
+          </div>
+          <p>Match statistics include provisional calls. Season totals exclude this match. Player movement is available where tracked. Ball and racket tracking are unavailable.</p>
+        </aside>
+      )}
       {exporting && <p role="status">{exportProgress}</p>}
       {exportError && <p role="alert">{exportError}</p>}
       {loading ? (
@@ -296,11 +309,11 @@ export default function SavedScoutingReport({
           data={data}
           pregameMatchId={manual ? undefined : matchId}
           matchFinished={context.status === "finished" || data.finished}
-          reviewContext={{matchId,manual,userId,reportRevision:report.source==="video"?report.revision:undefined}}
+          reviewContext={{matchId,manual,userId,reportRevision:!provisional&&report.source==="video"?report.revision:undefined, provisional}}
           onScopeChange={setScope}
           onCloseCoverage={closeCoverage}
           quality={showQuality && closeCoverage ? (
-            <ReportQuality ultraVersion={ultraVersion} key={matchId + ':' + report.revision} data={data} matchId={matchId} revision={report.revision} />
+            <ReportQuality provisional={provisional?.evidence} ultraVersion={ultraVersion} key={matchId + ':' + report.revision} data={data} matchId={matchId} revision={report.revision} />
           ) : undefined}
         />
       ) : hasMatch ? (

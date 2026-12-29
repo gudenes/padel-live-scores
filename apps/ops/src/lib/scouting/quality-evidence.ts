@@ -55,7 +55,7 @@ export function archivedQuality(matchId: string, row: QualityArchive) {
 }
 
 type SampleMetric = { matched?: number; agree?: number; total?: number; comparable?: number }
-function sampleRows(reviews: Record<'openings' | 'rallies', { metrics: Record<string, SampleMetric> }>) {
+export function sampleRows(reviews: Record<'openings' | 'rallies', { metrics: Record<string, SampleMetric> }>) {
   const sample: QualityRow[] = []
   for (const [section, fields] of [['rallies', rallyFields], ['openings', openingFields]] as const) {
     const metrics = reviews[section].metrics
