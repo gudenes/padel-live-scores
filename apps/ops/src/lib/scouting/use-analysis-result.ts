@@ -11,10 +11,10 @@ export function useAnalysisResult(context?:MatchReviewContext,videoId?:string,li
    const snapshot=JSON.stringify(d)
    if(alive&&snapshot!==previous){
     previous=snapshot
-    const result:AnalysisResult|null=d.result
+    const result:AnalysisResult|null=context.provisional && d.result?.id!==context.provisional.jobId ? null : d.result
     if(result?.movementReport&&result.movementReport.revision!==context.reportRevision)delete result.movementReport
     setState({result,videoId:d.videoId,loaded:true})
    }}catch{if(alive&&!live)setState({result:null,videoId:null,loaded:true,failed:true})}};
   void poll();const timer=live?setInterval(poll,5000):undefined;return()=>{alive=false;controller.abort();clearInterval(timer)}
- },[context?.matchId,context?.manual,context?.shareToken,context?.reportRevision,videoId,live]);return state
+ },[context?.matchId,context?.manual,context?.shareToken,context?.reportRevision,context?.provisional?.jobId,videoId,live]);return state
 }

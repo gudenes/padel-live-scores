@@ -47,10 +47,10 @@ export default function ReportTrail({
           <WorkspacePicker />
         </div>
       </nav>
-      {status && finished && onQuality ? (
+      {status && onQuality ? (
         <Button size="sm" type="button" aria-haspopup="dialog" aria-label={[status, version, 'View data quality'].filter(Boolean).join(' · ')}
           title="View data quality" onClick={onQuality}>
-          <CheckCircle size={15} className={layout.qualityCheck} />
+          {finished && <CheckCircle size={15} className={layout.qualityCheck} />}
           {status}{badge}
           <CaretDown size={13} />
         </Button>

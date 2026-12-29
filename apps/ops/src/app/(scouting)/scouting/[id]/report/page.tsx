@@ -1,6 +1,7 @@
 import {loadResearch,researchView,researchSummary} from '@/lib/lab-vision/ultra/research'
 import ResearchReport from './ResearchReport'
 import Link from 'next/link'
+import {provisionalReport} from '@/lib/scouting/provisional-report'
 import {reportSession} from '@/lib/scouting/report-session'
 import MatchWorkspace from './MatchWorkspace'
 import ComparisonPage from './Comparison'
@@ -33,7 +34,8 @@ export default async function Page({params,searchParams}:{params:Promise<{id:str
  ])
  const user=session?.user
  const study=!liveReview&&user?.id&&canViewReports(user)&&!initialReport ? await researchSummary(id).catch(()=>null) : null
+ const provisional=study ? await provisionalReport(id, initialReport).catch(() => null) : null
  const names=(context.players??[]).map(p=>p.display_name||p.name);
  const label=names.length?names.slice(0,2).join(' / ')+' vs '+names.slice(2).join(' / '):'';
- return <>{label&&<RecordRecentMatch userId={user?.id??''} id={id} label={label} tournament={context.meta.tournament??''} players={(context.players??[]).map(p=>({name:compactPlayerName(p.display_name||p.name),avatar:p.avatar_url??null}))}/>}<MatchWorkspace key={id+':'+(query.tab??'')} initialLive={query.tab==='live'} matchId={id} enabled={canScout(user)} localTest={process.env.SCOUT_LIVE_EXPERIMENT==='1'}><>{liveReview&&<p role="status" style={{padding:"12px 24px",background:"#eaf5c6"}}>Local server review · Test data only; not published to production.</p>} {study&&<Link className="ui-btn" data-variant="secondary" href={'/scouting/'+id+'/report?tab=research'}>Ultra 1.4 · {study.held.length?'Review flagged points':'View research report'}</Link>}<SavedScoutingReport canViewCoverage={!!user?.isOperator} comparisonAvailable={!liveReview&&!!approvedDigest(id)&&canViewReports(user)} initialReport={initialReport} liveReview={liveReview} canShare={!liveReview&&!!user?.isOperator} userId={user?.id??''} matchId={id} context={context}/></></MatchWorkspace></>
+ return <>{label&&<RecordRecentMatch userId={user?.id??''} id={id} label={label} tournament={context.meta.tournament??''} players={(context.players??[]).map(p=>({name:compactPlayerName(p.display_name||p.name),avatar:p.avatar_url??null}))}/>}<MatchWorkspace key={id+':'+(query.tab??'')} initialLive={query.tab==='live'} matchId={id} enabled={canScout(user)} localTest={process.env.SCOUT_LIVE_EXPERIMENT==='1'}><>{liveReview&&<p role="status" style={{padding:"12px 24px",background:"#eaf5c6"}}>Local server review · Test data only; not published to production.</p>} {study&&!provisional&&<Link className="ui-btn" data-variant="secondary" href={'/scouting/'+id+'/report?tab=research'}>Ultra 1.4 · {study.held.length?'Review flagged points':'View research report'}</Link>}<SavedScoutingReport canViewCoverage={!!user?.isOperator} comparisonAvailable={!liveReview&&!!approvedDigest(id)&&canViewReports(user)} initialReport={provisional?.initialReport ?? initialReport} provisional={provisional?.details} liveReview={liveReview} canShare={!provisional&&!liveReview&&!!user?.isOperator} userId={user?.id??''} matchId={id} context={context}/></></MatchWorkspace></>
 }
