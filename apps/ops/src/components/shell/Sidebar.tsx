@@ -10,6 +10,7 @@ import { usePendingCounts } from './usePendingCounts'
 import MethodologyGuide from '../scouting/MethodologyGuide'
 
 const hints: Record<string, string> = {
+  'Scouting Office': 'See the live scouting and LabVision desks.',
   Today: 'Check today’s schedule and results.',
   Players: 'Explore rankings, compare players and choose your metrics.',
   'Shot Explorer': 'Find shots by player, shot type or outcome and replay the rally.',
@@ -145,7 +146,7 @@ export function Sidebar({
   const path = usePathname()
   const players = path.startsWith('/scouting/players')
   const matches = path.startsWith('/scouting') && !players && path !== explorerLink.href && !path.startsWith('/scouting/methodology')
-  const primary = scoped ? scouting : [item('/today'), ...scouting, item('/lab-vision')]
+  const primary = scoped ? scouting : [item('/today'), ...scouting, item('/lab-vision'), item('/office')]
   return (
     <nav
       id="admin-sidebar"
