@@ -1,7 +1,8 @@
 'use client'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '@/components/IconSprite'
 import { catalogFilters, LEAGUE_GROUPS, type CatalogFilters } from '@/lib/scouting/match-catalog'
+import { ULTRA_VERSIONS } from '@/lib/scouting/scout-version'
 import type { EventOption, PlayerOption } from './match-options'
 import { findMatchOptions } from './find-match-options'
 import MatchPortrait from './MatchPortrait'
@@ -24,6 +25,11 @@ export const labels = {
     ['round_of_32', 'Round of 32'],
     ['round_of_64', 'Round of 64'],
   ],
+  scoutSource: [
+    ['manual', 'Manual scouting'],
+    ['ultra', 'LabVision Ultra'],
+  ],
+  ultra: ULTRA_VERSIONS.map((v) => [v, 'Ultra ' + v]),
   scouting: [
     ['scouted', 'With scouting'],
     ['unscouted', 'Without scouting'],
@@ -157,6 +163,8 @@ function Lookup({
   )
 }
 
+type ChoiceKey = 'kind' | 'status' | 'outcome' | 'scouting' | 'scoutSource' | 'ultra'
+
 export default function MatchFilters({
   filters,
   events,
@@ -177,21 +185,51 @@ export default function MatchFilters({
     const next = ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id]
     update({ tournament: '', tournamentLabel: '', tournamentQuery: '', events: next.join(',') })
   }
-  function choices(key: 'kind' | 'status' | 'outcome' | 'scouting', title: string) {
+  const scoutingPanel = useRef<HTMLDivElement>(null)
+  const showSource = draft.scouting === 'scouted'
+  const showVersions = showSource && draft.scoutSource === 'ultra'
+  const revealSelection = useRef(false)
+  useEffect(() => {
+    if (revealSelection.current) {
+      scoutingPanel.current?.scrollIntoView?.({
+        block: 'nearest',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      })
+    }
+    revealSelection.current = false
+  }, [showSource, showVersions])
+
+  function choose(key: ChoiceKey, value: string) {
+    revealSelection.current = (key === 'scouting' && value === 'scouted' && !showSource)
+      || (key === 'scoutSource' && value === 'ultra' && !showVersions)
+    if ((key === 'scouting' && value !== 'scouted') ||
+        (key === 'kind' && value === 'private' && draft.scoutSource === 'ultra')) {
+      update({ [key]: value, scoutSource: '', ultra: '' })
+    } else if (key === 'scoutSource' && value !== 'ultra') {
+      update({ scoutSource: value, ultra: '' })
+    } else {
+      update({ [key]: value })
+    }
+  }
+  function choices(key: ChoiceKey, title: string) {
     return (
       <fieldset className={shared.group}>
         <legend>{title}</legend>
-        <div className={labels[key].length <= 2 ? shared.segments : shared.tiles}>
+        <div className={key === 'ultra' || labels[key].length <= 2 ? shared.segments : shared.tiles}>
           {[['', 'All'], ...labels[key]].map(([value, label]) => (
             <button
               type="button"
               className="ui-btn"
               key={value}
               aria-pressed={draft[key] === value}
+              disabled={key === 'scoutSource' && value === 'ultra' && draft.kind === 'private'}
+              aria-expanded={key === 'scouting' && value === 'scouted' ? showSource
+                : key === 'scoutSource' && value === 'ultra' ? showVersions : undefined}
+              aria-label={key === 'ultra' && value ? label : undefined}
               data-variant={draft[key] === value ? 'primary' : 'ghost'}
-              onClick={() => update({ [key]: value })}
+              onClick={() => choose(key, value)}
             >
-              {label}
+              {key === 'ultra' && value ? value : label}
             </button>
           ))}
         </div>
@@ -251,7 +289,11 @@ export default function MatchFilters({
         {draft.player && choices('outcome', 'Player result')}
         {select('round', 'Round')}
         {select('league', 'Circuit')}
-        {choices('scouting', 'Scouting status')}
+        <div className={css.scoutingPanel} ref={scoutingPanel}>
+          {choices('scouting', 'Scouting status')}
+          {showSource && choices('scoutSource', 'Scouting source')}
+          {showVersions && choices('ultra', 'Ultra version')}
+        </div>
         <Section title="Date range" icon="today" active={!!(draft.date || draft.from || draft.to)}>
           <div className={css.dates}>
             {(['from', 'to'] as const).map((k) => (

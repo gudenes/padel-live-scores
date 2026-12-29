@@ -10,6 +10,7 @@ export default function MatchFlip({
   stats,
   footer,
   status,
+  statusLabel,
   delay,
   category,
   hasScore,
@@ -19,6 +20,7 @@ export default function MatchFlip({
   stats: ReactNode
   footer: ReactNode
   status: ReactNode
+  statusLabel: string
   delay: number
   category?: string
   hasScore: boolean
@@ -107,6 +109,7 @@ export default function MatchFlip({
             onClick={() => toggle(true)}
             title={hasScore ? 'Show match stats' : 'Show match preview'}
             aria-label={hasScore ? 'Show match stats' : 'Show match preview'}
+            aria-description={statusLabel}
           >
             <svg viewBox="0 0 20 20" fill="none" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M4 16v-5M10 16V4M16 16V8" />
