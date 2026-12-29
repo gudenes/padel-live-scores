@@ -87,7 +87,6 @@ export async function provisionalReport(id: string, initial: InitialReport | und
   const view = compile({ ...c, source: { ...c.source, processedVideoId: release.video } })
   if (!same(prior.scoreCheckpoints, view.scoreCheckpoints) || !same(prior.ledger, view.ledger) ||
       !same(prior.review, view.review) || !same(view.sets, row.sets) || view.score.phase !== 'finished') return null
-  const coverage = ultraCoverage(c, b.held)
   if (!c.points.every(p => p.ending.evidence && p.start >= 0 && p.end > p.start && p.end <= c.source.duration)) return null
   const gaps = c.points.flatMap((p, i) => p.incomplete ? [i + 1] : [])
   const notes: ReviewAnnotations = {}
@@ -97,6 +96,9 @@ export async function provisionalReport(id: string, initial: InitialReport | und
     if (!call && !detail) return null
     notes[n] = { call, detail }
   }
+  // This digest has an accepted ruling for every held point. Its three
+  // incomplete openings are estimates, even though the archive has labels.
+  const coverage = ultraCoverage(c, b.held, { accepted: b.held, obscuredServes: gaps })
   const details: ProvisionalDetails = {
     held: b.held, gaps, notes,
     jobId: release.job,

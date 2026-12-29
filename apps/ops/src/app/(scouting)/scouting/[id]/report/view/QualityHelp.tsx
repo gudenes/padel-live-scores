@@ -47,19 +47,19 @@ export default function QualityHelp() {
         <div className={'rm-help-grid ' + styles.explanation}>
           <section>
             <h3>What counts toward the score?</h3>
-            <p><b>Unflagged points</b> have complete play, a timed outcome and no open flags.</p>
-            <p><b>Field coverage</b> averages how often each eligible field was filled in.</p>
+            <p><b>Complete points</b> have complete play, a timed outcome and no open flags. Accepted calls count normally.</p>
+            <p><b>Field coverage</b> averages the percentage captured for each applicable field.</p>
             <p><b>Sample agreement</b> averages how often independent checks matched the scout on selected plays.</p>
           </section>
           <section>
-            <h3>Why can full coverage score below 100?</h3>
-            <p>Every shot can have a label and every minute can be checked, even when reviewers disagree on a shot.</p>
-            <p>Each of the three bars counts equally. We round the average down.</p>
-            <p className={styles.example}><span>Example</span> (100 + 99 + 90) ÷ 3 → <b>96/100</b></p>
+            <h3>How do gaps affect the score?</h3>
+            <p>An obscured serve reduces point completeness and observed serve direction coverage. The outcome still counts.</p>
+            <p>Each bar counts equally. We average the unrounded values and round down once. The result measures data quality, not accuracy.</p>
+            <p className={styles.example}><span>Example</span> (97.7 + 93.9 + 84.9) ÷ 3 → <b>92/100</b></p>
           </section>
         </div>
         <footer>
-          <span>A gray ring shows field coverage alone when a full score is unavailable.</span>
+          <span>Gray shows coverage alone when point records or independent checks cannot be verified.</span>
           <Button type="button" variant="primary" onClick={close}>Got it</Button>
         </footer>
       </dialog>

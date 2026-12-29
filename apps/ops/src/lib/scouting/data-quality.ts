@@ -39,15 +39,18 @@ export function qualitySummary(coverage: { points: number; rows: QualityRow[] },
   const frozen = review?.source === 'ultra14' ? review.coverage : undefined
   const fields = coverage.points ? meanRate(coverage.rows) : null
   const matched = frozen && frozen.total === coverage.points && frozen.total > 0
-  const clean = matched ? 100 * frozen.unflagged / frozen.total : null
+  const complete = matched ? frozen.review?.completePoints ?? frozen.unflagged : null
+  const clean = complete === null ? null : 100 * complete / coverage.points
   const checks = matched ? review?.sample ?? [] : []
   const agreement = meanRate(checks)
   const winners = checks.find(r => r.label === 'Winning pair')?.total
   const endings = checks.find(r => r.label === 'Ending type')?.total
   const reason = !matched ? 'No matching Ultra review for this revision.'
-    : !frozen.full || frozen.partial ? 'The recording has gaps in play.'
-    : frozen.disputed ? 'A point ending still needs review.'
-    : frozen.group === 3 ? 'Required point or shot data is missing.'
+    : frozen.group === 3 || frozen.starts !== frozen.total || frozen.ends !== frozen.total ||
+      frozen.rows[0]?.known !== frozen.total ? 'Required point or shot data is missing.'
+    : (frozen.review?.openEndings ?? frozen.disputed) ? 'A point ending still needs review.'
+    : (!frozen.full || frozen.partial) && !frozen.review?.gapsLocated
+      ? 'Recording gaps could not be tied to individual points.'
     : !winners || winners !== endings || winners > coverage.points ? 'Both outcome checks are required for the same sample.'
     : null
   // Only award 100 for complete data with perfect agreement. The displayed
@@ -55,7 +58,7 @@ export function qualitySummary(coverage: { points: number; rows: QualityRow[] },
   const score = !reason && fields !== null && clean !== null && agreement !== null
     ? Math.floor((clean + fields + agreement) / 3)
     : null
-  return { score, clean, fields, agreement, reason }
+  return { score, complete, clean, fields, agreement, reason }
 }
 
 // Use the same full-match point and contact lists as Points & shots. An
@@ -83,6 +86,7 @@ export function scoutingCoverage(data: {
       recording: frozen.recording ?? null,
       classifications,
       shotGaps: classifications.missing.map(gap),
+      partialPoints: frozen.review?.partialPoints.map(gap) ?? [],
       rallyTime,
       rows: frozen.rows.map(({ label, known, total, missing }) => ({
         label, known, total, gaps: missing.map(gap),
@@ -109,6 +113,7 @@ export function scoutingCoverage(data: {
     rallyTime,
     classifications: localClasses(),
     shotGaps: [],
+    partialPoints: [],
     rows: [
       field('Point outcome', points, p => ['winner', 'forced', 'unforced', 'double_fault', 'net_post'].includes(p.outcome)),
       ...(data.source === 'video' ? [field('Replay timestamps', timed, p => p.start !== null)] : []),
