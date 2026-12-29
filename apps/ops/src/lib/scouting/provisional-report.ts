@@ -9,11 +9,27 @@ import { sha } from '@/lib/lab-vision/ultra/standard14'
 import { sampleRows } from './quality-evidence'
 import { ultraCoverage } from './ultra-coverage'
 import type { ReviewEvidence } from './data-quality'
+import type { ReviewAnnotations } from './review-annotations'
 import type { InitialReport } from './report-session'
 
 // Read-only release. The normal scout, totals, share routes and importer never read this list.
 // Pin the exact reviewed version and the object whose entire contents matched the cut.
 const release = {
+  // Operator accepted the best-supported readings for this exact digest.
+  // Keep the original held list and independent quality evidence intact.
+  calls: {
+    4: 'Possible Tapia touch near his shin',
+    12: 'Pressure on Guichard’s lob was difficult to judge',
+    21: 'Possible Blanqué touch at his feet',
+    32: 'Tapia may have reached the ball after the second bounce',
+    41: 'Blanqué and Guichard’s rackets overlap',
+    69: 'Possible Guichard touch on Tapia’s smash',
+    72: 'The second bounce is difficult to see',
+    93: 'Possible Guichard touch in the corner',
+    97: 'Blanqué’s racket and body overlap',
+    120: 'Tapia may have touched the ball before the second bounce',
+  } as Record<number, string>,
+  details: { 35: 'Racket side unknown on the final shot' } as Record<number, string>,
   match: '15cb140c-58a4-4285-b8a4-cbc1f7318734',
   digest: '118a295dba422e09d2657fd54f497f86cebc5d6c6903618285cdfce2b07e56fc',
   freeze: '76d388dc0799dc553997a297eb3ca404f5f79d049d605e28e018e4d8319d707c',
@@ -27,6 +43,7 @@ const release = {
 }
 
 export type ProvisionalDetails = {
+  notes: ReviewAnnotations
   held: number[]
   gaps: number[]
   jobId: string
@@ -72,8 +89,16 @@ export async function provisionalReport(id: string, initial: InitialReport | und
       !same(prior.review, view.review) || !same(view.sets, row.sets) || view.score.phase !== 'finished') return null
   const coverage = ultraCoverage(c, b.held)
   if (!c.points.every(p => p.ending.evidence && p.start >= 0 && p.end > p.start && p.end <= c.source.duration)) return null
+  const gaps = c.points.flatMap((p, i) => p.incomplete ? [i + 1] : [])
+  const notes: ReviewAnnotations = {}
+  for (const n of b.held) {
+    const call = release.calls[n]
+    const detail = gaps.includes(n) ? 'Serve obscured, strike time estimated' : release.details[n]
+    if (!call && !detail) return null
+    notes[n] = { call, detail }
+  }
   const details: ProvisionalDetails = {
-    held: b.held, gaps: c.points.flatMap((p, i) => p.incomplete ? [i + 1] : []),
+    held: b.held, gaps, notes,
     jobId: release.job,
     evidence: { source: 'ultra14', coverage, video: true, tracking: true,
       sample: sampleRows({ rallies: b.reviews.rallies, openings: b.reviews.openings }) },

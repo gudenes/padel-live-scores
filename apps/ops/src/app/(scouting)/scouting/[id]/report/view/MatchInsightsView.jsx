@@ -1,4 +1,5 @@
 "use client";
+import {annotationText} from "@/lib/scouting/review-annotations";
 import {openingLabels,openingName} from '@/lib/scouting/opening';
 import {shots,returnTypes,returnFailures} from '@/lib/scouting/shots';
 import {useSharedVideo} from "@/lib/scouting/use-shared-video";
@@ -797,7 +798,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                         title={canReplayPoint(p)?`Review point ${p.number} in the video`:`View point ${p.number} details`}
                         key={p.id}
                       >
-                        <b>#{p.number}{provisional?.held.includes(p.number) && <span title="Flagged point" aria-label="Flagged point"> ⚑</span>}</b>
+                        <b>#{p.number}{provisional?.notes[p.number] && <span title={annotationText(provisional.notes[p.number])} aria-label={annotationText(provisional.notes[p.number])}> {provisional.notes[p.number].call ? '⚑' : 'ⓘ'}</span>}</b>
                         <span>
                           {p.player === null
                             ? "Unclassified"

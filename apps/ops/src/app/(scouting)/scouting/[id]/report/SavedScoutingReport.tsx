@@ -29,6 +29,7 @@ import { ReportActions } from "./view/ReportActions";
 import { reportView, type ReportContext } from "@/lib/scouting/report-view";
 import styles from "../scout.module.css";
 import layout from "./report.module.css";
+import { annotationCounts, annotationText } from "@/lib/scouting/review-annotations";
 import type { ProvisionalDetails } from "@/lib/scouting/provisional-report";
 type Report = ReturnType<typeof savedReport>;
 const emptyContext: ReportContext = {
@@ -148,6 +149,7 @@ export default function SavedScoutingReport({
   }, [matchId, manual, liveReview, attempt, initialReport]);
   const data = useMemo(() => report ? reportView(report, context, methodology) : null, [report, context, methodology]);
   const [coverageOpen, setCoverageOpen] = useState(false);
+  const counts = provisional && annotationCounts(provisional.notes);
   const ultraVersion = provisional ? "1.4" : report && data?.finished && !manual && !liveReview ? scoutVersion(report) : undefined;
   const showQuality = canViewCoverage && !manual && !liveReview && data?.finished === true;
   const closeCoverage = canViewCoverage && coverageOpen ? () => setCoverageOpen(false) : undefined;
@@ -288,14 +290,19 @@ export default function SavedScoutingReport({
           }
         />
       </header>
-      {provisional && data && (
+      {provisional && counts && data && (
         <aside className={layout.provisional} aria-label="Provisional Ultra report">
           <div>
             <strong>Ultra 1.4 · Provisional</strong>
-            <span>{data.scopes.all.points.length} points · {provisional.held.length} flagged · {provisional.gaps.length} serves obscured</span>
-            <Link href={`/scouting/${matchId}/report?tab=research`}>Review flags</Link>
+            <span>{data.scopes.all.points.length} points · {counts.calls} judgment calls · {counts.detailOnly} points with technical notes only</span>
+            <Link href={`/scouting/${matchId}/report?tab=research`}>Original review</Link>
           </div>
-          <p>Match statistics include provisional calls. Season totals exclude this match. Player movement is available where tracked. Ball and racket tracking are unavailable.</p>
+          <p>All points count here. Season totals exclude this match. Only player movement is available where tracked.</p>
+          <details>
+            <summary>Point notes ({provisional.held.length})</summary>
+            <p>We used the most likely call on each point. Technical notes describe details the broadcast obscured. Both kinds of notes can apply to the same point.</p>
+            <ul>{provisional.held.map(n => <li key={n}><b>Point {n}</b> · {annotationText(provisional.notes[n])}</li>)}</ul>
+          </details>
         </aside>
       )}
       {exporting && <p role="status">{exportProgress}</p>}
