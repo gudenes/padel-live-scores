@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { ultraCoverage } from './ultra-coverage'
+import { sealedQuality } from './sealed-quality'
 import type { QualityRow } from './data-quality'
 
 const digest = (body: string | Buffer) => createHash('sha256').update(body).digest('hex')
@@ -39,8 +40,10 @@ export function archivedQuality(matchId: string, row: QualityArchive) {
   if (digest(bytes) !== JSON.parse(archive.packet.manifest).sums['chart.json']) throw Error('Invalid frozen chart')
   const chart = JSON.parse(bytes.toString())
   if (chart.matchId !== matchId || chart.version !== '1.4') throw Error('Invalid chart identity')
-  if (!row.parent_sha256 && !archive.original && !chart.delivery?.parent)
-    return { coverage: ultraCoverage(chart, []), sample: [] as QualityRow[] }
+  if (!row.parent_sha256 && !archive.original && !chart.delivery?.parent) {
+    const reviews = sealedQuality(chart)
+    return { coverage: ultraCoverage(chart, []), sample: reviews ? sampleRows(reviews) : [] }
+  }
   const parent = JSON.parse(archive.original.research)
   if (chart.delivery?.parent?.freeze !== row.parent_sha256 ||
       chart.delivery.parent.digest !== digest(archive.original.research) ||
@@ -48,18 +51,23 @@ export function archivedQuality(matchId: string, row: QualityArchive) {
       parent.freeze !== row.parent_sha256 || digest(parent.manifest) !== row.parent_sha256)
     throw Error('Invalid review receipt')
 
+  return { coverage: ultraCoverage(chart, parent.held), sample: sampleRows(parent.reviews) }
+}
+
+type SampleMetric = { matched?: number; agree?: number; total?: number; comparable?: number }
+function sampleRows(reviews: Record<'openings' | 'rallies', { metrics: Record<string, SampleMetric> }>) {
   const sample: QualityRow[] = []
   for (const [section, fields] of [['rallies', rallyFields], ['openings', openingFields]] as const) {
-    const metrics = parent.reviews[section].metrics
+    const metrics = reviews[section].metrics
     for (const [key, label] of Object.entries(fields)) {
       const row = metrics[key]
       if (!row) continue
       const known = row.matched ?? row.agree
       const total = row.total ?? row.comparable
-      if (!Number.isSafeInteger(known) || !Number.isSafeInteger(total) || known < 0 || known > total)
+      if (known === undefined || total === undefined || !Number.isSafeInteger(known) || !Number.isSafeInteger(total) || known < 0 || known > total)
         throw Error('Invalid review counts')
       if (total) sample.push({ label, known, total })
     }
   }
-  return { coverage: ultraCoverage(chart, parent.held), sample }
+  return sample
 }

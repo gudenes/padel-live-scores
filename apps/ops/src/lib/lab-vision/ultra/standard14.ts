@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { videoUuid } from '@/lib/scouting/match-video'
+import { sealedQuality, type SealedChecks } from '@/lib/scouting/sealed-quality'
 import { compile } from './ultra.mjs'
 import { loadResearch, replayResearch, ResearchError } from './research'
 import type { SupplementalBall } from './supplemental-ball'
@@ -26,6 +27,7 @@ type Delivery = {
   jobId: string
   mediaETag: string
   supplementalBall?: SupplementalBall
+  independent?: SealedChecks
   parent?: { digest: string; freeze: string }
   local?: { attemptId: string; receipt: string }
 }
@@ -90,6 +92,13 @@ export function evidence14(b: ReturnType<typeof open14>, analysis: ReturnType<ty
     sha(pretty(analysis)) === JSON.parse(b.manifest).sums['analysis.json'],
     'Full 1.4 analysis differs from the frozen measurements.'
   )
+  if (d.independent !== undefined) {
+    try {
+      sealedQuality(chart, compile)
+    } catch {
+      throw new ImportError('The independent checks do not match the original Ultra freeze or its sample.')
+    }
+  }
   return {
     packet: { format: b.format, jobId: b.jobId, manifest: b.manifest, digest: b.digest, files: b.files },
     chart,
