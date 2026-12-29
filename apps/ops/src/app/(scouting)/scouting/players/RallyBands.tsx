@@ -1,4 +1,5 @@
-import { rallyBands, rallyLength } from '@/lib/scouting/intelligence/rally-length'
+import { rallyWinColumns } from '@/lib/scouting/intelligence/directory-sort'
+import { rallyLength } from '@/lib/scouting/intelligence/rally-length'
 import { displayGuide, guideValue } from '@/lib/scouting/intelligence/guide-metrics'
 import {
   comparePeerRate,
@@ -10,21 +11,6 @@ import { MetricTooltip } from './GuideCell'
 import tip from './metric-headers.module.css'
 import metrics from './player-metrics.module.css'
 import css from './rally-bands.module.css'
-
-export function RallyHeaders() {
-  return (
-    <>
-      <th scope="col" className={css.label}>
-        Complete rallies
-      </th>
-      {rallyBands.map((label) => (
-        <th key={label} scope="col" className={css.label}>
-          {label} shots
-        </th>
-      ))}
-    </>
-  )
-}
 
 const n = (value: number) => value.toLocaleString('en')
 const winnerBand = 1
@@ -89,12 +75,14 @@ function Reference({ result, label }: { result: ReturnType<typeof compare>; labe
 
 type Band = NonNullable<ReturnType<typeof rallyLength>>[number]
 function BandCell({
+  sorted,
   band,
   denominator,
   benchmarks,
   index,
   facts,
 }: {
+  sorted: boolean
   band: Band
   denominator: number
   benchmarks?: RateBenchmarks
@@ -114,6 +102,7 @@ function BandCell({
   return (
     <td
       className={css.band}
+      data-sorted={sorted || undefined}
       aria-label={[
         title,
         n(total) + ' of ' + n(denominator) + ' rallies',
@@ -195,7 +184,15 @@ function BandCell({
   )
 }
 
-export function RallyCells({ summary, benchmarks }: { summary: PlayerSummary; benchmarks?: RateBenchmarks }) {
+export function RallyCells({
+  summary,
+  benchmarks,
+  sortKey,
+}: {
+  summary: PlayerSummary
+  benchmarks?: RateBenchmarks
+  sortKey?: string
+}) {
   const f = summary.guide
   const bands = rallyLength(f)
   if (!bands || !f)
@@ -217,10 +214,17 @@ export function RallyCells({ summary, benchmarks }: { summary: PlayerSummary; be
   }
   return (
     <>
-      <BandCell band={overall} denominator={f.points} benchmarks={benchmarks} facts={f} />
+      <BandCell
+        sorted={sortKey === rallyWinColumns[0].key}
+        band={overall}
+        denominator={f.points}
+        benchmarks={benchmarks}
+        facts={f}
+      />
       {bands.map((band, index) => (
         <BandCell
           key={band.label}
+          sorted={sortKey === rallyWinColumns[index + 1].key}
           band={band}
           denominator={f.complete}
           benchmarks={benchmarks}

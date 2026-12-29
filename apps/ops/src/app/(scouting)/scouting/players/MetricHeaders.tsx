@@ -1,11 +1,12 @@
 'use client'
 
-import { RallyHeaders } from './RallyBands'
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   type SortKey,
   sortColumns,
+  rallyWinColumns,
+  sortLabel,
   type parseDirectorySort,
 } from '@/lib/scouting/intelligence/directory-sort'
 import {
@@ -193,6 +194,53 @@ function GuideContent({ column: k, rows, example }: Pick<Props, 'rows' | 'exampl
 }
 
 // Keep hover state inside the header so the directory rows never rerender on pointer movement.
+function SortArrow({ direction }: { direction: string }) {
+  return (
+    <span aria-hidden className={css.arrow} data-direction={direction}>
+      <svg
+        width="13"
+        height="13"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M8 13V3m-4 4 4-4 4 4" />
+      </svg>
+    </span>
+  )
+}
+
+function RallyHeaders({ sort, onSort }: Pick<Props, 'sort' | 'onSort'>) {
+  return rallyWinColumns.map(({ key, label }) => {
+    const current = sort.key === key
+    const next = current && sort.direction === 'desc' ? 'asc' : 'desc'
+    return (
+      <th
+        key={key}
+        scope="col"
+        aria-sort={current ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+      >
+        <div>
+          <button
+            type="button"
+            className={'ui-btn ' + css.sort}
+            data-variant="ghost"
+            aria-label={'Sort by ' + sortLabel(key) + ', ' + (next === 'asc' ? 'ascending' : 'descending')}
+            title={'Pair win rate · ' + (next === 'asc' ? 'Lowest first' : 'Highest first')}
+            onClick={() => onSort(key + ':' + next)}
+          >
+            {label}
+            <SortArrow direction={current ? sort.direction : next} />
+          </button>
+        </div>
+      </th>
+    )
+  })
+}
+
 export default function MetricHeaders({ rallyBands, keys, rows, sort, onSort, example }: Props) {
   const [guide, setGuide] = useState<Guide | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -291,20 +339,7 @@ export default function MetricHeaders({ rallyBands, keys, rows, sort, onSort, ex
                 }}
               >
                 {label}
-                <span aria-hidden className={css.arrow} data-direction={current ? sort.direction : next}>
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M8 13V3m-4 4 4-4 4 4" />
-                  </svg>
-                </span>
+                <SortArrow direction={current ? sort.direction : next} />
               </button>
               {k !== 'name' && (
                 <button
@@ -336,7 +371,7 @@ export default function MetricHeaders({ rallyBands, keys, rows, sort, onSort, ex
                 </button>
               )}
             </div>
-          </th>{rallyBands && k === 'name' && <RallyHeaders/>}</Fragment>
+          </th>{rallyBands && k === 'name' && <RallyHeaders sort={sort} onSort={value => { dismiss(); onSort(value) }} />}</Fragment>
         )
       })}
       {guide &&

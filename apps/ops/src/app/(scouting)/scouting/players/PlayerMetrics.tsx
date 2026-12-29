@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import ContextHint from '@/components/ContextHint'
 import { Avatar } from '@/components/scouting/ProfileAvatar'
 import { birthRegions, birthStatuses } from '@/lib/scouting/intelligence/birthplace-fields'
-import { type SortKey, type parseDirectorySort } from '@/lib/scouting/intelligence/directory-sort'
+import { isRallySort, sortLabel, type SortKey, type parseDirectorySort } from '@/lib/scouting/intelligence/directory-sort'
 import {
   groups,
   columnLabel,
@@ -940,7 +940,7 @@ export default function PlayerMetrics({
                 ))}
               </div>
               <small>
-                {showBands ? <>Rally share · <b>Pair win rate</b> · Winners per 100 own shots. <RallyLegend /></> : 'Hover a heading for the formula or a number for the player’s breakdown. A dash means no eligible sample.'}
+                {showBands ? <>Rally share · <b>Pair win rate</b> · Winners per 100 own shots. Select a shot range to sort by win rate. <RallyLegend /></> : 'Hover a heading for the formula or a number for the player’s breakdown. A dash means no eligible sample.'}
               </small>
             </div>
           )}
@@ -953,9 +953,9 @@ export default function PlayerMetrics({
             <small role="status">Browser storage unavailable. Changes last until you leave this page.</small>
           )}
           <div className={css.selection}>
-            {sort.key !== 'name' && sort.key !== 'scouted' && !active.keys.includes(sort.key) && (
+            {sort.key !== 'name' && sort.key !== 'scouted' && (isRallySort(sort.key) ? !showBands : !active.keys.includes(sort.key)) && (
               <b>
-                Sorted by {metrics[sort.key].label} {sort.direction === 'asc' ? '↑' : '↓'}
+                Sorted by {sortLabel(sort.key)} {sort.direction === 'asc' ? '↑' : '↓'}
               </b>
             )}
           </div>
@@ -1050,7 +1050,7 @@ export default function PlayerMetrics({
                         )}
                       </div>
                     </th>
-                    {showBands && <RallyCells summary={r.summary} benchmarks={r.benchmarks}/>}
+                    {showBands && <RallyCells sortKey={sort.key} summary={r.summary} benchmarks={r.benchmarks}/>}
                     {keys.map((k) => {
                       const n = value(k, r)
                       return (
