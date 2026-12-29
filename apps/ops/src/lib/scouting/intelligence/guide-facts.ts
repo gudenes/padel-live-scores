@@ -76,7 +76,10 @@ export function guideFacts(
       inc('contacts', hits.length)
       inc(band + p.outcome + win)
       inc('finishes', produced)
-      inc('direct', Number(p.player === i && p.outcome === 'winner'))
+      // A partner winner counts for the pair's rally win, but only the hitter's M06.
+      const direct = Number(p.player === i && p.outcome === 'winner')
+      inc('direct', direct)
+      inc(band + 'Direct', direct)
       inc('drawn', Number(forcing && finisher === i))
       inc('misses', Number(p.player === i && p.outcome !== 'winner'))
       inc('unforced', ue)
@@ -103,6 +106,7 @@ export function guideFacts(
         if (h.player >> 1 === i >> 1) inc('pairShots')
         if (h.player !== i) continue
         inc('own')
+        inc(band + 'Own')
         inc('shot_' + h.shot)
         if (produced && j === finishIndex) inc('made_' + h.shot)
       }

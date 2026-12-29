@@ -1,0 +1,124 @@
+.label {
+  font-size: 12px;
+  text-align: center;
+}
+.empty {
+  color: var(--text-3);
+  text-align: center;
+}
+
+.band {
+  min-width: 132px;
+  text-align: right;
+  transition: background 0.18s ease;
+}
+.band:hover {
+  background: color-mix(in srgb, var(--lime) 9%, var(--bg-surface)) !important;
+}
+.values {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  padding-top: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.values span {
+  color: var(--text-2);
+  font-size: 11px;
+}
+.values b {
+  font-weight: 680;
+  font-size: 13px;
+}
+.track {
+  display: block;
+  height: 5px;
+  background: var(--border);
+  border-radius: 8px;
+  position: relative;
+  margin: 4px 0;
+}
+.track[data-zero] {
+  box-shadow: inset 0 0 0 1px var(--fill);
+}
+.track em {
+  position: absolute;
+  transform: translateX(-50%);
+  top: -1px;
+  height: 7px;
+  width: 1px;
+  background: var(--text-2);
+  opacity: 0.8;
+}
+.track i {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: var(--fill, var(--text-3));
+  transform-origin: left;
+}
+.target {
+  display: block;
+  outline-offset: 3px;
+  cursor: help;
+}
+.target:focus-visible {
+  outline: 2px solid var(--lime-text);
+  border-radius: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .track i {
+    animation: grow 0.35s ease-out;
+    transition: width 0.32s ease;
+  }
+  .band:hover .track i {
+    transform: scaleY(1.3);
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.winners {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+.winners b {
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 680;
+}
+
+.legend {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  margin-left: 8px;
+  flex-wrap: wrap;
+}
+.dot[data-tone]::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--fill);
+  vertical-align: 1px;
+}
+.reference.reference {
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  font-size: 11px;
+}
+.reference b {
+  font-weight: 550;
+}

@@ -1,4 +1,5 @@
 'use client'
+import { competitionQuery } from '@/lib/scouting/intelligence/competition'
 import { useEffect, useRef, useState } from 'react'
 import { guide, isGuide, tracking, trackingNote } from '@/lib/scouting/intelligence/guide-metrics'
 import { metrics } from '@/lib/scouting/intelligence/player-metrics'
@@ -200,6 +201,7 @@ function requestPath(draft: PlayerRules, criteria: SavedSearch, watched: string)
       q: criteria.q.trim(),
       rules,
     })
+    new URLSearchParams(competitionQuery(criteria)).forEach((v,k)=>q.set(k,v))
     if (criteria.filter === 'watch') q.set('watched', watched)
     return '/api/internal/scouting-intelligence?' + q
   } catch {

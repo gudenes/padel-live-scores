@@ -516,3 +516,15 @@
   color: var(--text-2);
   margin-top: 2px;
 }
+.appliedCompetition {
+  font-size:11px;
+  max-width:min(16vw,216px);
+  text-overflow:ellipsis;
+  overflow:hidden;
+  white-space:nowrap;
+  border-left:1px solid var(--border);
+  padding-left:8px;
+}
+@container(max-width:850px) {
+  .appliedCompetition {max-width:76px}
+}

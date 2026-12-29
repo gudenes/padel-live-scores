@@ -346,10 +346,19 @@ export function hasRateBar(key: MetricKey) {
 export function rateComparison(key: MetricKey, actual: number, reference: number | null) {
   const { goal } = metrics[key]
   if (reference === null || goal === 'neutral') return null
+  return comparePeerRate(actual, reference, goal)
+}
+
+export function comparePeerRate(
+  actual: number,
+  reference: number,
+  goal: 'higher' | 'lower' = 'higher',
+  tolerance = peerBandPoints,
+) {
   // Use the same precision for the color and the gap shown in the tooltip.
   const delta = Number(((actual - reference) * 100).toFixed(1))
   const advantage = goal === 'lower' ? -delta : delta
-  const tone = advantage > peerBandPoints ? 'better' : advantage < -peerBandPoints ? 'worse' : 'close'
+  const tone = advantage > tolerance ? 'better' : advantage < -tolerance ? 'worse' : 'close'
   return { delta, tone } as const
 }
 

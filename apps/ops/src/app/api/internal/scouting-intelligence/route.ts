@@ -1,3 +1,9 @@
+import {
+  competitionData,
+  competitionQuery,
+  readCompetition,
+  validCompetition,
+} from '@/lib/scouting/intelligence/competition'
 import { poolGuide } from '@/lib/scouting/intelligence/guide-facts'
 import { winnerAssists } from '@/lib/scouting/intelligence/winner-assists'
 import { playerTactics } from '@/lib/scouting/intelligence/player-tactics'
@@ -23,6 +29,9 @@ export async function GET(request: Request) {
   if (!canViewReports(session?.user))
     return Response.json({ error: 'Sign in with scouting access.' }, { status: 401 })
   const q = new URL(request.url).searchParams
+  const scope = readCompetition(q)
+  if (!validCompetition(scope))
+    return Response.json({ error: 'Invalid competition filters.' }, { status: 400 })
   let rules
   try {
     rules = q.has('rules') ? parsePlayerRules(q.get('rules')!) : null
@@ -31,19 +40,20 @@ export async function GET(request: Request) {
   }
   try {
     const data = await intelligenceData()
-    const { people, matches: all, history: allHistory, excluded } = data,
+    const { people, history: allHistory, excluded } = data,
       year = q.get('year') ?? currentSeason(),
       query = (q.get('q') ?? '').toLocaleLowerCase(),
       gender = q.get('gender') ?? '',
       watched = new Set((q.get('watched') ?? '').split(','))
     const years = [...new Set(allHistory.map((m) => m.date?.slice(0, 4)).filter(Boolean))].sort().reverse()
-    const history = allHistory.filter((m) => !year || m.date?.startsWith(year))
+    const { history, matches, options, restricted } = competitionData(data, year, scope)
+    if (q.get('competitionOnly') === '1')
+      return Response.json(options, { headers: { 'Cache-Control': 'private, no-store' } })
     const belongs = (m: (typeof history)[number], ids: string[]) =>
       ids.every((id) => m.playerIds.includes(id)) &&
       (ids.length !== 2 ||
         Math.floor(m.playerIds.indexOf(ids[0]) / 2) === Math.floor(m.playerIds.indexOf(ids[1]) / 2))
-    const matches = all.filter((m) => !year || m.date?.startsWith(year)),
-      ids = (q.get('player') ?? '').split('~').filter(Boolean)
+    const ids = (q.get('player') ?? '').split('~').filter(Boolean)
     if (ids.length) {
       if (ids.length > 2 || ids.some((id) => !people.some((p) => p.id === id)))
         return Response.json({ error: 'Player not found.' }, { status: 404 })
@@ -93,6 +103,7 @@ export async function GET(request: Request) {
           tactics: ids.length === 1 ? playerTactics(selected, ids[0]) : undefined,
           matches: selected.map((m) => ({ ...m, tactics: undefined })),
           history: selectedHistory,
+          competition: options,
           partners: [...partners].map(([id, count]) => ({ person: people.find((p) => p.id === id), count })),
           years,
           excluded,
@@ -101,9 +112,15 @@ export async function GET(request: Request) {
       )
     }
     const pairs = q.get('view') === 'pairs'
-    const { records, summaries, historyStats, matchCount, benchmarksFor } = directory(data, year, pairs)
+    const { records, summaries, historyStats, matchCount, benchmarksFor } = directory(
+      data,
+      year,
+      pairs,
+      restricted ? { key: competitionQuery(scope), matches, history } : undefined,
+    )
     const filtered = records.filter(
       (r) =>
+        (!restricted || historyStats.has(r.id) || !!summaries.get(r.id)?.matches) &&
         (!rules ||
           pairs ||
           r.people.every((p) =>
@@ -176,6 +193,7 @@ export async function GET(request: Request) {
         years,
         excluded,
         matchCount,
+        competition: options,
       },
       { headers: { 'Cache-Control': 'no-store' } },
     )

@@ -241,24 +241,29 @@
   flex: none;
 }
 .track,
+.peerTone,
 .rateKey {
   --better: #cdf151;
   --close: #f5cd56;
   --worse: #f78170;
 }
+:global([data-theme='light']) .peerTone,
 :global([data-theme='light']) .track {
   --better: #84b92a;
   --close: #dfa526;
   --worse: #ef705e;
 }
+.peerTone[data-tone='better'],
 .track[data-tone='better'],
 .rateKey [data-tone='better'] {
   --fill: var(--better);
 }
+.peerTone[data-tone='close'],
 .track[data-tone='close'],
 .rateKey [data-tone='close'] {
   --fill: var(--close);
 }
+.peerTone[data-tone='worse'],
 .track[data-tone='worse'],
 .rateKey [data-tone='worse'] {
   --fill: var(--worse);

@@ -12,6 +12,7 @@ import {
   inScope,
   per100Digits,
   scopes,
+  type PlayerSummary,
   type MetricScope,
   hasRateBar,
   rateComparison,
@@ -22,6 +23,7 @@ import {
   type MetricKey,
 } from '@/lib/scouting/intelligence/player-metrics'
 import { trackingKeys, guideSets, isGuide, displayGuide, tracking, trackingNote } from '@/lib/scouting/intelligence/guide-metrics'
+import { RallyCells, RallyLegend } from './RallyBands'
 import { GuideCell } from './GuideCell'
 import { parsePlayerRules } from '@/lib/scouting/intelligence/player-views'
 import { filterMetric } from '@/lib/scouting/intelligence/metric-filters'
@@ -39,10 +41,41 @@ import css from './player-metrics.module.css'
 
 type Selection = { name: string; keys: MetricKey[] }
 type Preferences = { active: Selection; saved: Selection[]; orders?: Record<string, MetricKey[]> }
-const guideViews: typeof guideSets = { ...guideSets, 'Tracking · 19': trackingKeys, 'All 44': Object.values(guideSets).flat() }
+// The five rally bands show each player's direct winner rate. Keep the
+// separate 5–9 shot pair outcome (M16) available for All 44 and custom views.
+const guideViews: typeof guideSets = {
+  ...guideSets,
+  Rallies: guideSets.Rallies.filter(k => k !== 'M16'),
+  'Tracking · 19': trackingKeys,
+  'All 44': Object.values(guideSets).flat(),
+}
 const overview = { name: 'Overview', keys: presets.Overview }
 const defaults: Preferences = { active: overview, saved: [] }
 const standard = Object.entries(presets).map(([name, keys]) => ({ name, keys }))
+
+const guideRoutes: Record<string, string> = {
+  Finishing:'guide', 'Per 100 shots':'per-100-shots', Rallies:'rallies',
+  'Court position':'court-position', Transitions:'transitions', Movement:'movement',
+  Clutch:'clutch', 'Shot outcomes':'shot-outcomes', 'Tracking · 19':'tracking', 'All 44':'all44',
+}
+function fromRoute(initial: Preferences): Preferences {
+  if(typeof window==='undefined') return initial
+  const requested = new URLSearchParams(location.search).get('metrics')
+  const group = Object.keys(guideRoutes).find(name=>guideRoutes[name]===requested)
+  if(group) return {...initial,active:{name:'Guide',keys:guideViews[group]}}
+  const preset = standard.find(set=>set.name.toLowerCase()===requested)
+  return preset ? {...initial,active:presetOrder(preset,initial.orders)} : initial
+}
+function syncRoute(active:Selection, filtered=false) {
+  if(location.pathname!=='/scouting/players')return
+  const url = new URL(location.href)
+  const group=Object.keys(guideViews).find(name=>sameColumns(guideViews[name],active.keys))
+  const key=filtered ? 'filtered' : active.name==='Guide' && group ? guideRoutes[group] :
+    standard.find(set=>set.name===active.name)?.name.toLowerCase()
+  if(key) url.searchParams.set('metrics',key)
+  else url.searchParams.delete('metrics')
+  if(url.href!==location.href) history.replaceState(null,'',url)
+}
 
 function sameColumns(a: MetricKey[], b: MetricKey[]) {
   return a.length === b.length && a.every((key) => b.includes(key))
@@ -74,7 +107,11 @@ function read(key: string): Preferences {
       const orders = Object.fromEntries(standard.map((set) => [set.name, presetOrder(set, data.orders).keys]))
       const preset =
         data.active.name === 'Guide' ? undefined : standard.find((set) => set.name === data.active.name)
-      return { active: preset ? presetOrder(preset, orders) : data.active, saved: data.saved, orders }
+      const active: Selection = preset ? presetOrder(preset, orders) : data.active
+      if (active.name === 'Guide' && sameColumns(active.keys, guideSets.Rallies)) {
+        active.keys = active.keys.filter(k => k !== 'M16')
+      }
+      return { active, saved: data.saved, orders }
     }
   } catch {
     /* Storage may be disabled. */
@@ -92,7 +129,7 @@ function value(k: MetricKey, row: Row) {
 }
 function format(k: MetricKey, row: Row, n: number | null) {
   if (n === null) return '—'
-  if (isGuide(k)) return displayGuide(k, n)
+  if (isGuide(k)) return displayGuide(k, n, (row.summary as PlayerSummary).guide)
   switch (metrics[k].format) {
     case 'record':
       return row.summary.wins + '–' + row.summary.losses
@@ -459,12 +496,14 @@ function Comparison({
   suggestions,
   active,
   close,
+  competition,
   season,
 }: {
   suggestions: Row[]
   active: Selection
   close: () => void
   season: string
+  competition?: string
 }) {
   const [all, setAll] = useState(false)
   const [rows, select] = useState<Row[]>([])
@@ -472,7 +511,7 @@ function Comparison({
   return (
     <Modal title="Compare players" close={close} picking={picking} edit={() => setPicking(true)}>
       {picking ? (
-        <ComparePicker
+        <ComparePicker competition={competition}
           suggestions={suggestions}
           season={season}
           selected={rows}
@@ -585,6 +624,7 @@ type Props = {
   userId: string
   rows: Row[]
   directoryHref?: string
+  competition?: string
   season?: string
   updating?: boolean
   sort: ReturnType<typeof parseDirectorySort>
@@ -597,6 +637,7 @@ export default function PlayerMetrics({
   userId,
   rows,
   directoryHref = '/scouting/players',
+  competition,
   season = '',
   updating = false,
   sort,
@@ -605,21 +646,7 @@ export default function PlayerMetrics({
   renderForm,
 }: Props) {
   const storage = 'padel.player-metrics.v1:' + userId
-  const [stored, setPrefs] = useState(() => {
-    const initial = read(storage)
-    if (typeof window === 'undefined') return initial
-    const requested = new URLSearchParams(window.location.search).get('metrics')
-    if (requested === 'assists') return { ...initial, active: { name: 'Assists', keys: presets.Assists } }
-    return requested === 'guide' || requested === 'all44' || requested === 'tracking'
-      ? {
-          ...initial,
-          active: {
-            name: 'Guide',
-            keys: requested === 'tracking' ? trackingKeys : requested === 'all44' ? guideViews['All 44'] : guideViews.Finishing,
-          },
-        }
-      : initial
-  })
+  const [stored, setPrefs] = useState(() => fromRoute(read(storage)))
   const [issue, warn] = useState(false)
   const [dialog, open] = useState<'compare' | 'edit' | 'review' | null>(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('metrics') === 'review'
@@ -645,7 +672,17 @@ export default function PlayerMetrics({
       ? { ...stored, active: { name: 'Custom', keys: filterKeys } }
       : stored
   const { active, saved } = prefs
+  useEffect(()=>{
+    function restore(){
+      setPrefs(fromRoute(read(storage)))
+      showFilters(new URLSearchParams(location.search).get('metrics')==='filtered')
+      setTrial(null)
+    }
+    window.addEventListener('popstate',restore)
+    return ()=>window.removeEventListener('popstate',restore)
+  },[storage])
   function commit(p: Preferences) {
+    syncRoute(p.active)
     setTrial(null)
     showFilters(false)
     setPrefs(p)
@@ -663,6 +700,7 @@ export default function PlayerMetrics({
   const hasTracking = keys.some((k) => isGuide(k) && tracking(k))
   const drag = useMetricDrag(keys, setDraft)
   const arranging = draft !== null
+  const showBands = !arranging && active.name === 'Guide' && guideGroup === 'Rallies'
   useEffect(() => {
     if (!arranging) return
     const escape = (event: KeyboardEvent) => {
@@ -765,6 +803,7 @@ export default function PlayerMetrics({
                   aria-pressed={dynamic}
                   onClick={() => {
                     setTrial(null)
+                    syncRoute(stored.active,!dynamic)
                     showFilters(!dynamic)
                   }}
                 >
@@ -901,8 +940,7 @@ export default function PlayerMetrics({
                 ))}
               </div>
               <small>
-                Hover a heading for the formula or a number for the player’s breakdown. A dash means no
-                eligible sample.
+                {showBands ? <>Rally share · <b>Pair win rate</b> · Winners per 100 own shots. <RallyLegend /></> : 'Hover a heading for the formula or a number for the player’s breakdown. A dash means no eligible sample.'}
               </small>
             </div>
           )}
@@ -934,7 +972,7 @@ export default function PlayerMetrics({
                     {keys.map(arrangeHeader)}
                   </>
                 ) : (
-                  <MetricHeaders
+                  <MetricHeaders rallyBands={showBands}
                     key={active.name + guideGroup}
                     keys={keys}
                     rows={updating ? [] : rows}
@@ -1012,6 +1050,7 @@ export default function PlayerMetrics({
                         )}
                       </div>
                     </th>
+                    {showBands && <RallyCells summary={r.summary} benchmarks={r.benchmarks}/>}
                     {keys.map((k) => {
                       const n = value(k, r)
                       return (
@@ -1068,7 +1107,7 @@ export default function PlayerMetrics({
       )}
       {dialog === 'edit' && <Editor prefs={prefs} commit={commit} close={() => open(null)} />}
       {dialog === 'compare' && (
-        <Comparison
+        <Comparison key={competition} competition={competition}
           suggestions={updating ? [] : rows}
           season={season}
           active={active}

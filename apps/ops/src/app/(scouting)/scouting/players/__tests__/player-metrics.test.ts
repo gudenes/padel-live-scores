@@ -797,3 +797,67 @@ it('separates player and match metrics while retaining access to earlier assist 
   expect(drawer.getByLabelText('Saved assists')).toBeTruthy()
   expect(drawer.getByLabelText(/M10.*Manual assists/)).toBeTruthy()
 })
+
+it('stages Premier Padel tiers inside Filters until applied',async()=>{
+  const navigate = vi.fn()
+  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>({views:[],levels:['major','p1'],tournaments:[]})})))
+  render(createElement(PlayerViews,{years:['2026'],userId:'viewer',active:'',activeId:'',
+    search:{q:'',year:'2026',filter:'all',gender:'',sort:'rank:asc'},
+    competition:{levels:['major','p1'],tournaments:[]},onNavigate:navigate}))
+  expect(screen.queryByText('Major')).toBeNull()
+  click('Filters')
+  const drawer=within(screen.getByRole('dialog'))
+  fireEvent.click(drawer.getByRole('button',{name:'Major'}))
+  fireEvent.click(drawer.getByRole('button',{name:'P1'}))
+  expect(navigate).not.toHaveBeenCalled()
+  fireEvent.click(drawer.getByRole('button',{name:'Apply filters'}))
+  expect(navigate).toHaveBeenCalledWith(expect.objectContaining({circuit:'premier',tiers:'major,p1',page:null}))
+})
+
+it('restores rally and per-shot views without dropping tournament parameters',()=>{
+  const original = location.href
+  try {
+    history.replaceState(null,'','/scouting/players?metrics=rallies&circuit=premier&tiers=p1&tournament=riyadh')
+    const props = {userId:'viewer',rows,sort:parseDirectorySort('scouted'),onSort:vi.fn(),profileHref:(id:string)=>'/'+id,renderForm:()=>null}
+    const view=render(createElement(PlayerMetrics,props))
+    expect(screen.getByText('20+ shots')).toBeTruthy()
+    click('Per 100 shots')
+    const q = new URLSearchParams(location.search)
+    expect(q.get('metrics')).toBe('per-100-shots')
+    expect(q.get('tournament')).toBe('riyadh')
+    view.unmount()
+    render(createElement(PlayerMetrics,props))
+    expect(screen.getByRole('button',{name:'Per 100 shots'}).getAttribute('aria-pressed')).toBe('true')
+  } finally {history.replaceState(null,'',original)}
+})
+
+it('replaces M16 in Rallies and retains the original metric in All 44', () => {
+  const guide = {points: 10, complete: 10, completeW: 6, b1: 10, b1W: 6, b1winner1: 3,
+    b1Own: 20, b1Direct: 2, own: 20, direct: 2, drawn: 1, finishes: 3}
+  const benchmarks = {
+    'rallyWins-1': {numerator:5,denominator:10},
+    'rallyWinners-1': {numerator:12,denominator:100,side:'right' as const},
+    M06: {numerator:11,denominator:100,side:'right' as const},
+    completeWins: {numerator:58,denominator:100},
+  }
+  const sample = {...rows[0], benchmarks, summary:{...rows[0].summary, guide}}
+  render(createElement(PlayerMetrics, {...props, rows:[sample]}))
+  click('Guide')
+  click('Rallies')
+  expect(screen.queryByRole('button', {name:'About Winners · 5–9'})).toBeNull()
+  const band=screen.getByRole('cell',{name:/5–9 shots · 10 of 10/})
+  expect(band.textContent).toContain('60.0%')
+  expect(band.textContent).toContain('10.0')
+  expect(band.textContent).not.toContain('2 / 20')
+  expect(band.querySelector('[data-tone="better"]')).toBeTruthy()
+  expect(band.querySelector('[data-tone="worse"]')).toBeTruthy()
+  expect(screen.getByRole('cell',{name:/Complete rallies · 10 of 10/}).querySelectorAll('[data-tone="close"]')).toHaveLength(2)
+  expect(screen.getByRole('cell',{name:/0–4 shots · 0 of 10/}).querySelector('[data-tone]')).toBeNull()
+  fireEvent.focus(band.querySelector('[tabindex]')!)
+  expect(screen.getByRole('tooltip').textContent).toContain('2 / 20')
+  expect(screen.getByRole('tooltip').textContent).toContain('Above peers · 50.0%')
+  expect(screen.getByRole('tooltip').textContent).toContain('Below peers · 12.0 per 100 (-2.0 per 100)')
+  fireEvent.blur(band.querySelector('[tabindex]')!)
+  click('All 44')
+  expect(screen.getByRole('button',{name:'About Winners · 5–9'})).toBeTruthy()
+})

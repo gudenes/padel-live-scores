@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { RallyHeaders } from './RallyBands'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   type SortKey,
@@ -22,6 +23,7 @@ import css from './player-metrics.module.css'
 import tip from './metric-headers.module.css'
 
 type Props = {
+  rallyBands?: boolean
   keys: MetricKey[]
   rows: Row[]
   sort: ReturnType<typeof parseDirectorySort>
@@ -191,7 +193,7 @@ function GuideContent({ column: k, rows, example }: Pick<Props, 'rows' | 'exampl
 }
 
 // Keep hover state inside the header so the directory rows never rerender on pointer movement.
-export default function MetricHeaders({ keys, rows, sort, onSort, example }: Props) {
+export default function MetricHeaders({ rallyBands, keys, rows, sort, onSort, example }: Props) {
   const [guide, setGuide] = useState<Guide | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -263,8 +265,7 @@ export default function MetricHeaders({ keys, rows, sort, onSort, example }: Pro
         const label = k === 'name' ? 'Player' : metrics[k].label
         const active = guide?.column === k
         return (
-          <th
-            key={k}
+          <Fragment key={k}><th
             scope="col"
             aria-sort={current ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}
             className={tip.heading}
@@ -335,7 +336,7 @@ export default function MetricHeaders({ keys, rows, sort, onSort, example }: Pro
                 </button>
               )}
             </div>
-          </th>
+          </th>{rallyBands && k === 'name' && <RallyHeaders/>}</Fragment>
         )
       })}
       {guide &&

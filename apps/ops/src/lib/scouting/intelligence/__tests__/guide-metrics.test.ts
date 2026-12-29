@@ -131,3 +131,22 @@ it('uses the right tracking denominator for all 19 metrics without flagging othe
   expect(guideDetails('M32', f).empty).toBe('No eligible sample')
   expect(guideDetails('M21', f).coverage).toBeUndefined()
 })
+
+it('separates direct winners per own shot from pair wins at the five-shot boundary', () => {
+  const winner: TimelinePoint = { ...point, outcome: 'winner', player: 0, forcedBy: undefined }
+  const contacts = [...hits, { player: 0, t: 5, shot: 'smash' }]
+  const winnerLog = [{ id: 'one', contacts }] as typeof log
+  const [hitter, partner] = guideFacts([winner], winnerLog, source, () => false)
+  expect(hitter.b1Own).toBe(2)
+  expect(hitter.b1Direct).toBe(1)
+  expect(partner.b1W).toBe(1)
+  expect(partner.b1Direct).toBe(0)
+  expect(guideDetails('M06', hitter).breakdown).toContainEqual(['5–9 shots', '1 / 2 · 50.0 per 100'])
+  expect(guideDetails('M06', partner).breakdown).toContainEqual(['5–9 shots', '0 / 1 · 0.0 per 100'])
+  expect(guideDetails('M06', partner).breakdown).toContainEqual(['20+ shots', '—'])
+  const [, forcing] = guideFacts([point], log, source, () => false)
+  expect(forcing.b0Direct).toBe(0)
+  expect(forcing.b0Own).toBe(1)
+  const [incomplete] = guideFacts([winner], winnerLog, [], () => false)
+  expect(incomplete.b1Own).toBeUndefined()
+})

@@ -34,12 +34,14 @@ function currentTab() {
 type Payload = Analysis & { source: string; partial: boolean }
 export default function ProfileTabs({
   player,
+  competition = '',
   matches,
   year,
   archive,
   children,
 }: {
   player: string
+  competition?: string
   matches?: Match[]
   year: string
   archive: ReactNode
@@ -54,6 +56,7 @@ export default function ProfileTabs({
     if (!player || !active || data || failed) return
     const controller = new AbortController()
     const q = new URLSearchParams({ player, year, analysis: '1' })
+    new URLSearchParams(competition).forEach((v,k)=>q.set(k,v))
     fetch('/api/internal/scouting-intelligence?' + q, { signal: controller.signal, cache: 'no-store' })
       .then(async (r) => {
         if (!r.ok) throw Error('Analysis unavailable')
@@ -64,7 +67,7 @@ export default function ProfileTabs({
         if (!controller.signal.aborted) setFailed(true)
       })
     return () => controller.abort()
-  }, [player, year, active, data, retry, failed])
+  }, [player, year, competition, active, data, retry, failed])
   const bar = useRef<HTMLDivElement>(null)
   const stack = useRef<HTMLDivElement>(null)
   const indicator = useRef<HTMLSpanElement>(null)
