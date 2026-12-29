@@ -2,7 +2,7 @@
 import Image from 'next/image'
 import { linkedTrack } from '@/lib/scouting/tracking-roster'
 import type { MatchReviewContext } from '@/lib/scouting/review-context'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { MovementPoint } from '@/lib/scouting/movement-breakdown'
 import OverviewMovement from './OverviewMovement'
 import { MovementDetails } from './MovementCharts'
@@ -56,7 +56,14 @@ function LegacyMovementPerformance({
       active = false
     }
   }, [legacyMatchId, context?.shareToken, state.loaded, state.videoId])
-  if (!context || (!result && (!legacy || state.videoId))) return null
+  if (!context) return null
+  if (!result && (!legacy || state.videoId)) {
+    return (
+      <p className="muted" role="status">
+        {state.loaded ? 'Movement tracking is unavailable for this report.' : 'Checking movement tracking…'}
+      </p>
+    )
+  }
   const manifest = result?.manifest,
     summary = manifest
       ? `${manifest.partial ? 'Sample' : 'Match analysis'} · ${Math.round(manifest.end - manifest.start)} seconds processed · ${Math.floor(manifest.start / 60)}:${String(Math.floor(manifest.start % 60)).padStart(2, '0')}–${Math.floor(manifest.end / 60)}:${String(Math.floor(manifest.end % 60)).padStart(2, '0')}`
@@ -134,7 +141,9 @@ function LegacyMovementPerformance({
   )
 }
 
-type Props = Omit<Parameters<typeof LegacyMovementPerformance>[0], 'state'>
+type Props = Omit<Parameters<typeof LegacyMovementPerformance>[0], 'state'> & {
+  onSelectPlayer?: (index: number) => void
+}
 export default function MovementPerformance(props: Props) {
   const state = useAnalysisResult(props.context),
     { result } = state
@@ -147,7 +156,7 @@ export default function MovementPerformance(props: Props) {
     return (
       <p role="status">No movement track is linked to this player. Check the assignments in Video review.</p>
     )
-  const current = available.find((v) => v.i === selected) ?? available[0]
+  const current = available.find((v) => v.i === (props.focusedPlayer ?? selected)) ?? available[0]
   if (!current) return <LegacyMovementPerformance state={state} {...props} />
   return (
     <LoadDashboard
@@ -155,7 +164,10 @@ export default function MovementPerformance(props: Props) {
       result={result}
       current={current.i}
       playerKey={current.identity!.key}
-      onPlayer={setSelected}
+      onPlayer={(index) => {
+        setSelected(index)
+        props.onSelectPlayer?.(index)
+      }}
     />
   )
 }
@@ -173,16 +185,7 @@ function LoadDashboard({
   const m = result.manifest.performance[playerKey]
   const load = view.rows.find((row) => row.i === current) ?? (scope === 'all' ? matchLoad(m) : missingLoad)
   const [mode, setMode] = useState<'3D density' | 'Sprint paths' | CourtMode>('3D density')
-  const dashboard = useRef<HTMLElement>(null)
-  // Wait for the saved report to replace the short loading state before framing the court.
-  useEffect(() => {
-    const panel = dashboard.current
-    if (!panel || panel.getBoundingClientRect().top < window.innerHeight * 0.4) return
-    panel.scrollIntoView?.({
-      block: 'start',
-      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    })
-  }, [])
+  const measured = view.rows.filter((row) => row.distance != null).length
   const single = mode === '3D density' || mode === 'Sprint paths'
   const playerPicker = (
     <div role="group" aria-label="Movement player" className="mc-switch ml-picker">
@@ -211,13 +214,20 @@ function LoadDashboard({
     </div>
   )
   return (
-    <section ref={dashboard} className="mv-dashboard ml-dashboard" aria-label="Movement load">
+    <section className="mv-dashboard ml-dashboard" aria-label="Movement load">
       <div className="mv-top ml-top">
         <div>
           <h3>Movement load</h3>
           <span>
             {scope === 'all' ? (result.manifest.partial ? 'Sample' : 'Full match') : 'Set ' + scope} ·{' '}
-            {loadDistance(view.distance)} km across {available.length} players
+            {view.distance != null
+              ? loadDistance(view.distance) +
+                ' km across ' +
+                measured +
+                (measured === 1 ? ' player' : ' players')
+              : ready || error
+                ? 'Distance unavailable for this selection'
+                : 'Loading distance…'}
           </span>
         </div>
         <div className="mc-switch ml-modes" role="group" aria-label="Court view">

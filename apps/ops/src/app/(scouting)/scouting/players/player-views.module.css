@@ -201,29 +201,76 @@
   overflow-wrap: anywhere;
 }
 @container (max-width: 825px) {
-  .filters { gap: 5px }
-  .filters .gender button { padding-inline: 8px }
-  .picker { width: 115px }
-  .picker + .picker { width: 126px }
-  .picker > div > button, .filters .extra { padding-inline: 9px }
+  .filters {
+    gap: 5px;
+  }
+  .filters .gender button {
+    padding-inline: 8px;
+  }
+  .picker {
+    width: 115px;
+  }
+  .picker + .picker {
+    width: 126px;
+  }
+  .picker > div > button,
+  .filters .extra {
+    padding-inline: 9px;
+  }
 }
 @container (max-width: 700px) {
-  .filters { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto auto; gap: 8px }
-  .find { grid-column: 1 / 3 }
-  .filters .gender { grid-column: 3 / -1 }
-  .filters .gender button { flex: 1 }
-  .picker, .picker + .picker { width: auto; min-width: 0 }
-  .picker [role='menu'] { left: 0; right: auto }
-  .picker + .picker [role='menu'] { left: auto; right: 0 }
-  .filters .extra { justify-self: end }
+  .filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+    gap: 8px;
+  }
+  .find {
+    grid-column: 1 / 3;
+  }
+  .filters .gender {
+    grid-column: 3 / -1;
+  }
+  .filters .gender button {
+    flex: 1;
+  }
+  .picker,
+  .picker + .picker {
+    width: auto;
+    min-width: 0;
+  }
+  .picker [role='menu'] {
+    left: 0;
+    right: auto;
+  }
+  .picker + .picker [role='menu'] {
+    left: auto;
+    right: 0;
+  }
+  .filters .extra {
+    justify-self: end;
+  }
 }
 @container (max-width: 500px) {
-  .filters { grid-template-columns: minmax(0,1fr) auto auto }
-  .find { grid-column: 1 / -1 }
-  .filters .gender { grid-column: 1; grid-row: 3 }
-  .filters .gender button { padding-inline: 4px }
-  .extra, .reset { grid-row: 3 }
-  .picker + .picker { grid-column: 2 / -1 }
+  .filters {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .find {
+    grid-column: 1 / -1;
+  }
+  .filters .gender {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .filters .gender button {
+    padding-inline: 4px;
+  }
+  .extra,
+  .reset {
+    grid-row: 3;
+  }
+  .picker + .picker {
+    grid-column: 2 / -1;
+  }
 }
 .editor {
   display: flex;
@@ -358,4 +405,114 @@
   .rule {
     grid-template-columns: 1fr;
   }
+}
+.ruleButtons,
+.ruleTitle,
+.chips,
+.chips > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.chips {
+  margin-top: 10px;
+}
+.chips button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.chips small {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+}
+.ruleTitle {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.ruleTitle button:first-child {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+}
+.metricRule {
+  border: 1px solid var(--border);
+  background: var(--bg-app);
+  border-radius: 11px;
+  padding: 12px;
+}
+.metricRule p {
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.metricRule input {
+  font-variant-numeric: tabular-nums;
+}
+.metricPicker {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.pickerTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 16px 22px 10px;
+}
+.results {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 22px 20px;
+  scrollbar-width: thin;
+}
+.results h3 {
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  color: var(--text-2);
+  text-transform: uppercase;
+  padding: 12px 0 7px;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+}
+.results section > button {
+  width: 100%;
+  height: auto;
+  white-space: normal;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  padding-block: 10px;
+}
+.results button > span:first-child {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 3px;
+}
+.results button b {
+  font-weight: 600;
+  font-size: 13px;
+}
+.results button span span,
+.results button small {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 450;
+  color: var(--text-2);
+}
+.previewCount {
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-app);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.previewCount small {
+  display: block;
+  color: var(--text-2);
+  margin-top: 2px;
 }

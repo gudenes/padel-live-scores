@@ -1,4 +1,5 @@
 import 'server-only'
+import { pilotLookup } from './guide-pilot'
 import { pgPool } from '@/lib/db'
 import { convertSession, type Person, type Match, type SessionRow } from './model'
 import { cache, type Projections, type Snapshot } from './cache'
@@ -105,14 +106,14 @@ function refresh(): Promise<Snapshot> {
 // large document from the database response when we already have that version.
 // The new map drops deleted sessions and respects video-over-admin precedence.
 const sessionsSQL = `with sessions as (
-select v.match_id,v.document,v.players,v.revision,v.updated_at,'video' as source,false as manual,m.scheduled_at::text as date,t.name as tournament,m.round,null::jsonb as roster from operator_video_scouting_sessions v join matches m on m.id=v.match_id left join tournaments t on t.id=m.tournament_id
- union all select v.match_id,v.document,v.players,v.revision,v.updated_at,'video',true,m.match_date::text,m.tournament_label,null,m.players from operator_manual_video_scouting_sessions v join operator_manual_scouting_matches m on m.id=v.match_id
- union all select v.match_id,v.document,v.players,v.revision,v.updated_at,'admin',false,m.scheduled_at::text,t.name,m.round,null from operator_scouting_sessions v join matches m on m.id=v.match_id left join tournaments t on t.id=m.tournament_id where not exists(select 1 from operator_video_scouting_sessions x where x.match_id=v.match_id)
+select v.match_id,v.document,v.players,v.revision,v.updated_at,v.write_id::text as write_id,'video' as source,false as manual,m.scheduled_at::text as date,t.name as tournament,m.round,null::jsonb as roster from operator_video_scouting_sessions v join matches m on m.id=v.match_id left join tournaments t on t.id=m.tournament_id
+ union all select v.match_id,v.document,v.players,v.revision,v.updated_at,null::text,'video',true,m.match_date::text,m.tournament_label,null,m.players from operator_manual_video_scouting_sessions v join operator_manual_scouting_matches m on m.id=v.match_id
+ union all select v.match_id,v.document,v.players,v.revision,v.updated_at,null::text,'admin',false,m.scheduled_at::text,t.name,m.round,null from operator_scouting_sessions v join matches m on m.id=v.match_id left join tournaments t on t.id=m.tournament_id where not exists(select 1 from operator_video_scouting_sessions x where x.match_id=v.match_id)
 ), keyed as (
- select *, jsonb_build_array($2::text, source, manual, match_id, revision, updated_at, players, roster)::text as version
+ select *, jsonb_build_array($2::text, source, manual, match_id, revision, updated_at, write_id, players, roster)::text as version
  from sessions
 )
-select version, match_id, players, revision, updated_at, source, manual, date, tournament, round, roster,
+select version, match_id, players, revision, updated_at, write_id, source, manual, date, tournament, round, roster,
  case when version=any($1::text[]) then null else document end as document
 from keyed`
 
@@ -150,6 +151,7 @@ async function load(previous: Projections) {
   const map = new Map(people.map((p) => [p.id, p])),
     matches: Match[] = []
   const projections: Projections = new Map()
+  const pilot = pilotLookup()
   let excluded = 0
   for (const row of rows) {
     try {
@@ -168,6 +170,7 @@ async function load(previous: Projections) {
       })
       matches.push({
         ...projection,
+        guideTracking: pilot?.(projection,row.updated_at),
         players,
         date: row.date,
         tournament: row.tournament || 'Private match',

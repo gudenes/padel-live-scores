@@ -65,6 +65,68 @@
     box-shadow 0.24s ease,
     border-radius 0.24s ease;
 }
+.matchInsights .report-controls:has(.metric-context) {
+  position: sticky;
+}
+.matchInsights .metric-context {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 12px 4px 6px;
+  background: color-mix(in srgb, var(--lime) 9%, var(--card));
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 13px 13px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.metric-context button {
+  flex: none;
+}
+.metric-context [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.metric-context [role='status'] span {
+  color: var(--muted);
+}
+.metric-context kbd {
+  margin-left: auto;
+  padding: 1px 5px;
+  font: inherit;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+@container (max-width: 620px) {
+  .matchInsights .metric-context {
+    gap: 3px;
+  }
+  .metric-context [role='status'] {
+    padding-left: 8px;
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
+    font-size: 11px;
+  }
+  .metric-context kbd {
+    display: none;
+  }
+}
+@media (hover: none) {
+  .metric-context kbd {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .metric-context [role='status'] {
+    animation: reportValue 190ms ease-out;
+  }
+}
 .matchInsights .report-controls[data-pinned] {
   box-shadow:
     0 10px 24px -12px #0e241c38,
@@ -362,5 +424,31 @@
   }
   .matchInsights .report-hero .pairConnection {
     grid-column: 1 / -1;
+  }
+}
+
+.matchInsights .mv-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 0 14px;
+  margin: 10px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+@media (max-width: 600px) {
+  .matchInsights .mv-subtabs {
+    gap: 4px;
+    margin: 6px 0 12px;
+    padding-bottom: 9px;
+  }
+  .matchInsights .mv-subtabs .ui-btn {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+    white-space: normal;
+    height: auto;
+    font-size: 12px;
+    line-height: 1.25;
+    padding: 7px 4px;
   }
 }

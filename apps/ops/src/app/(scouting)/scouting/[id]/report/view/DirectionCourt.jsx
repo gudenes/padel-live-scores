@@ -6,9 +6,13 @@ export function DirectionCourt({
   players,
   rallies: allRallies,
   points,
+  selectedPlayer,
+  onPlayer,
 }) {
-  const [selected, setSelected] = useState(1),
-    [phase, setPhase] = useState("all");
+  const [localPlayer, setLocalPlayer] = useState(1);
+  const selected = selectedPlayer ?? localPlayer;
+  const setSelected = onPlayer ?? setLocalPlayer;
+  const [phase, setPhase] = useState("all");
   const slots = useMemo(()=>recordedCourtSlots(allRallies),[allRallies]);
   const canvas = useRef();
   const rallies = contextRallies(allRallies, points, selected, phase);

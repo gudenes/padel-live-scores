@@ -1,0 +1,132 @@
+.card {
+  container-type: inline-size;
+  margin: 14px 0;
+  padding: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+  scroll-margin-top: 94px;
+}
+.card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.card h2 {
+  margin: 0;
+  font: inherit;
+  font-weight: 650;
+  font-size: 15px;
+  letter-spacing: -0.025em;
+}
+.card header span,
+.card small,
+.card p {
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.15fr;
+  margin: 16px 0;
+}
+.figures > div {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding-inline: clamp(10px, 1.6vw, 24px);
+  min-width: 0;
+}
+.figures > div:first-child {
+  padding-left: 0;
+}
+.figures > div:last-child {
+  padding-right: 0;
+}
+.figures > div + div {
+  border-left: 1px solid var(--border);
+}
+.figures span {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.figures strong {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+.figures .share {
+  grid-template-columns: 1fr auto;
+  align-content: space-between;
+  align-items: center;
+}
+.share strong {
+  font-size: 18px;
+}
+.share small,
+.meter {
+  grid-column: 1/-1;
+}
+.meter {
+  height: 8px;
+  background: var(--border);
+  overflow: hidden;
+  border-radius: 8px;
+}
+.meter > div {
+  height: 100%;
+  background: var(--lime);
+  border-radius: inherit;
+  animation: fill 0.55s ease-out;
+  transform-origin: left;
+}
+.card details {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  font-size: 12px;
+}
+.card summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-weight: 550;
+}
+.card p {
+  font-size: 12px;
+  margin: 9px 0 0;
+}
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meter > div {
+    animation: none;
+  }
+}
+@container (max-width: 515px) {
+  .figures {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 16px;
+  }
+  .figures > div.share {
+    grid-column: 1/-1;
+    border: 0;
+    padding: 0;
+    gap: 7px;
+  }
+  .figures > div:nth-child(2) {
+    padding-right: 0;
+  }
+  .figures > div {
+    padding-inline: 10px;
+  }
+  .figures small {
+    font-size: 10.5px;
+  }
+}

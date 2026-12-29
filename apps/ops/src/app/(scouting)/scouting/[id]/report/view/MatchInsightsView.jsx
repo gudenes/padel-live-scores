@@ -1,5 +1,6 @@
 "use client";
 import {annotationText} from "@/lib/scouting/review-annotations";
+import {formatImpact,scoringAssist,isClutchPoint} from '@/lib/scouting/methodology';
 import {openingLabels,openingName} from '@/lib/scouting/opening';
 import {shots,returnTypes,returnFailures} from '@/lib/scouting/shots';
 import {useSharedVideo} from "@/lib/scouting/use-shared-video";
@@ -18,17 +19,24 @@ import {
   Info,
 } from "./Icons";
 import "./report-view.css";
-import ReportControls from "./ReportControls";
+import ReportControls, { ReportSubtabs } from "./ReportControls";
 import {videoSource,replayRange} from '@/lib/scouting/video-review';
 import VideoReview from "./VideoReview";
+import MatchSnapshot, { destinations } from "./MatchSnapshot";
 import OverviewMomentum from "./OverviewMomentum";
 import ShotDistribution from "./ShotDistribution";
 import MatchShotMap from "./MatchShotMap";
+import ServeDirections from "./ServeDirections";
+import { RallyShots } from "./RallyShots";
 import PlayerWorkspace from "./PlayerWorkspace";
 import MovementPerformance from "./MovementPerformance";
 import {replayPoints} from "@/lib/scouting/video-review";
 import { DirectionCourt } from "./DirectionCourt.jsx";
 import { GameFlow, TeamComparison, tieBreaks } from "./MatchFlow.jsx";
+const performanceSections = {
+  statistics: "Performance", shots: "Shot mix", direction: "Shot direction",
+  serve: "Serve & return", smashes: "Smash map", movement: "Movement & pace",
+};
 const colors = ["#a3cf0a", "#a3cf0a", "#ed7669", "#ed7669"];
 const name = (p) => p.name.split(" ").slice(-1)[0];
 const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—");
@@ -144,7 +152,7 @@ function Chart({ series, labels, mode = "momentum", names = [], points = [], cha
           ctx.fillStyle = chartColors[e.k];
           ctx.font = "bold 11px Arial";
           ctx.fillText(
-            (e.value >= 0 ? "+" : "") + e.value.toFixed(2),
+            (e.value >= 0 ? "+" : "") + formatImpact(e.value),
             right + 10,
             e.labelY + 4
           );
@@ -314,7 +322,7 @@ function Chart({ series, labels, mode = "momentum", names = [], points = [], cha
               </span>
               <b>
                 {line[hover] >= 0 ? "+" : ""}
-                {line[hover]?.toFixed(2) ?? "—"}
+                {line[hover] == null ? "—" : formatImpact(line[hover])}
               </b>
             </div>
           ))}
@@ -337,10 +345,13 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
   const sharedVideo=useSharedVideo(shared?reviewContext?.shareToken:undefined,data.processedVideoId);
   const [focusedPlayer,setFocusedPlayer]=useState(null);
   const [performanceTab,setPerformanceTab]=useState("statistics");
+  const [snapshotMetric, setSnapshotMetric] = useState(null);
+  const panel = useRef(null);
+  const returnTarget = useRef(null);
   const [replayPoint,setReplayPoint]=useState(null);
   const [movementTime,setMovementTime]=useState(null);
   const [movementPlayer,setMovementPlayer]=useState(null);
-  const openPlayer=(index)=>{setFocusedPlayer(index);setPerformanceTab("statistics");setTab("Players")};
+  const openPlayer=(index)=>{setSnapshotMetric(null);setFocusedPlayer(index);setPerformanceTab("statistics");setTab("Players")};
   const [scope, setScope] = useState("all"),
     [tab, setTab] = useState("Overview"),
     [gameSelection, setGameSelection] = useState(null),
@@ -351,20 +362,39 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
   const [navigationReady,setNavigationReady]=useState(false);
   useEffect(()=>{
     const q=new URLSearchParams(window.location.search);
-    if(!shared){try{const saved=JSON.parse(sessionStorage.getItem('pn-report-view:'+location.pathname)||'null');if(saved){if(data.scopes[saved.scope]){setScope(saved.scope);onScopeChange?.(saved.scope)}if(['Pre-game','Overview','Players','Points & shots','Video review'].includes(saved.tab)&&(saved.tab!=='Pre-game'||pregameMatchId))setTab(saved.tab);if(Number.isInteger(saved.focusedPlayer)&&saved.focusedPlayer>=0&&saved.focusedPlayer<4)setFocusedPlayer(saved.focusedPlayer);if(['all','winner','unforced','forced','double_fault','net_post'].includes(saved.kind))setKind(saved.kind);if(['all','0','1','2','3'].includes(saved.player))setPlayer(saved.player)}}catch{}}
-    if(q.get('section')==='smashes'){
+    if (!shared) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('pn-report-view:' + location.pathname) || 'null');
+        if (saved) {
+          if (data.scopes[saved.scope]) { setScope(saved.scope); onScopeChange?.(saved.scope); }
+          if (saved.tab === 'Points & shots') { setTab('Players'); setPerformanceTab('shots'); }
+          else if (['Pre-game','Overview','Players','Point review','Video review'].includes(saved.tab) &&
+              (saved.tab !== 'Pre-game' || pregameMatchId)) {
+            setTab(saved.tab);
+            if (Object.hasOwn(performanceSections, saved.performanceTab)) setPerformanceTab(saved.performanceTab);
+          }
+          if (Number.isInteger(saved.focusedPlayer) && saved.focusedPlayer >= 0 && saved.focusedPlayer < 4) setFocusedPlayer(saved.focusedPlayer);
+          if (['all','winner','unforced','forced','double_fault','net_post'].includes(saved.kind)) setKind(saved.kind);
+          if (['all','0','1','2','3'].includes(saved.player)) setPlayer(saved.player);
+        }
+      } catch { /* Storage is optional. */ }
+    }
+    const section = q.get('section');
+    if (section === 'overview') setTab('Overview');
+    if (section === 'points') setTab('Point review');
+    if (Object.hasOwn(performanceSections, section)) {
       setTab('Players');
-      setPerformanceTab('smashes');
+      setPerformanceTab(section);
       setFocusedPlayer(null);
       setScope('all');
       onScopeChange?.('all');
     }
     if(q.get('analysis')==='1')setTab('Video review');
-    const slot=q.get('playerSlot');if(slot!==null&&/^[0-3]$/.test(slot)){setFocusedPlayer(Number(slot));setTab('Players')}
+    const slot=q.get('playerSlot');if(slot!==null&&/^[0-3]$/.test(slot)){setFocusedPlayer(Number(slot));if(!Object.hasOwn(performanceSections, section))setPerformanceTab('statistics');setTab('Players')}
     const point=q.get('point');if(point&&data.scopes.all.points.some(p=>p.id===point)){setReplayPoint(point);setTab('Video review')}
     setNavigationReady(true);
   },[]);
-  useEffect(()=>{if(shared||!navigationReady)return;try{sessionStorage.setItem('pn-report-view:'+location.pathname,JSON.stringify({scope,tab,focusedPlayer,kind,player}))}catch{}},[shared,navigationReady,scope,tab,focusedPlayer,kind,player]);
+  useEffect(()=>{if(shared||!navigationReady)return;try{sessionStorage.setItem('pn-report-view:'+location.pathname,JSON.stringify({scope,tab,performanceTab,focusedPlayer,kind,player}))}catch{}},[shared,navigationReady,scope,tab,performanceTab,focusedPlayer,kind,player]);
   const d = data.scopes[scope],
     points = d.points,
     teams = d.teams;
@@ -373,15 +403,56 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
       .slice(t * 2, t * 2 + 2)
       .map(name)
       .join(" / ");
+  const target = snapshotMetric?.target;
+  const reviewing = target === "breaks" || target === "clutch";
+  const outcomeFilter = reviewing ? "all" : kind;
+  const playerFilter = reviewing ? "all" : player;
+  const openMetric = (metric) => {
+    setSnapshotMetric(metric);
+    if (metric.target === "points" || metric.target === "service") return;
+    setCurrent(0);
+    const next = ["breaks", "clutch"].includes(metric.target) ? "Point review" : "Players";
+    if (next === "Players") {
+      setFocusedPlayer(null);
+      setPerformanceTab(metric.target === "shots" ? "shots" : "movement");
+    }
+    setTab(next);
+    if (shared) sharedReportEvent("shared_report_tab_selected", { tab: next });
+  };
+  const clearMetric = () => {
+    setSnapshotMetric(null);
+    setCurrent(0);
+  };
+  const backToSnapshot = () => {
+    returnTarget.current = target;
+    clearMetric();
+    setTab("Overview");
+  };
+  useEffect(() => {
+    const selector = target ? '[data-breakdown="' + target + '"]'
+      : returnTarget.current && '[data-metric="' + returnTarget.current + '"]';
+    returnTarget.current = null;
+    if (!selector) return;
+    const element = panel.current?.querySelector(selector);
+    if (!element) return;
+    element.focus({preventScroll: true});
+    element.scrollIntoView?.({
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      block: "center",
+    });
+  }, [snapshotMetric, tab]);
   const filter = points.filter(
     (p) =>
-      (kind === "all" || p.outcome === kind) &&
-      (player === "all" || p.player === Number(player))
+      (target !== "breaks" || p.breakPoint) &&
+      (target !== "clutch" || isClutchPoint(p)) &&
+      (outcomeFilter === "all" || p.outcome === outcomeFilter) &&
+      (playerFilter === "all" || p.player === Number(playerFilter))
   );
   const chosen = filter[Math.min(current, filter.length - 1)];
+  const assist = chosen && scoringAssist(chosen, d.analysis.methodology.id);
   const provisional=reviewContext?.provisional;
   const canReplayPoint=point=>{const rally=d.taps.find(r=>r.id===point?.id);return (!!sharedVideo.video||!!videoSource(data.videoUrl??'')||!!(provisional && data.processedVideoId))&&!!replayRange(rally?.start,rally?.end)};
-  const reviewPoint=point=>{if(!canReplayPoint(point))return;setReplayPoint(point.id);setTab('Video review');};
+  const reviewPoint=point=>{if(!canReplayPoint(point))return;clearMetric();setReplayPoint(point.id);setTab('Video review');};
   const impact = d.analysis.series.length
     ? [0, 1, 2, 3].map((k) => d.analysis.series.map((p) => p.values[k]))
     : [[], [], [], []];
@@ -405,7 +476,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
     </span>
   );
   const playerCards = (
-    <div className="players" title="Key points: break points, star points, tiebreaks, set points and match points. The score uses only those observed points; overlapping situations count once.">
+    <div className="players" title="Clutch impact uses break points, all tiebreak points, set points and match points. Each point counts once. Player Score uses the full selection.">
       {data.players.map((p, i) => (
         <article className="player" key={p.id}>
           <div className="playerhead" role="button" tabIndex={0} aria-label={`Analyze ${p.name}`} onClick={()=>openPlayer(i)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openPlayer(i)}}}>
@@ -426,10 +497,11 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
               "Smash points / attempts",
               d.stats[i].smashPointsWon + " / " + d.stats[i].smashes,
             ],
-            ["Weighted impact", d.analysis.players[i].impact.toFixed(2)],
-            ["Key-point impact", d.keyPointAnalysis?.observedPoints ? d.keyPointAnalysis.players[i].impact.toFixed(2) : "—"],
+            ["Production", d.analysis.players[i].generatedPoints],
+            ["Weighted impact", formatImpact(d.analysis.players[i].impact)],
+            ["Clutch impact", d.keyPointAnalysis?.observedPoints ? formatImpact(d.keyPointAnalysis.players[i].impact) : "—"],
           ].map(([l, v]) => (
-            <div className="stat" key={l}>
+            <div className="stat" key={l} title={l === "Production" ? "Winners + forced errors created. Each finish counts once, regardless of assists or pressure." : undefined}>
               <span>{l}</span>
               <b>{v}</b>
             </div>
@@ -439,7 +511,12 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
     </div>
   );
   return (
-    <div className="matchInsights">
+    <div className="matchInsights" onKeyDown={event => {
+      if (!target || event.key !== "Escape" || event.defaultPrevented ||
+          event.target.closest("dialog, [role=dialog], [role=menu], input, select, textarea, [contenteditable], [aria-expanded=true]")) return;
+      event.preventDefault();
+      backToSnapshot();
+    }}>
       <div className="reportBody">
         {shared && <div className="crumb">
           <span>
@@ -500,14 +577,14 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
             "Overview",
             "Video review",
             "Players",
-            "Points & shots",
+            "Point review",
             ...(!shared && pregameMatchId && matchFinished ? ["Pre-game"] : []),
           ].filter(t=>!shared||t!=="Video review"||!!data.videoUrl||!!reviewContext?.shareToken)}
           tab={tab}
           changeTab={next=>{
             setTab(next);
             if(shared)sharedReportEvent("shared_report_tab_selected",{tab:next});
-            setCurrent(0);
+            clearMetric();
           }}
           scopes={Object.keys(data.scopes).sort((a,b)=>a==="all"?-1:b==="all"?1:Number(a)-Number(b))}
           scope={scope}
@@ -515,10 +592,23 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
             setScope(next);
             if(shared)sharedReportEvent("shared_report_set_selected",{scope:next});
             onScopeChange?.(next);
-            setCurrent(0);
+            clearMetric();
           }}
           caption={points.length+" observed points"}
-          detail={tab==="Players"?performanceTab+":"+focusedPlayer:""}
+          metricContext={snapshotMetric && (
+            <div className="metric-context">
+              <button type="button" className="ui-btn" data-variant="ghost" data-size="sm"
+                aria-keyshortcuts="Escape" onClick={backToSnapshot}>
+                <ArrowLeft size={15}/> Back to snapshot
+              </button>
+              <span role="status" key={target}>
+                <strong>{destinations[target]}</strong>
+                <span>{snapshotMetric.label} · {snapshotMetric.values.join(" vs ")} {snapshotMetric.unit}</span>
+              </span>
+              <kbd aria-hidden="true">Esc</kbd>
+            </div>
+          )}
+          detail={tab==="Players" ? (performanceTab==="statistics" ? performanceTab+":"+focusedPlayer : performanceTab) : ""}
           score={data.sets.length>0&&<>{compactPair(0)}<span className="setScores">{setScores}</span>{compactPair(1)}</>}
           action={!shared && !provisional && reviewContext?.matchId && !reviewContext.manual && data.processedVideoId && (
             <Link className="ui-btn" data-size="sm" prefetch={false} href={"/scouting/shot-explorer?match="+reviewContext.matchId}>Shot Explorer</Link>
@@ -530,10 +620,11 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
             shown below.
           </p>
         )}
-        <div className="tabContent report-panel" key={tab}>
+        <div ref={panel} className="tabContent report-panel" key={tab}>
           {tab === "Pre-game" && !shared && pregameMatchId && <PreGameComparison store={pregameStore} matchId={pregameMatchId}/>}
           {tab === "Overview" && (
             <>
+              <MatchSnapshot onOpen={openMetric} key={scope} data={d} scope={scope} players={data.players} />
               <OverviewMomentum data={data} scope={scope} />
               <div className="split overviewAnalytics">
                 <Panel
@@ -543,6 +634,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                   }
                 >
                   <TeamComparison
+                    service={d.service}
                     players={data.players}
                     teams={teams}
                     scoringRule={data.scoringRule}
@@ -582,7 +674,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                   </div>
                 </Panel>
               </div>
-              <Panel title="Player performance" sub={`${d.keyPointAnalysis?.observedPoints ?? 0} key points observed · Break, star, tiebreak, set and match points.`}>{playerCards}</Panel>
+              <Panel title="Player performance" sub={`${d.keyPointAnalysis?.observedPoints ?? 0} clutch points · Break, tiebreak, set and match points.`}>{playerCards}</Panel>
             </>
           )}
           {tab === "Match flow" && (
@@ -637,270 +729,303 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
           )}
           {tab === "Players" && (
             <>
-              <div role="group" className="mv-subtabs" aria-label="Player performance sections">
-                {[['statistics','Performance & shots'],['smashes','Smash map'],['movement','Movement load']].map(([key,label])=>(
-                  <button type="button" className="ui-btn" key={key} aria-pressed={performanceTab===key}
-                    data-variant={performanceTab===key?'primary':'default'} onClick={()=>setPerformanceTab(key)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {performanceTab==="smashes"&&(
+              <ReportSubtabs
+                label="Player performance sections"
+                sections={performanceSections}
+                value={performanceTab}
+                select={next => {
+                  if (next !== performanceTab && snapshotMetric) clearMetric();
+                  setPerformanceTab(next);
+                }}
+              />
+              {performanceTab === "smashes" && (
                 <MatchShotMap data={data} scope={scope} player={focusedPlayer} onPlayer={setFocusedPlayer}
                   context={reviewContext} />
               )}
-              {performanceTab==="movement"&&<MovementPerformance key={focusedPlayer??"all"} points={replayPoints(data.scopes.all.points,data.scopes.all.taps)} context={reviewContext} players={data.players} scope={scope} focusedPlayer={focusedPlayer} />}
-              {performanceTab==="statistics"&&(focusedPlayer!=null?<PlayerWorkspace onSmashMap={()=>setPerformanceTab("smashes")} data={data} scope={scope} playerIndex={focusedPlayer} onPlayer={setFocusedPlayer} onClose={()=>setFocusedPlayer(null)} readOnly={shared} onReviewPoint={shared||provisional?reviewPoint:undefined} canReviewPoint={shared||provisional?canReplayPoint:undefined} renderImpact={(index,marked,label,markerTypes,onReview,canReview)=><Chart mode="impact" names={data.players.map(p=>p.name)} points={points} series={impact} labels={d.analysis.series.map(p=>p.number)} highlightedPlayer={index} markedPoints={marked} markerLabel={label} markerTypes={markerTypes} onReview={onReview} canReview={canReview}/>}/>:<ShotDistribution data={data} scope={scope} onPlayerSelect={openPlayer} />)}
+              {performanceTab === "serve" && (
+                <ServeDirections data={data} scope={scope} player={focusedPlayer} onPlayer={setFocusedPlayer} />
+              )}
+              {performanceTab==="statistics"&&(focusedPlayer!=null?<PlayerWorkspace onSmashMap={()=>{clearMetric();setPerformanceTab("smashes")}} data={data} scope={scope} playerIndex={focusedPlayer} onPlayer={setFocusedPlayer} onClose={()=>setFocusedPlayer(null)} readOnly={shared} onReviewPoint={shared||provisional?reviewPoint:undefined} canReviewPoint={shared||provisional?canReplayPoint:undefined} renderImpact={(index,marked,label,markerTypes,onReview,canReview)=><Chart mode="impact" names={data.players.map(p=>p.name)} points={points} series={impact} labels={d.analysis.series.map(p=>p.number)} highlightedPlayer={index} markedPoints={marked} markerLabel={label} markerTypes={markerTypes} onReview={onReview} canReview={canReview}/>}/>:<ShotDistribution data={data} scope={scope} onPlayerSelect={openPlayer} />)}
+              {(performanceTab === "shots" || performanceTab === "movement") && d.rallySummary && (
+                <RallyShots summary={d.rallySummary} players={data.players} scope={scope}
+                  view={performanceTab === "shots" ? "shots" : "pace"}
+                  selectedPlayer={focusedPlayer} onPlayer={setFocusedPlayer} />
+              )}
+              {performanceTab === "shots" && <>
+                {!d.rallySummary && <p className="muted">Shot mix needs complete tracked rallies for this selection.</p>}
+                {d.contacts?.log.length>0&&<Panel title="Stroke sides" sub="Recorded contacts by player. Matching taps and finishing strokes count once.">
+                  <div style={{overflowX:"auto"}}><table style={{minWidth:590}}>
+                    <thead><tr><th>Player</th><th>Forehand</th><th>Backhand</th><th>Unknown side</th><th>Stroke classified</th><th>Side coverage</th></tr></thead>
+                    <tbody>{d.contacts.players.map((s,i)=>focusedPlayer!=null && i!==focusedPlayer ? null : <tr key={i}>
+                      <td>{data.players[i].name}</td><td>{s.forehand}</td><td>{s.backhand}</td><td>{s.unknown}</td>
+                      <td>{s.classified} / {s.contacts}</td><td>{s.contacts?pct(s.forehand+s.backhand,s.contacts):'—'}</td>
+                    </tr>)}</tbody>
+                  </table></div>
+                </Panel>}
+              </>}
+              {performanceTab === "movement" && <>
+                {!d.rallySummary && <p className="muted">Rally pace and timing need complete tracked rallies for this selection.</p>}
+                {!d.rallySummary && <Panel
+                  title="Rally length · tracked hitters"
+                  sub="Counts recorded taps. Serve-inclusive rally length is not guaranteed."
+                >
+                  <div className="strokes">
+                    {[
+                      [1, 3],
+                      [4, 6],
+                      [7, 9],
+                      [10, 12],
+                      [13, 999],
+                    ].map(([lo, hi]) => (
+                      <div key={lo}>
+                        <span>{hi === 999 ? "13+" : lo + "–" + hi} taps</span>
+                        <b>
+                          {
+                            d.taps.filter(
+                              (t) =>
+                                t.touches.length >= lo && t.touches.length <= hi
+                            ).length
+                          }
+                        </b>
+                      </div>
+                    ))}
+                  </div>
+                </Panel>}
+                <MovementPerformance
+                  onSelectPlayer={setFocusedPlayer}
+                  points={replayPoints(data.scopes.all.points, data.scopes.all.taps)}
+                  context={reviewContext}
+                  players={data.players}
+                  scope={scope}
+                  focusedPlayer={focusedPlayer}
+                />
+                {d.contacts?.players.some(p=>p.speeds||p.positions)&&<details>
+                  <summary>Recorded movement · one-second samples</summary>
+                  {d.contacts.players.map((s,i)=>focusedPlayer!=null && i!==focusedPlayer ? null : <p key={i}>{data.players[i].name} · {s.positions} positions · {s.speeds} speeds · {s.meanKmh==null?'—':s.meanKmh.toFixed(1)+' km/h average'}</p>)}
+                  <small>Scouting samples are separate from Lab Fusion tracking.</small>
+                </details>}
+              </>}
+              {performanceTab === "direction" && <>
+                <DirectionCourt
+                  players={data.players}
+                  selectedPlayer={focusedPlayer}
+                  onPlayer={setFocusedPlayer}
+                  rallies={d.taps}
+                  points={d.points}
+                />
+                <Panel
+                  title="Shot direction · Inferred"
+                  sub="Consecutive hitters + court positions at the time of each tap. Final shots, same-team sequences and unclear positions remain unknown."
+                >
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Player</th>
+                        <th>Cross-court</th>
+                        <th>Down the line</th>
+                        <th>Unknown</th>
+                        <th>Known direction</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {d.directions.players.map((t, i) => (
+                        <tr key={i}>
+                          <td>{data.players[i].name}</td>
+                          <td>{t.crossCourt}</td>
+                          <td>{t.downTheLine}</td>
+                          <td>{t.unknown}</td>
+                          <td>{pct(t.crossCourt + t.downTheLine, t.shots)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="muted">
+                    {d.directions.shots} shot taps across{" "}
+                    {d.directions.trackedRallies} rallies. No exact trajectory or
+                    landing zone is claimed.
+                  </p>
+                </Panel>
+              </>}
             </>
           )}
           {tab === "Video review" && <VideoReview movementPlayer={movementPlayer} movementTime={movementTime} data={data} scope={scope} readOnly={shared} initialPointId={replayPoint} reviewContext={reviewContext} sharedVideo={shared?sharedVideo:undefined} />}
-          {tab === "Points & shots" && (
+          {tab === "Point review" && (
             <>
-              <DirectionCourt
-                players={data.players}
-                directions={d.directions}
-                rallies={d.taps}
-                points={d.points}
-              />
-              <div className="filters">
-                <select
-                  value={kind}
-                  onChange={(e) => {
-                    setKind(e.target.value);
-                    setCurrent(0);
-                  }}
-                  aria-label="Outcome"
-                >
-                  <option value="all">All outcomes</option>
-                  <option value="winner">Winner</option>
-                  <option value="unforced">Unforced error</option>
-                  <option value="forced">Forced error</option>
-                  <option value="double_fault">Double fault</option>
-                  {data.scopes.all.points.some(p=>p.outcome==="net_post") && <option value="net_post">Net-post violation</option>}
-                </select>
-                <select
-                  value={player}
-                  onChange={(e) => {
-                    setPlayer(e.target.value);
-                    setCurrent(0);
-                  }}
-                  aria-label="Player"
-                >
-                  <option value="all">All players</option>
-                  {data.players.map((p, i) => (
-                    <option value={i} key={i}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <span>{filter.length} points found</span>
-              </div>
-              <div className="split">
-                <Panel
-                  title="Point detail"
-                  sub="Stored strokes and attribution; no invented landing zones."
-                >
-                  {chosen ? (
-                    <>
-                      <div className="pointnav">
-                        <button
-                          aria-label="Previous point"
-                          disabled={current === 0}
-                          onClick={() => setCurrent(current - 1)}
-                        >
-                          <ArrowLeft />
-                        </button>
-                        <h3>
-                          Point #{chosen.number} · Set{" "}
-                          {chosen.before.sets.length}
-                        </h3>
-                        <button
-                          aria-label="Next point"
-                          disabled={current >= filter.length - 1}
-                          onClick={() => setCurrent(current + 1)}
-                        >
-                          <ArrowRight />
-                        </button>
-                      </div>
-                      <h2>
-                        {chosen.player === null
-                          ? "Unclassified"
-                          : data.players[chosen.player].name}
-                      </h2>
-                      <div className="detailbadge">
-                        {chosen.outcome==="net_post"?"Net-post violation":chosen.outcome.replace("_", " ")} ·{" "}
-                        {chosen.lastContact?"Last shot by "+name(data.players[chosen.lastContact.player])+" · "+shots[chosen.lastContact.shot]:shots[chosen.shot] ?? "Stroke not recorded"}{chosen.side&&` · ${chosen.side}`}{chosen.returnType&&` · ${returnTypes[chosen.returnType]}`}{chosen.returnFailure&&` · ${returnFailures[chosen.returnFailure]}`}
-                      </div>
-                      {provisional?.notes[chosen.number]?.detail && (
-                        <small>{annotationText(provisional.notes[chosen.number])}</small>
-                      )}
-                      {chosen.opening&&<details>
-                        <summary>Serve &amp; return</summary>
-                        {Object.entries(chosen.opening).map(([key,value])=><p key={key}><b>{openingLabels[key][0]}</b> · {openingName(String(value))}</p>)}
-                      </details>}
-                      {d.contacts?.log.filter(r=>r.id===chosen.id).map(r=><details key={r.id}>
-                        <summary>Contact log · {r.contacts.length}{r.confidence&&' · '+r.confidence+' confidence'}</summary>
-                        {r.contacts.map((c,i)=><p key={i}>
-                          <b>{i+1} · {data.players[c.player]?.name}</b> · {shots[c.shot]??'Unknown stroke'} · {c.side??'Side unknown'}
-                          {c.returnType&&' · '+c.returnType}{c.smashType&&' · '+c.smashType}{c.confidence&&' · '+c.confidence}{c.t!=null&&' · '+c.t.toFixed(2)+' s'}
-                        </p>)}
-                        {r.changes?.map((change,i)=><p key={i}>{change.kind} · {change.t.toFixed(2)} s · {change.to.map(id=>data.players[id].shortName).join(' / ')}</p>)}
-                        {r.lets?.length>0&&<p>Lets · {r.lets.join(', ')} s</p>}
-                      </details>)}
-                      {[
-                        [
-                          "Previous player",
-                          chosen.previousPlayer === undefined
-                            ? "Not recorded"
-                            : data.players[chosen.previousPlayer]?.name ??
-                              "Not recorded",
-                        ],
-                        [
-                          "Previous stroke",
-                          chosen.previousShot ?? "Not recorded",
-                        ],
-                        [
-                          "Assist",
-                          chosen.assistBy === undefined
-                            ? "Not recorded"
-                            : data.players[chosen.assistBy]?.name ??
-                              "Not recorded",
-                        ],
-                        [
-                          "Video position",
-                          data.source === "video" &&
-                          new Date(chosen.at).getTime() / 1000 < 604800
-                            ? new Date(chosen.at).toISOString().slice(11, 19)
-                            : "Live timestamp · seek not verified",
-                        ],
-                        [
-                          "Rally duration",
-                          chosen.durationMs === null
-                            ? "Not timed"
-                            : (chosen.durationMs / 1000).toFixed(1) + "s",
-                        ],
-                      ].map(([l, v]) => (
-                        <div className="stat" key={l}>
-                          <span>{l}</span>
-                          <b>{v}</b>
+                <div className="filters" tabIndex={reviewing ? -1 : undefined}
+                  data-breakdown={reviewing ? target : undefined}
+                  role={reviewing ? "group" : undefined} aria-label={reviewing ? destinations[target] : undefined}>
+                  {reviewing && (
+                    <button type="button" className="ui-btn" data-size="sm"
+                      onClick={() => { clearMetric(); setKind("all"); setPlayer("all"); }}>
+                      Show all points
+                    </button>
+                  )}
+                  <select
+                    value={outcomeFilter}
+                    onChange={(e) => {
+                      clearMetric();
+                      setPlayer(playerFilter);
+                      setKind(e.target.value);
+                    }}
+                    aria-label="Outcome"
+                  >
+                    <option value="all">All outcomes</option>
+                    <option value="winner">Winner</option>
+                    <option value="unforced">Unforced error</option>
+                    <option value="forced">Forced error</option>
+                    <option value="double_fault">Double fault</option>
+                    {data.scopes.all.points.some(p=>p.outcome==="net_post") && <option value="net_post">Net-post violation</option>}
+                  </select>
+                  <select
+                    value={playerFilter}
+                    onChange={(e) => {
+                      clearMetric();
+                      setKind(outcomeFilter);
+                      setPlayer(e.target.value);
+                    }}
+                    aria-label="Player"
+                  >
+                    <option value="all">All players</option>
+                    {data.players.map((p, i) => (
+                      <option value={i} key={i}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <span>{filter.length} {filter.length === 1 ? "point" : "points"} found</span>
+                </div>
+                <div className="split">
+                  <Panel
+                    title="Point detail"
+                    sub="Stored strokes and attribution; no invented landing zones."
+                  >
+                    {chosen ? (
+                      <>
+                        <div className="pointnav">
+                          <button
+                            aria-label="Previous point"
+                            disabled={current === 0}
+                            onClick={() => setCurrent(current - 1)}
+                          >
+                            <ArrowLeft />
+                          </button>
+                          <h3>
+                            Point #{chosen.number} · Set{" "}
+                            {chosen.before.sets.length}
+                          </h3>
+                          <button
+                            aria-label="Next point"
+                            disabled={current >= filter.length - 1}
+                            onClick={() => setCurrent(current + 1)}
+                          >
+                            <ArrowRight />
+                          </button>
                         </div>
-                      ))}
-                      <button type="button" className="ui-btn" data-variant="primary" disabled={!canReplayPoint(chosen)} onClick={()=>reviewPoint(chosen)}>Review rally</button>
-                      <p className="muted">{canReplayPoint(chosen)?'Opens the video 3 seconds before this rally. Live replay depends on the available YouTube buffer.':'No playable video or rally timestamp is available for this point.'}</p>
-                    </>
-                  ) : (
-                    <p>No matching points.</p>
-                  )}
-                </Panel>
-                <Panel title="Point browser">
-                  <div className="pointlist">
-                    {filter.map((p, i) => (
-                      <button
-                        className={current === i ? "chosen" : ""}
-                        onClick={() => {setCurrent(i);reviewPoint(p)}}
-                        title={canReplayPoint(p)?`Review point ${p.number} in the video`:`View point ${p.number} details`}
-                        key={p.id}
-                      >
-                        <b>#{p.number}{provisional?.notes[p.number]?.detail && <span title={annotationText(provisional.notes[p.number])} aria-label={annotationText(provisional.notes[p.number])}> ⓘ</span>}</b>
-                        <span>
-                          {p.player === null
+                        <h2>
+                          {chosen.player === null
                             ? "Unclassified"
-                            : name(data.players[p.player])}
-                        </span>
-                        <span>{p.outcome==="net_post"?"Net-post violation":p.outcome}</span>
-                        <small>{p.shot ?? "—"}</small>
-                      </button>
-                    ))}
-                  </div>
-                </Panel>
-              </div>
-              <Panel
-                title="Shot direction · Inferred"
-                sub="Consecutive hitters + court positions at the time of each tap. Final shots, same-team sequences and unclear positions remain unknown."
-              >
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Player</th>
-                      <th>Cross-court</th>
-                      <th>Down the line</th>
-                      <th>Unknown</th>
-                      <th>Known direction</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.directions.players.map((t, i) => (
-                      <tr key={i}>
-                        <td>{data.players[i].name}</td>
-                        <td>{t.crossCourt}</td>
-                        <td>{t.downTheLine}</td>
-                        <td>{t.unknown}</td>
-                        <td>{pct(t.crossCourt + t.downTheLine, t.shots)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p className="muted">
-                  {d.directions.shots} shot taps across{" "}
-                  {d.directions.trackedRallies} rallies. No exact trajectory or
-                  landing zone is claimed.
-                </p>
-              </Panel>
-              {d.contacts?.log.length>0&&<Panel title="Stroke sides" sub="Recorded contacts by player. Matching taps and finishing strokes count once.">
-                <div style={{overflowX:"auto"}}><table style={{minWidth:590}}>
-                  <thead><tr><th>Player</th><th>Forehand</th><th>Backhand</th><th>Unknown side</th><th>Stroke classified</th><th>Side coverage</th></tr></thead>
-                  <tbody>{d.contacts.players.map((s,i)=><tr key={i}>
-                    <td>{data.players[i].name}</td><td>{s.forehand}</td><td>{s.backhand}</td><td>{s.unknown}</td>
-                    <td>{s.classified} / {s.contacts}</td><td>{s.contacts?pct(s.forehand+s.backhand,s.contacts):'—'}</td>
-                  </tr>)}</tbody>
-                </table></div>
-                {d.contacts.players.some(p=>p.speeds||p.positions)&&<details><summary>Recorded movement · one-second samples</summary>
-                  {d.contacts.players.map((s,i)=><p key={i}>{data.players[i].name} · {s.positions} positions · {s.speeds} speeds · {s.meanKmh==null?'—':s.meanKmh.toFixed(1)+' km/h average'}</p>)}
-                  <small>Scouting samples are separate from Lab Fusion tracking.</small>
-                </details>}
-              </Panel>}
-              <Panel
-                title="Rally length · tracked hitters"
-                sub="Counts recorded taps. Serve-inclusive rally length is not guaranteed."
-              >
-                <div className="strokes">
-                  {[
-                    [1, 3],
-                    [4, 6],
-                    [7, 9],
-                    [10, 12],
-                    [13, 999],
-                  ].map(([lo, hi]) => (
-                    <div key={lo}>
-                      <span>{hi === 999 ? "13+" : lo + "–" + hi} taps</span>
-                      <b>
-                        {
-                          d.taps.filter(
-                            (t) =>
-                              t.touches.length >= lo && t.touches.length <= hi
-                          ).length
-                        }
-                      </b>
+                            : data.players[chosen.player].name}
+                        </h2>
+                        <div className="detailbadge">
+                          {chosen.outcome==="net_post"?"Net-post violation":chosen.outcome.replace("_", " ")} ·{" "}
+                          {chosen.lastContact?"Last shot by "+name(data.players[chosen.lastContact.player])+" · "+shots[chosen.lastContact.shot]:shots[chosen.shot] ?? "Stroke not recorded"}{chosen.side&&` · ${chosen.side}`}{chosen.returnType&&` · ${returnTypes[chosen.returnType]}`}{chosen.returnFailure&&` · ${returnFailures[chosen.returnFailure]}`}
+                        </div>
+                        {provisional?.notes[chosen.number]?.detail && (
+                          <small>{annotationText(provisional.notes[chosen.number])}</small>
+                        )}
+                        {chosen.opening&&<details>
+                          <summary>Serve &amp; return</summary>
+                          {Object.entries(chosen.opening).map(([key,value])=><p key={key}><b>{openingLabels[key][0]}</b> · {openingName(String(value))}</p>)}
+                        </details>}
+                        {d.contacts?.log.filter(r=>r.id===chosen.id).map(r=><details key={r.id}>
+                          <summary>Contact log · {r.contacts.length}{r.confidence&&' · '+r.confidence+' confidence'}</summary>
+                          {r.contacts.map((c,i)=><p key={i}>
+                            <b>{i+1} · {data.players[c.player]?.name}</b> · {shots[c.shot]??'Unknown stroke'} · {c.side??'Side unknown'}
+                            {c.returnType&&' · '+c.returnType}{c.smashType&&' · '+c.smashType}{c.confidence&&' · '+c.confidence}{c.t!=null&&' · '+c.t.toFixed(2)+' s'}
+                          </p>)}
+                          {r.changes?.map((change,i)=><p key={i}>{change.kind} · {change.t.toFixed(2)} s · {change.to.map(id=>data.players[id].shortName).join(' / ')}</p>)}
+                          {r.lets?.length>0&&<p>Lets · {r.lets.join(', ')} s</p>}
+                        </details>)}
+                        {[
+                          [
+                            "Previous player",
+                            chosen.previousPlayer === undefined
+                              ? "Not recorded"
+                              : data.players[chosen.previousPlayer]?.name ??
+                                "Not recorded",
+                          ],
+                          [
+                            "Previous stroke",
+                            chosen.previousShot ?? "Not recorded",
+                          ],
+                          [
+                            d.assistCoverage ? (chosen.sequenceAssistBy === undefined ? "Assist · v1.5 fallback" : "Sequence assist") : "Assist",
+                            assist === undefined ? (chosen.sequenceAssistBy === null ? "None" : "Not recorded") : data.players[assist]?.name ?? "Not recorded",
+                          ],
+                          [
+                            "Video position",
+                            data.source === "video" &&
+                            new Date(chosen.at).getTime() / 1000 < 604800
+                              ? new Date(chosen.at).toISOString().slice(11, 19)
+                              : "Live timestamp · seek not verified",
+                          ],
+                          [
+                            "Rally duration",
+                            chosen.durationMs === null
+                              ? "Not timed"
+                              : (chosen.durationMs / 1000).toFixed(1) + "s",
+                          ],
+                        ].map(([l, v]) => (
+                          <div className="stat" key={l}>
+                            <span>{l}</span>
+                            <b>{v}</b>
+                          </div>
+                        ))}
+                        <button type="button" className="ui-btn" data-variant="primary" disabled={!canReplayPoint(chosen)} onClick={()=>reviewPoint(chosen)}>Review rally</button>
+                        <p className="muted">{canReplayPoint(chosen)?'Opens the video 3 seconds before this rally. Live replay depends on the available YouTube buffer.':'No playable video or rally timestamp is available for this point.'}</p>
+                      </>
+                    ) : (
+                      <p>No matching points.</p>
+                    )}
+                  </Panel>
+                  <Panel title="Point browser">
+                    <div className="pointlist">
+                      {filter.map((p, i) => (
+                        <button
+                          className={current === i ? "chosen" : ""}
+                          onClick={() => {setCurrent(i);reviewPoint(p)}}
+                          title={canReplayPoint(p)?`Review point ${p.number} in the video`:`View point ${p.number} details`}
+                          key={p.id}
+                        >
+                          <b>#{p.number}{provisional?.notes[p.number]?.detail && <span title={annotationText(provisional.notes[p.number])} aria-label={annotationText(provisional.notes[p.number])}> ⓘ</span>}</b>
+                          <span>
+                            {p.player === null
+                              ? "Unclassified"
+                              : name(data.players[p.player])}
+                          </span>
+                          <span>{p.outcome==="net_post"?"Net-post violation":p.outcome}</span>
+                          <small>{p.shot ?? "—"}</small>
+                        </button>
+                      ))}
                     </div>
-                  ))}
+                  </Panel>
                 </div>
-              </Panel>
-              <Panel title="Recorded finishing strokes">
-                <div className="strokes">
-                  {[...new Set(filter.map((p) => p.shot).filter(Boolean))].map(
-                    (shot) => (
-                      <div key={shot}>
-                        <span>{shot}</span>
-                        <b>{filter.filter((p) => p.shot === shot).length}</b>
-                      </div>
-                    )
-                  )}
-                </div>
-                <p className="muted">
-                  Counts finishing strokes only. Expert taps identify hitters,
-                  not every stroke type or ball coordinates.
-                </p>
-              </Panel>
+                <Panel title="Recorded finishing strokes">
+                  <div className="strokes">
+                    {[...new Set(filter.map((p) => p.shot).filter(Boolean))].map(
+                      (shot) => (
+                        <div key={shot}>
+                          <span>{shot}</span>
+                          <b>{filter.filter((p) => p.shot === shot).length}</b>
+                        </div>
+                      )
+                    )}
+                  </div>
+                  <p className="muted">
+                    Counts finishing strokes only. Expert taps identify hitters,
+                    not every stroke type or ball coordinates.
+                  </p>
+                </Panel>
             </>
           )}
         </div>
@@ -981,8 +1106,10 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
           </CoverageDialog>
         )}
         <footer>
-          <Info size={16} /> Statistics cover saved observations. Shot
-          directions are inferred; scores use the selected methodology. Saved{" "}
+          <Info size={16} /> Statistics cover saved observations.{" "}
+          {tab === 'Players' && performanceTab === 'serve'
+            ? 'Serve placement uses recorded directions or bounce locations.'
+            : 'Rally shot directions are inferred.'} Scores use the selected methodology. Saved{" "}
           {new Date(data.updatedAt).toLocaleString("en-GB", {
             timeZone: "Europe/Madrid",
           })}

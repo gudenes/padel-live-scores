@@ -2,6 +2,16 @@ import {decidingPoints} from './deciding-points';
 import type {TimelinePoint} from './tracking';
 import type {DeuceRule} from './scoring';
 import type {teamSummary} from './insights';
+export function serviceByPair(service: {won: number; points: number}[]) {
+  return [0, 2].map(start => {
+    const servers = service.slice(start, start + 2)
+    return {
+      served: servers.reduce((sum, p) => sum + p.points, 0),
+      serviceWins: servers.reduce((sum, p) => sum + p.won, 0),
+    }
+  })
+}
+
 export function teamComparisonRows(teams:ReturnType<typeof teamSummary>,points:TimelinePoint[],scoringRule?:DeuceRule):[string,number,number,string[]?][]{
   const run = (team:'a'|'b') => {
     let r = 0,

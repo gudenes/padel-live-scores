@@ -1,10 +1,16 @@
+import { matchRecap } from './match-recap'
+import {rallySummary} from './rally-summary'
+import {sequenceAssist, unknownServer, type ServerSetup} from './sequence-assist'
 import {contactLog, type Observations} from './contact-log'
 import {getDeuceRule} from './scoring';
 import {replaySource,videoPageUrl} from '../../../../../extensions/scouting-video-overlay/replay-source.mjs';
 import { scopedStats, teamSummary } from "./insights";
 import {
   methodologyAnalysis,
-  pointWeight,
+  scoringAssist,
+  productionPlayer,
+  type ScoringPoint,
+  isClutchPoint,
   DEFAULT_METHODOLOGY,
   type MethodologyId,
 } from "./methodology";
@@ -136,8 +142,9 @@ export function reportView(
   context: ReportContext,
   methodology: MethodologyId = DEFAULT_METHODOLOGY
 ) {
-  const all = report.model.tracking.timeline;
+  const timeline = report.model.tracking.timeline;
   const original = report.original as {
+    setup?: ServerSetup;
     rallies?: {
       id: string;
       undone?: boolean;
@@ -152,6 +159,11 @@ export function reportView(
     report.source === "video"
       ? (original.rallies ?? []).filter((r) => r.point && !r.undone)
       : [];
+  const all: ScoringPoint[] = methodology === 'v2.0' ? (() => {
+    const rallies = new Map(available.map(r => [r.id, r]))
+    const hits = new Map(contactLog(timeline,available).log.map(row=>[row.id,row.contacts]))
+    return timeline.map(p=>({...p,sequenceAssistBy: sequenceAssist(p,hits.get(p.id)??[],rallies.get(p.id),unknownServer(p,original.setup))}))
+  })() : timeline
   const scopes = Object.fromEntries(
     ["all", ...new Set(all.map((p) => String(p.before.sets.length)))].map(
       (key) => {
@@ -161,6 +173,19 @@ export function reportView(
               : all.filter((p) => p.before.sets.length === Number(key)),
           ids = new Set(points.map((p) => p.id)),
           snapshot = scopedStats(report.doc, all, points);
+        let assistCoverage
+        if(methodology==='v2.0'){
+          const finishes=points.filter(p=>productionPlayer(p)!==null)
+          const verified=finishes.filter(p=>p.sequenceAssistBy!==undefined).length
+          assistCoverage={verified,finishes:finishes.length}
+          for(const stat of snapshot.stats)stat.assists=0
+          for(const p of points){
+            const assistant=scoringAssist(p,methodology)
+            if(assistant!==undefined)snapshot.stats[assistant].assists++
+          }
+        }
+        const contacts = contactLog(points, available)
+        const summary = available.length ? rallySummary(points,contacts.log,available,p=>unknownServer(p,original.setup)) : null
         const taps: ViewRally[] = available
           .filter((r) => ids.has(r.id))
           .map((r) => ({
@@ -173,12 +198,19 @@ export function reportView(
           key,
           {
             points,
+            ...(assistCoverage?{assistCoverage}:{}),
             stats: snapshot.stats,
             service: snapshot.service,
             teams: teamSummary(points, snapshot),
             analysis: methodologyAnalysis(points, methodology),
-            keyPointAnalysis: methodologyAnalysis(points.filter(p => pointWeight(p) > 1), methodology),
-            contacts: contactLog(points, available),
+            keyPointAnalysis: methodologyAnalysis(points.filter(isClutchPoint), methodology),
+            contacts,
+            unknownServerIds: points.filter(p=>unknownServer(p,original.setup)).map(p=>p.id),
+            rallySummary: summary,
+            recap: matchRecap({
+              points, players: report.players, stats: snapshot.stats, summary,
+              partial: report.partial, fullMatch: key === 'all', finished: report.model.score.phase === 'finished',
+            }),
             directions: directionCounts(taps),
             taps,
           },

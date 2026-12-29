@@ -1,3 +1,4 @@
+import { poolGuide } from './guide-facts'
 import { rateBenchmarks } from './rate-benchmarks'
 import { directoryExtras } from './directory-extras'
 import type { HistoryMatch } from './data'
@@ -101,7 +102,10 @@ function buildDirectory(data: Snapshot, year: string, pairs: boolean) {
         list,
         r.people.map((p) => p.id),
       )
-      return [r.id, pairs ? summary : { ...summary, extra: directoryExtras(list, r.id) }] as const
+      return [
+        r.id,
+        pairs ? summary : { ...summary, guide: poolGuide(list, r.id), extra: directoryExtras(list, r.id) },
+      ] as const
     }),
   )
   return { records, summaries, historyStats, matchCount, benchmarksFor: peers?.forPlayer }

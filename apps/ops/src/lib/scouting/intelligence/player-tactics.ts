@@ -1,3 +1,5 @@
+import { unknownServer, type ServerSetup } from '../sequence-assist'
+import { guideFacts } from './guide-facts'
 import { profileRallies, savedRallies } from './profile-rallies'
 import { contactLog, type ContactRally } from '../contact-log'
 import type { TimelinePoint } from '../tracking'
@@ -17,11 +19,11 @@ function empty() {
 export type PlayerTactics = ReturnType<typeof empty>
 type Source = {
   rallies?: (ContactRally & { undone?: boolean; point?: unknown })[]
-  setup?: { firstServer: number; firstServerUnknown?: boolean; otherServerUnknown?: boolean }
+  setup?: ServerSetup
 }
 
 // Use the report's contact reconciliation so a tagged final tap and its point count once.
-export function matchTactics(timeline: TimelinePoint[], source?: Source) {
+export function matchTactics(timeline: TimelinePoint[], source?: Source, reviewedWinners = false) {
   const slots = Array.from({ length: 4 }, empty)
   const rallies = source?.rallies?.filter((r) => r.point && !r.undone) ?? []
   const { log } = contactLog(timeline, rallies)
@@ -32,12 +34,7 @@ export function matchTactics(timeline: TimelinePoint[], source?: Source) {
       counts[shot] = (counts[shot] ?? 0) + 1
     }
   }
-  const setup = source?.setup
-  const unknown = (p: TimelinePoint) =>
-    !!setup &&
-    !!(Math.floor(setup.firstServer / 2) === Math.floor(p.server / 2)
-      ? setup.firstServerUnknown
-      : setup.otherServerUnknown)
+  const unknown = (p: TimelinePoint) => unknownServer(p, source?.setup)
   Object.defineProperty(slots, profileRallies, { value: savedRallies(timeline, log, unknown) })
   for (const p of timeline) {
     if (p.outcome === 'unclassified' || unknown(p)) continue
@@ -61,7 +58,9 @@ export function matchTactics(timeline: TimelinePoint[], source?: Source) {
           : null
     if (zone) stats.placement[zone]++
   }
-  return slots
+  const guide = guideFacts(timeline, log, rallies, unknown, reviewedWinners)
+  Object.defineProperty(slots, 'guide', { value: guide })
+  return slots as typeof slots & { guide?: typeof guide }
 }
 
 export function playerTactics(matches: Match[], id: string) {

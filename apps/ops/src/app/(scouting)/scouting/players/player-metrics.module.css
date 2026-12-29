@@ -1105,3 +1105,44 @@
     translate: 0 6px;
   }
 }
+
+.guideBar {
+  padding: 6px 0 12px;
+  margin-bottom: 4px;
+  border-top: 1px solid var(--border);
+}
+.guideSections {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 7px;
+  flex-wrap: wrap;
+}
+
+.guideBar small,
+.pilotNote {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.pilotNote {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--bg-soft);
+}
+
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+.library .hint {
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.4;
+}
+.library summary .hint {
+  margin-left: 5px;
+}

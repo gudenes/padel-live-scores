@@ -8,9 +8,9 @@ import {endingFilters,shotDistribution} from '@/lib/scouting/shot-distribution';
 import ReplayPlayer from './ReplayPlayer';
 import './video-review.css';
 import {videoSource,replayRange,pointScore,timeLabel} from '@/lib/scouting/video-review';
-import {pointWeight} from '@/lib/scouting/methodology';
 import {conversionDetail,smashTotals} from './match-shot-selection';
 import {percent} from '../../../players/analysis/smashStats';
+import {isClutchPoint,formatImpact,scoringAssist} from '@/lib/scouting/methodology';
 import './player-workspace.css';
 export default function PlayerWorkspace({data,scope,playerIndex,onPlayer,onClose,onSmashMap,readOnly=false,renderImpact,onReviewPoint,canReviewPoint}){
  const [selection,setSelection]=useState({outcome:'unforced',shot:null});
@@ -59,16 +59,16 @@ export default function PlayerWorkspace({data,scope,playerIndex,onPlayer,onClose
  const smash=smashTotals(d,data.players,playerIndex);
  const recoveredPoints=d.points.filter(point=>point.player===playerIndex&&point.outcome==='winner'&&(point.recovery||point.smashRecovery));
  const matching=d.points.filter(point=>{const r=shotDistribution([point],selection.outcome).rows[playerIndex];return r.total>0&&(!selection.shot||r.counts[selection.shot])});
- const metricKeys={'Key-point impact':'key','Winners':'winner','Unforced errors':'unforced','Forced errors':'forced','Created errors':'created','Assists':'assist','Balls recovered':'recovered'};
+ const metricKeys={'Clutch impact':'key','Winners':'winner','Unforced errors':'unforced','Forced errors':'forced','Created errors':'created','Assists':'assist','Balls recovered':'recovered'};
  const chartPoints=metric?d.points.filter(point=>{
   if(metric==='recovered')return recoveredPoints.includes(point);
-  if(metric==='key')return pointWeight(point)>1;
+  if(metric==='key')return isClutchPoint(point);
   if(metric==='smashRecovered')return point.recoveredSmashBy===playerIndex;
   if(metric==='smashWinner')return point.player===playerIndex&&point.outcome==='winner'&&point.smash;
-  if(metric==='assist')return point.outcome==='winner'&&point.assistBy===playerIndex&&point.player===(playerIndex^1)&&Math.floor(point.player/2)===(point.winner==='a'?0:1);
+  if(metric==='assist')return scoringAssist(point,d.analysis.methodology.id)===playerIndex;
   return shotDistribution([point],metric).rows[playerIndex].total>0;
  }):matching;
- const chartLabel=metric==='recovered'?'Balls recovered · recovery winners':metric==='smashRecovered'?'Recovered by rival':metric==='smashWinner'?'Smash winners':metric==='key'?'Key points':metric==='assist'?'Assists':endingFilters[metric??selection.outcome];
+ const chartLabel=metric==='recovered'?'Balls recovered · recovery winners':metric==='smashRecovered'?'Recovered by rival':metric==='smashWinner'?'Smash winners':metric==='key'?'Clutch':metric==='assist'?'Assists':endingFilters[metric??selection.outcome];
  const markerTypes=Object.fromEntries(chartPoints.map(point=>{
   const kind=metric??selection.outcome;
   const type=kind==='assist'?'assist':point.outcome==='forced'&&point.forcedBy===playerIndex?'created':point.outcome;
@@ -80,7 +80,7 @@ export default function PlayerWorkspace({data,scope,playerIndex,onPlayer,onClose
 
  return <section className="panel player-workspace" aria-label={`${p.name} analysis`}>
   <nav className="pw-switcher" aria-label="Analyze a player"><button className="ui-btn" data-variant="ghost" onClick={onClose}>← All players</button>{data.players.map((player,i)=><button className="ui-btn" data-variant={i===playerIndex?'primary':'ghost'} aria-pressed={i===playerIndex} key={player.id} onClick={()=>onPlayer(i)}><img src={player.avatar} alt=""/>{player.shortName}</button>)}</nav>
-  <div className="pw-summary"><div className="pw-identity"><img src={p.avatar} alt=""/><div><h2>{p.name}</h2>{!readOnly&&playerProfileHref([p.profileId!==undefined?p.profileId:p.id])&&<Link className="profileConnection" href={playerProfileHref([p.profileId!==undefined?p.profileId:p.id])}>View full profile ↗</Link>}<small>{scope==='all'?'Full match':`Set ${Number(scope)+1}`} · Player analysis</small></div></div>{[['Player score',d.analysis.players[playerIndex].score?.toFixed(1)??'—'],['Key-point impact',d.keyPointAnalysis?.observedPoints?d.keyPointAnalysis.players[playerIndex].impact.toFixed(2):'—'],['Winners',s.winners],['Unforced errors',s.unforced],['Forced errors',s.forced],['Created errors',s.forcedErrorsCreated],['Assists',s.assists],['Balls recovered',recoveredPoints.length]].map(([name,value])=>metricKeys[name]?<button type="button" className="ui-btn pw-stat pw-stat-action" data-variant={metric===metricKeys[name]?'primary':'default'} aria-pressed={metric===metricKeys[name]} title={name==='Balls recovered'?'Recovery winners, including smash recoveries. Each point counted once.':undefined} aria-label={`Highlight ${name.toLowerCase()} on the impact chart`} key={name} onClick={()=>setMetric(current=>current===metricKeys[name]?null:metricKeys[name])}><small>{name}</small><strong>{value}</strong><span className="pw-stat-hint">{metric===metricKeys[name]?'Highlighted ✓':'Show on chart ↗'}</span></button>:<div className="pw-stat" key={name}><small>{name}</small><strong>{value}</strong></div>)}</div>
+  <div className="pw-summary"><div className="pw-identity"><img src={p.avatar} alt=""/><div><h2>{p.name}</h2>{!readOnly&&playerProfileHref([p.profileId!==undefined?p.profileId:p.id])&&<Link className="profileConnection" href={playerProfileHref([p.profileId!==undefined?p.profileId:p.id])}>View full profile ↗</Link>}<small>{scope==='all'?'Full match':`Set ${Number(scope)+1}`} · Player analysis</small></div></div>{[['Player score',d.analysis.players[playerIndex].score?.toFixed(1)??'—'],['Clutch impact',d.keyPointAnalysis?.observedPoints?formatImpact(d.keyPointAnalysis.players[playerIndex].impact):'—'],['Winners',s.winners],['Unforced errors',s.unforced],['Forced errors',s.forced],['Created errors',s.forcedErrorsCreated],['Assists',s.assists],['Balls recovered',recoveredPoints.length]].map(([name,value])=>metricKeys[name]?<button type="button" className="ui-btn pw-stat pw-stat-action" data-variant={metric===metricKeys[name]?'primary':'default'} aria-pressed={metric===metricKeys[name]} title={name==='Balls recovered'?'Recovery winners, including smash recoveries. Each point counted once.':undefined} aria-label={`Highlight ${name.toLowerCase()} on the impact chart`} key={name} onClick={()=>setMetric(current=>current===metricKeys[name]?null:metricKeys[name])}><small>{name}</small><strong>{value}</strong><span className="pw-stat-hint">{metric===metricKeys[name]?'Highlighted ✓':'Show on chart ↗'}</span></button>:<div className="pw-stat" key={name}><small>{name}</small><strong>{value}</strong></div>)}</div>
   <section className="pw-smash-summary" aria-label="Smash effectiveness">
    <div className="pw-smash-intro"><h3>Smash effectiveness</h3><small>{scope==='all'?'Full match':`Set ${Number(scope)+1}`}</small>
     {onSmashMap&&<div><button type="button" className="ui-btn" data-size="sm" data-variant="ghost" onClick={onSmashMap}>Open smash map →</button></div>}</div>
@@ -97,7 +97,7 @@ export default function PlayerWorkspace({data,scope,playerIndex,onPlayer,onClose
     {review.player!=null&&data.players[review.player]&&<img src={data.players[review.player].avatar} alt="" style={{borderColor:review.player<2?'#c8f52b':'#ff8179'}}/>}
     <div><strong>{review.player!=null?data.players[review.player]?.shortName??'Unknown player':'Player not recorded'}</strong><small>{review.lastContact?'Last shot by '+data.players[review.lastContact.player].shortName+' · '+shots[review.lastContact.shot]:shots[review.shot]??(review.outcome==='double_fault'?'Serve':'Shot not recorded')}{review.returnType&&` · ${returnTypes[review.returnType]}`}{review.returnFailure&&` · ${returnFailures[review.returnFailure]}`}</small></div>
     <span className="pw-outcome-badge" data-error={['unforced','forced','double_fault'].includes(review.outcome)}>{({winner:'Winner',unforced:'Unforced error',forced:'Forced error committed',double_fault:'Double fault',net_post:'Net-post violation',unclassified:'Unclassified'})[review.outcome]??'Unclassified'}</span>
-    {pointWeight(review)>1&&<span className="pw-key-badge">★ Key point</span>}
+    {isClutchPoint(review)&&<span className="pw-key-badge">★ Clutch</span>}
     {review.outcome==='forced'&&review.forcedBy!=null&&<small className="pw-replay-credit">Forced error created by {data.players[review.forcedBy]?.shortName}</small>}
    </div>
    {source?<><ReplayPlayer source={source} command={command} loop={repeat?replayRange(timing.get(review.id)?.start,timing.get(review.id)?.end,duration):null} onTime={(t,d)=>{clock.current=t;setDuration(d)}}/><footer><button className="ui-btn pw-save-moment" onClick={startNote}><span className={saved?"pw-saved-check":""} aria-hidden="true">{saved?"✓":"☆"}</span> {saved?"Saved":"Save moment"}</button><button className="ui-btn" aria-pressed={repeat} data-variant={repeat?'primary':'default'} onClick={()=>setRepeat(!repeat)}>Repeat point</button><button className="ui-btn" onClick={()=>setCommand(c=>({time:Math.max(0,(timing.get(review.id)?.start??0)-3),serial:c.serial+1}))}>Replay from start</button><small>Includes 3 seconds before and after.</small></footer>{saved&&<small role="status">Saved in Video review → Saved moments · This browser.</small>}

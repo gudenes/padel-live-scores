@@ -1,3 +1,5 @@
+import { poolGuide } from '@/lib/scouting/intelligence/guide-facts'
+import { winnerAssists } from '@/lib/scouting/intelligence/winner-assists'
 import { playerTactics } from '@/lib/scouting/intelligence/player-tactics'
 import { accessUnavailableResponse } from '@/lib/access-unavailable'
 import { directory } from '@/lib/scouting/intelligence/directory'
@@ -83,12 +85,13 @@ export async function GET(request: Request) {
             return { ...p, countryRanking: countryRanking(p, people) }
           }),
           summary: aggregate(matches, ids),
+          winnerAssists: ids.length === 1 ? winnerAssists(poolGuide(selected, ids[0])) : undefined,
           benchmarks: benchmarks(
             matches,
             ids.map((id) => people.find((p) => p.id === id)!),
           ),
           tactics: ids.length === 1 ? playerTactics(selected, ids[0]) : undefined,
-          matches: selected.map(m => ({ ...m, tactics: undefined })),
+          matches: selected.map((m) => ({ ...m, tactics: undefined })),
           history: selectedHistory,
           partners: [...partners].map(([id, count]) => ({ person: people.find((p) => p.id === id), count })),
           years,
@@ -101,12 +104,22 @@ export async function GET(request: Request) {
     const { records, summaries, historyStats, matchCount, benchmarksFor } = directory(data, year, pairs)
     const filtered = records.filter(
       (r) =>
-        (!rules || pairs || r.people.every((p) => matchesPlayerRules(p, rules))) &&
+        (!rules ||
+          pairs ||
+          r.people.every((p) =>
+            matchesPlayerRules(p, rules, {
+              summary: summaries.get(r.id)!,
+              total: historyStats.get(r.id)?.total ?? 0,
+              recent: historyStats.get(r.id)?.wins ?? [],
+            }),
+          )) &&
         r.people.some((p) => p.name.toLocaleLowerCase().includes(query)) &&
         (!gender || r.people.every((p) => p.category === gender)) &&
         (q.get('filter') !== 'watch' || r.people.some((p) => watched.has(p.id))) &&
         (q.get('filter') !== 'scouted' || summaries.get(r.id)!.matches > 0),
     )
+    if (q.get('countOnly') === '1')
+      return Response.json({ count: filtered.length }, { headers: { 'Cache-Control': 'no-store' } })
     const sort = parseDirectorySort(q.get('sort') ?? 'scouted')
     const values = new Map(
       filtered.map((r) => [
@@ -133,32 +146,30 @@ export async function GET(request: Request) {
       scouted = filtered.filter((r) => summaries.get(r.id)!.matches).length
     return Response.json(
       {
-        rows: filtered
-          .slice((page - 1) * 24, page * 24)
-          .map((r) => ({
-            ...r,
-            summary: summaries.get(r.id),
-            benchmarks: summaries.get(r.id)?.matches ? benchmarksFor?.(r.people[0]) : undefined,
-            totalMatches: historyStats.get(r.id)?.total ?? 0,
-            recentForm: (historyStats.get(r.id)?.recent ?? []).map((m) => ({
-              id: m.id,
-              manual: m.manual,
-              date: m.date,
-              tournament: m.tournament,
-              score: m.score,
-              names: m.names,
-              countries: m.countries,
-              tournamentId: m.tournamentId,
-              tournamentCountry: m.tournamentCountry,
-              tournamentStart: m.tournamentStart,
-              tournamentEnd: m.tournamentEnd,
-              level: m.level,
-              winner: m.winner,
-              tiebreaks: m.tiebreaks ?? undefined,
-              round: m.round,
-              won: m.winner === Math.floor(m.playerIds.indexOf(r.people[0].id) / 2) + 1,
-            })),
+        rows: filtered.slice((page - 1) * 24, page * 24).map((r) => ({
+          ...r,
+          summary: summaries.get(r.id),
+          benchmarks: summaries.get(r.id)?.matches ? benchmarksFor?.(r.people[0]) : undefined,
+          totalMatches: historyStats.get(r.id)?.total ?? 0,
+          recentForm: (historyStats.get(r.id)?.recent ?? []).map((m) => ({
+            id: m.id,
+            manual: m.manual,
+            date: m.date,
+            tournament: m.tournament,
+            score: m.score,
+            names: m.names,
+            countries: m.countries,
+            tournamentId: m.tournamentId,
+            tournamentCountry: m.tournamentCountry,
+            tournamentStart: m.tournamentStart,
+            tournamentEnd: m.tournamentEnd,
+            level: m.level,
+            winner: m.winner,
+            tiebreaks: m.tiebreaks ?? undefined,
+            round: m.round,
+            won: m.winner === Math.floor(m.playerIds.indexOf(r.people[0].id) / 2) + 1,
           })),
+        })),
         count,
         scouted,
         page,

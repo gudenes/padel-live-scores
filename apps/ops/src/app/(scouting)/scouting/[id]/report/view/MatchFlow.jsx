@@ -1,4 +1,4 @@
-import { teamComparisonRows } from "@/lib/scouting/team-comparison";
+import { teamComparisonRows, serviceByPair } from "@/lib/scouting/team-comparison";
 import React, { useState } from "react";
 import { CaretDown } from "./Icons";
 export function groupGames(points) {
@@ -52,8 +52,15 @@ export function tieBreaks(points) {
   }
   return result;
 }
-export function TeamComparison({ teams, pairs, points, players = [], scoringRule }) {
+export function TeamComparison({ teams, pairs, points, players = [], scoringRule, service }) {
   const rows=teamComparisonRows(teams,points,scoringRule);
+  if (service) {
+    const rates = serviceByPair(service).map(({served, serviceWins}) => ({
+      rate: served ? serviceWins / served : 0,
+      display: served ? serviceWins + ' / ' + served : '—',
+    }));
+    rows.splice(1, 0, ['Service points won', rates[0].rate, rates[1].rate, rates.map(r => r.display)]);
+  }
   return (
     <div className="compare">
       <div className="compareTeams">
@@ -62,8 +69,9 @@ export function TeamComparison({ teams, pairs, points, players = [], scoringRule
           <span>{pair}</span>
         </strong>)}
       </div>
-      {rows.map(([label, a, b, display]) => (
-        <div className="compareRow" key={label}>
+      {rows.map(([label, a, b, display], i) => (
+        <div className="compareRow" key={label} tabIndex={i < 2 ? -1 : undefined}
+          data-breakdown={i === 0 ? "points" : i === 1 && service ? "service" : undefined}>
           <div className="compareNumbers">
             <b>{display ? display[0] : a}</b>
             <span>{label}</span>
