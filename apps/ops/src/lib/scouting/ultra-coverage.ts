@@ -1,4 +1,4 @@
-import { recordingCoverage, shotCoverage, type ReviewWindow } from './coverage-detail'
+import { intervalSeconds, recordingCoverage, shotCoverage, type ReviewWindow } from './coverage-detail'
 type Hit = { t: number; player: number; side?: string | null; shot: string }
 type Point = {
   start: number
@@ -16,12 +16,24 @@ const time = (t: number) => Number.isFinite(t) && t >= 0
 
 // Same denominators and point eligibility as review_coverage.py · chart_counts.
 // Count observed serves and returns, never a presumed pair for each point.
-export function ultraCoverage(chart: Chart, held: number[]) {
+export function ultraCoverage(chart: Chart, held: number[], decisions?: {
+  accepted: number[]
+  obscuredServes: number[]
+}) {
   const { points, fullCoverage: full } = chart
   const duration = chart.source.duration
   const flags = new Set(held)
   if (!points.length || !time(duration) || !duration || typeof full !== 'boolean' ||
     held.some(n => !Number.isInteger(n) || n < 1 || n > points.length)) throw Error('Invalid coverage input')
+  // Decisions are supplied only by the verified release of this exact chart.
+  // Keep the original flags and disagreements available for the audit.
+  const accepted = new Set(decisions?.accepted)
+  const obscured = new Set(decisions?.obscuredServes)
+  if ([...accepted].some(n => !flags.has(n)) ||
+      [...obscured].some(n => !points[n - 1]?.incomplete || !points[n - 1].contacts.some(h => h.shot === 'serve')))
+    throw Error('Review does not match the recorded points')
+  const partialPoints: number[] = []
+  let completePoints = 0, openEndings = 0
   const rows = ['Timed outcomes', 'Timed shots with a player', 'Forehand or backhand', 'Serve direction', 'Return direction']
     .map(label => ({ label, known: 0, total: 0, missing: [] as number[] }))
   const [outcomes, shots, side, serves, returns] = rows
@@ -40,7 +52,7 @@ export function ultraCoverage(chart: Chart, held: number[]) {
     const rated = ['winner', 'forced', 'unforced', 'double_fault', 'net_post'].includes(p.outcome) && ['a', 'b'].includes(p.winner)
     const timed = start && end && p.start < p.end && rated
     count(outcomes, timed, n)
-    if (p.incomplete) partial++
+    if (p.incomplete) { partial++; partialPoints.push(n) }
     if (p.ending?.unresolved) disputed++
     let last = -1
     let complete = p.contacts.length > 0 || p.outcome === 'double_fault'
@@ -53,15 +65,36 @@ export function ultraCoverage(chart: Chart, held: number[]) {
       count(shots, ok, n)
       if (!ok) complete = false
       count(side, h.side === 'forehand' || h.side === 'backhand', n)
-      if (h.shot === 'serve') count(serves, ['wide', 'middle', 't', 'body'].includes(p.opening?.servePlacement ?? ''), n)
+      if (h.shot === 'serve') count(serves, !obscured.has(n) && ['wide', 'middle', 't', 'body'].includes(p.opening?.servePlacement ?? ''), n)
       if (h.shot === 'return') count(returns, ['parallel', 'middle', 'cross_court'].includes(p.opening?.returnDirection ?? ''), n)
     }
-    if (timed && complete && !p.incomplete && !p.ending?.unresolved && !p.unresolved && !flags.has(n)) unflagged++
+    const clear = !p.ending?.unresolved && !p.unresolved && !flags.has(n)
+    if (p.ending?.unresolved && !accepted.has(n)) openEndings++
+    if (timed && complete && !p.incomplete) {
+      if (clear) unflagged++
+      if (clear || accepted.has(n)) completePoints++
+    }
   }
   const group = outcomes.missing.length || shots.missing.length ? 3 : !full || partial ? 2 : unflagged < points.length ? 1 : 0
   const segments = chart.windows?.filter(w => points.some(p => p.start >= w.start && p.start < w.end)).length
   const recording = recordingCoverage(chart.windows, duration, full)
   const classifications = shotCoverage(points.map((p, index) => ({ number: index + 1, contacts: p.contacts })))
-  return { recording, classifications, rows, segments, starts, ends, full, partial, disputed, unflagged, total: points.length, flags: flags.size, group }
+  // A known interruption in a rally is measurable. A missing stretch of
+  // the match with no point evidence must not earn a near-perfect score.
+  const interrupted = chart.windows?.filter(w => w.gap) ?? []
+  const checked = chart.windows?.filter(w => w.checked && time(w.start) && w.end <= duration + 0.001) ?? []
+  const gapsLocated = partial > 0 && intervalSeconds(checked) >= duration - 0.001 &&
+    interrupted.every(w => partialPoints.some(n => points[n - 1].start < w.end && points[n - 1].end > w.start)) &&
+    partialPoints.every(n => interrupted.some(w => points[n - 1].start < w.end && points[n - 1].end > w.start))
+  const review = {
+    gapsLocated,
+    accepted: accepted.size, completePoints, openEndings, partialPoints,
+    obscuredServes: [...obscured],
+  }
+  return {
+    recording, classifications, rows, segments, starts, ends, full, partial, disputed,
+    unflagged, total: points.length, flags: flags.size, group,
+    ...(partial || accepted.size ? { review } : {}),
+  }
 }
 export type UltraCoverage = ReturnType<typeof ultraCoverage>
