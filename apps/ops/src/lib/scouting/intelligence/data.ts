@@ -4,6 +4,7 @@ import { pgPool } from '@/lib/db'
 import { convertSession, type Person, type Match, type SessionRow } from './model'
 import { cache, type Projections, type Snapshot } from './cache'
 import { directory } from './directory'
+import { reviewedSeasonRow, seasonCredit } from './reviewed-season'
 import { currentSeason } from './season'
 import { DEFAULT_METHODOLOGY } from '../methodology'
 
@@ -79,11 +80,11 @@ async function updatedSnapshot() {
   if (stamp && stamp === cache.stamp && cache.current && Date.now() < (cache.reloadAt ?? 0)) {
     return cache.current
   }
-  const { data, projections } = await load(cache.projections)
+  const { data, projections, retryRelease } = await load(cache.projections)
   directory(data, currentSeason(), false)
   cache.current = data
   cache.projections = projections
-  cache.stamp = stamp
+  cache.stamp = retryRelease ? undefined : stamp
   cache.reloadAt = Date.now() + 3600000
   return data
 }
@@ -150,9 +151,20 @@ async function load(previous: Projections) {
     manual = privateMatches.rows
   const map = new Map(people.map((p) => [p.id, p])),
     matches: Match[] = []
+  // An unavailable reviewed release must not hide other players or leave
+  // the next refresh pinned to a snapshot missing an eligible match.
+  let retryRelease = false
+  try {
+    const reviewed = await reviewedSeasonRow(history, rows)
+    if (reviewed) rows.push(reviewed)
+    else if (history.some(m => m.id === seasonCredit.match && !m.manual) &&
+      !rows.some(r => r.match_id === seasonCredit.match && !r.manual)) retryRelease = true
+  } catch {
+    retryRelease = true
+  }
   const projections: Projections = new Map()
   const pilot = pilotLookup()
-  let excluded = 0
+  let excluded = retryRelease ? 1 : 0
   for (const row of rows) {
     try {
       const projection = previous.has(row.version)
@@ -212,5 +224,5 @@ async function load(previous: Projections) {
 
   history.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
   matches.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
-  return { data: { people, matches, history, excluded }, projections }
+  return { data: { people, matches, history, excluded }, projections, retryRelease }
 }

@@ -26,7 +26,7 @@ const fieldNotes: Record<string, string> = {
   'Replay timestamps': 'Points with both a start and a later end time. This checks timestamps only.',
   'Shot type': 'Logged contacts with a recorded shot classification.',
   'Forehand or backhand': 'Logged contacts with a known racket side. An unknown side can still have a valid shot type.',
-  'Serve direction': 'Recorded serves with a direction such as wide, middle or T. Double faults do not count as live serves.',
+  'Serve direction': 'Serves with a recorded direction such as wide, middle or T. Obscured estimates stay in the denominator only. Double faults do not count as live serves.',
   'Return direction': 'Returns with a recorded direction across court, down the line or through the middle.',
   'Return technique': 'Returns with a recorded technique such as a drive, block or slice.',
 }
@@ -72,7 +72,7 @@ type Coverage = ReturnType<typeof scoutingCoverage>
 type ReviewState = ReviewEvidence | 'loading' | 'stale' | 'error' | null
 
 const verdicts = { high: 'High quality', fair: 'Fair quality', low: 'Low quality' } as const
-const formula = 'Unflagged points, field coverage and sample agreement each count for one third. The score rounds down. Agreement comes from a sample. Open How to read for the color scale.'
+const formula = 'Complete points, field coverage and sample agreement each count for one third. The score rounds down. Agreement comes from a sample. Open How to read for the color scale.'
 
 const asRate = (value: number | null) => value === null ? '—' : qualityPercent({ label: '', known: value, total: 100 })
 
@@ -108,7 +108,7 @@ function Overview({ coverage, version, score, fields, pending }: {
         </div>
         <div>
           <h3>{pending ? 'Checking…' : band ? verdicts[band] : 'Coverage only'}
-            {!pending && <Help label="Quality score" text={band ? formula : 'An overall score requires a complete Ultra scout and independent outcome checks. This ring shows average field coverage.'} />}
+            {!pending && <Help label="Quality score" text={band ? formula : 'Scoring requires a verified point record and independent outcome checks. This ring shows average field coverage.'} />}
           </h3>
           <p>{version && <>Ultra {version} · </>}All sets</p>
         </div>
@@ -150,6 +150,24 @@ function Factor({ label, caption, value, children }: {
       </summary>
       <div className={styles.body}>{children}</div>
     </details>
+  )
+}
+
+function PointLinks({ points, matchId, video, label }: {
+  points: Coverage['rows'][number]['gaps']
+  matchId: string
+  video?: boolean
+  label: string
+}) {
+  return (
+    <div className={styles.points}>
+      {points.map(p => p.timed && video ? (
+        <a key={p.id} href={'/scouting/' + encodeURIComponent(matchId) + '/report?point=' + encodeURIComponent(p.id)}
+          aria-label={'Review point ' + p.number + ' · ' + label} target="_blank" rel="noopener noreferrer">
+          P{p.number}
+        </a>
+      ) : <span key={p.id}>P{p.number}</span>)}
+    </div>
   )
 }
 
@@ -206,7 +224,7 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
   }
   const affected = new Set(gaps.flatMap(row => row.gaps.map(p => p.id))).size
   const pending = evidence === 'loading'
-  const { score, clean, fields, agreement, reason } = qualitySummary(coverage, review)
+  const { score, complete, clean, fields, agreement, reason } = qualitySummary(coverage, review)
   const fieldsCount = coverage.rows.filter(row => row.total > 0).length
   const fieldSummary = affected ? affected + (affected === 1 ? ' point' : ' points') + ' with missing fields'
     : fields === null ? 'No data' : 'No missing fields'
@@ -229,22 +247,26 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
         </div>
       ) : (
         <div className={styles.factors}>
-          <Factor label={frozen ? 'Unflagged points' : 'Point records'}
-            caption={frozen ? frozen.unflagged + ' of ' + frozen.total + ' points' : coverage.points + (coverage.points === 1 ? ' point recorded' : ' points recorded')}
+          <Factor label={frozen ? 'Complete points' : 'Point records'}
+            caption={frozen && complete !== null ? complete + ' of ' + frozen.total + ' points' : coverage.points + (coverage.points === 1 ? ' point recorded' : ' points recorded')}
             value={clean}>
             {frozen && <>
-              <p>{frozen.unflagged}/{frozen.total} unflagged points had a timed outcome, complete recorded play and no open flags. Optional fields can still be missing.</p>
+              <p>Complete points have a timed outcome, recorded play from start to finish and no open flags. A partially visible point keeps its result.</p>
               <dl className={styles.facts}>
-                <div><dt>Point flags</dt><dd>{frozen.flags}</dd></div>
-                <div><dt>Incomplete points</dt><dd>{frozen.partial}</dd></div>
-                <div><dt>Disputed endings</dt><dd>{frozen.disputed}</dd></div>
-                <div><dt>Starts / ends</dt><dd>{frozen.starts} / {frozen.ends}</dd></div>
+                <div><dt>Timed outcomes</dt><dd>{frozen.rows[0].known} / {frozen.total}</dd></div>
+                <div><dt>Partial points</dt><dd>{frozen.partial}</dd></div>
+                <div><dt>Accepted calls</dt><dd>{frozen.review?.accepted ?? 0}</dd></div>
+                <div><dt>Open endings</dt><dd>{frozen.review?.openEndings ?? frozen.disputed}</dd></div>
               </dl>
+              {coverage.partialPoints.length > 0 && <>
+                <p>Each partial point reduces completeness once.{!!frozen.review?.obscuredServes.length && ' Obscured serve directions also reduce field coverage.'}</p>
+                <PointLinks points={coverage.partialPoints} matchId={matchId} video={review?.video} label="Partial point" />
+              </>}
             </>}
             {review && <p><span>{review.video ? 'Video ready' : 'Video unavailable'}</span> · <span>{review.tracking ? (frozen && !frozen.full ? 'Player movement only' : 'Tracking complete') : 'Tracking unavailable'}</span></p>}
             {rallyTime && <p>{minuteClock(rallyTime.seconds)} in {rallyTime.count} timed {rallyTime.count === 1 ? 'rally' : 'rallies'}. Rally time excludes the breaks between points.</p>}
             {!!recording?.flagged && <p>{recording.flagged} recording segments with gaps excluded.</p>}
-            {!frozen && <p>Unflagged point counts require a matching Ultra review.</p>}
+            {!frozen && <p>Complete point counts require a matching Ultra review.</p>}
           </Factor>
           <Factor label="Field coverage" caption={fieldSummary} value={fields}>
             <p>Average of {fieldsCount} eligible fields across {coverage.points} points and {coverage.contacts} logged contacts. Each field counts equally.</p>
@@ -257,14 +279,7 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
                 {gaps.map(row => (
                   <div key={row.label}>
                     <b>{row.label} · {row.total - row.known} missing</b>
-                    <div className={styles.points}>
-                      {row.gaps.map(p => p.timed && review?.video ? (
-                        <a key={p.id} href={'/scouting/' + encodeURIComponent(matchId) + '/report?point=' + encodeURIComponent(p.id)}
-                          aria-label={'Review point ' + p.number + ' · ' + row.label} target="_blank" rel="noopener noreferrer">
-                          P{p.number}
-                        </a>
-                      ) : <span key={p.id}>P{p.number}</span>)}
-                    </div>
+                    <PointLinks points={row.gaps} matchId={matchId} video={review?.video} label={row.label} />
                   </div>
                 ))}
               </details>
@@ -274,7 +289,7 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
           <Factor label="Sample agreement" caption={checkedSummary} value={agreement}>
             {review?.sample.length ? (
               <>
-                <p>{sampleShare && <>The independent review checked {sampleShare} of points. </>}{bySegment && <>One rally per video segment with live play. </>}Sample agreement averages all {review.sample.length} checks.</p>
+                <p>{sampleShare && <>The independent review checked {sampleShare} of points. </>}{bySegment && <>One rally per video segment with live play. </>}The average uses {review.sample.filter(row => row.total > 0).length} check categories. Accepted calls leave the original comparisons unchanged.</p>
                 <Measures sample selection={selection} rows={primary} />
                 {more.length > 0 && (
                   <details>

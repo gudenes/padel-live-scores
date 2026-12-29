@@ -121,3 +121,50 @@ it('reserves perfect scores for complete agreement and counts flags once per poi
   frozen.unflagged = 0
   expect(qualitySummary(coverage, review).score).toBe(66)
 })
+
+it('scores a reviewed report with localized interruptions without rewriting its audit', async () => {
+  const { ultraCoverage } = await import('../ultra-coverage')
+  const gaps = [27, 59, 69]
+  const held = [4, 12, 21, 27, 32, 35, 41, 59, 69, 72, 93, 97, 120]
+  const points = Array.from({ length: 129 }, (_, i) => ({
+    winner: 'a', outcome: 'winner', start: i * 10, end: i * 10 + 9,
+    incomplete: gaps.includes(i + 1),
+    ending: { unresolved: held.includes(i + 1) && i + 1 !== 59 },
+    opening: { servePlacement: 'wide', returnDirection: i < 94 ? 'middle' : undefined },
+    contacts: Array.from({ length: i < 27 ? 7 : 6 }, (_, j) => ({
+      t: i * 10 + j, player: j % 4, side: j === 0 && i < 7 ? null : 'forehand',
+      shot: ['serve', 'return'][j] ?? 'volley',
+    })),
+  }))
+  const windows = [{ start: 0, end: 700, checked: true, gap: true },
+    { start: 700, end: 1290, checked: true, gap: false }]
+  const chart = { points, fullCoverage: false, source: { duration: 1290 }, windows }
+  const decisions = { accepted: held, obscuredServes: gaps }
+  const frozen = ultraCoverage(chart, held, decisions)
+  const { review } = qualityFixture()
+  const counts = [[7,7],[6,7],[6,7],[7,7],[33,38],[36,38],[6,7],[7,11],[8,10],[8,12]]
+  review.sample.forEach((row, i) => { [row.known, row.total] = counts[i] })
+  function score(coverage: typeof frozen) {
+    return qualitySummary({ points: 129, rows: coverage.rows }, { ...review, coverage })
+  }
+  expect(frozen).toMatchObject({ unflagged: 116, disputed: 12, flags: 13,
+    review: { completePoints: 126, openEndings: 0, accepted: 13, partialPoints: gaps } })
+  expect(frozen.rows[3]).toMatchObject({ total: 129, known: 126, missing: gaps })
+  const result = score(frozen)
+  expect(result).toMatchObject({ score: 92, reason: null })
+  expect(result.fields).toBeCloseTo(93.9337)
+  expect(result.agreement).toBeCloseTo(84.9025)
+  expect(result.clean).toBeCloseTo(97.6744)
+  expect(points[26].opening.servePlacement).toBe('wide')
+  expect(score(ultraCoverage(chart, held)).score).toBeNull()
+  expect(score(ultraCoverage(chart, held, { ...decisions, accepted: held.slice(1) })).score).toBeNull()
+  expect(() => ultraCoverage(chart, held, { ...decisions, accepted: [1] })).toThrow()
+  windows[1].gap = true
+  expect(score(ultraCoverage(chart, held, decisions)).score).toBeNull()
+  windows[1].gap = false
+  windows[1].checked = false
+  expect(score(ultraCoverage(chart, held, decisions)).score).toBeNull()
+  windows[1].checked = true
+  points[0].end = -1
+  expect(score(ultraCoverage(chart, held, decisions)).score).toBeNull()
+})

@@ -1,0 +1,37 @@
+import {beforeEach, expect, it, vi} from 'vitest'
+import type {HistoryMatch} from '../data'
+import {reviewedSeasonRow, seasonCredit} from '../reviewed-season'
+const load = vi.hoisted(() => vi.fn())
+vi.mock('../../provisional-report', () => ({provisionalReport: load}))
+
+const match = {id:seasonCredit.match, manual:false, date:'2026-02-10', status:'finished',
+  tournament:'Riyadh', round:'R32', playerIds:['a','b','c','d']} as HistoryMatch
+const opening = {servePlacement:'wide', bounceX:4, bounceY:1, returnDirection:'parallel'}
+const session = { players:match.playerIds.map(id=>({id})), revision:2,
+  document:{rallies:[{point:{outcome:'winner',opening}}, {undone:true,point:{opening}},
+    {point:{outcome:'forced',opening}}]} }
+const release = {digest:seasonCredit.digest,initialReport:{session},
+  details:{gaps:[2],evidence:{coverage:{total:2}}}}
+beforeEach(()=>{load.mockReset().mockResolvedValue(release)})
+
+it('projects only the pinned release and leaves the frozen document untouched', async()=>{
+  const row=await reviewedSeasonRow([match],[])
+  expect(row).toMatchObject({match_id:match.id,manual:false,source:'video',date:match.date,
+    document:{rallies:[{point:{outcome:'winner',opening}}, {undone:true},
+      {point:{outcome:'forced',opening:{returnDirection:'parallel'}}}]}})
+  expect((row?.document as typeof session.document).rallies[2].point.opening).toEqual({returnDirection:'parallel'})
+  expect(session.document.rallies[2].point.opening.servePlacement).toBe('wide')
+  expect(load).toHaveBeenCalledOnce()
+})
+it('never adds a duplicate or reads unrelated research', async()=>{
+  expect(await reviewedSeasonRow([match],[{manual:false,match_id:match.id}])).toBeNull()
+  expect(await reviewedSeasonRow([{...match,id:'other'}],[])).toBeNull()
+  expect(await reviewedSeasonRow([{...match,status:'live'}],[])).toBeNull()
+  expect(load).not.toHaveBeenCalled()
+})
+it('does not credit a changed roster, different release, missing report or incomplete ledger', async()=>{
+  expect(await reviewedSeasonRow([{...match,playerIds:['a','c','b','d']}],[])).toBeNull()
+  load.mockResolvedValueOnce({...release,digest:'different'}).mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({...release,details:{gaps:[],evidence:{coverage:{total:3}}}})
+  for(let i=0;i<3;i++) expect(await reviewedSeasonRow([match],[])).toBeNull()
+})

@@ -12,7 +12,7 @@ import type { ReviewEvidence } from './data-quality'
 import type { ReviewAnnotations } from './review-annotations'
 import type { InitialReport } from './report-session'
 
-// Read-only release. The normal scout, totals, share routes and importer never read this list.
+// Read-only release. The season dashboard separately opts in to one digest.
 // Pin the exact reviewed version and the object whose entire contents matched the cut.
 const release = {
   // Operator accepted the best-supported readings for this exact digest.
@@ -50,7 +50,7 @@ export type ProvisionalDetails = {
   evidence: ReviewEvidence
 }
 
-// Only the signed-in match page calls this, after an authoritative empty scout read.
+// Used by the signed-in match page and the approved season projection.
 export async function provisionalReport(id: string, initial: InitialReport | undefined) {
   if (id !== release.match || initial !== null) return null
   const report = await loadResearch(id)
@@ -87,7 +87,6 @@ export async function provisionalReport(id: string, initial: InitialReport | und
   const view = compile({ ...c, source: { ...c.source, processedVideoId: release.video } })
   if (!same(prior.scoreCheckpoints, view.scoreCheckpoints) || !same(prior.ledger, view.ledger) ||
       !same(prior.review, view.review) || !same(view.sets, row.sets) || view.score.phase !== 'finished') return null
-  const coverage = ultraCoverage(c, b.held)
   if (!c.points.every(p => p.ending.evidence && p.start >= 0 && p.end > p.start && p.end <= c.source.duration)) return null
   const gaps = c.points.flatMap((p, i) => p.incomplete ? [i + 1] : [])
   const notes: ReviewAnnotations = {}
@@ -97,6 +96,9 @@ export async function provisionalReport(id: string, initial: InitialReport | und
     if (!call && !detail) return null
     notes[n] = { call, detail }
   }
+  // This digest has an accepted ruling for every held point. Its three
+  // incomplete openings are estimates, even though the archive has labels.
+  const coverage = ultraCoverage(c, b.held, { accepted: b.held, obscuredServes: gaps })
   const details: ProvisionalDetails = {
     held: b.held, gaps, notes,
     jobId: release.job,
@@ -107,5 +109,5 @@ export async function provisionalReport(id: string, initial: InitialReport | und
     source: 'video', canResume: false,
     session: { players: c.players, document: view.document, revision: 2, updated_at: s.published },
   }
-  return { initialReport, details }
+  return { initialReport, details, digest: report.s.digest }
 }
