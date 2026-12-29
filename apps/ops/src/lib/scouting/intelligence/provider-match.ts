@@ -75,6 +75,11 @@ export async function providerMatch(scope:ProviderScope,playerId:string,matchId:
  }
  const rows=(await db.query(`select document,players,revision,updated_at,'video' as source from operator_video_scouting_sessions where match_id=$1 union all select document,players,revision,updated_at,'admin' as source from operator_scouting_sessions where match_id=$1 and not exists(select 1 from operator_video_scouting_sessions where match_id=$1)`,[matchId])).rows;
  const row=rows[0] as SessionRow|undefined;
+ if(row?.source==='video'){
+  const {activeEdition}=await import('../approved-match-details')
+  const edition=await activeEdition(matchId,row.revision,row.updated_at)
+  if(edition)row.document=edition.document
+ }
  const upload=(await db.query("select id,file_name,duration_seconds,broadcast_offset,object_key,calibration_setup from match_video_uploads where match_id=$1 and match_kind='canonical' and status='ready' order by completed_at desc limit 1",[matchId])).rows[0];
  let video:Record<string,unknown>|null=null,offset:number|null=null,duration:number|null=null,alignment:ScoutingAlignment|undefined;
  if(upload&&videoStorageReady()){

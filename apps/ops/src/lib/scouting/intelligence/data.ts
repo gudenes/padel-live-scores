@@ -1,4 +1,5 @@
 import 'server-only'
+import { selectEditions } from '../approved-match-details'
 import { trackingLookup } from './guide-pilot'
 import { pgPool } from '@/lib/db'
 import { convertSession, type Person, type Match, type SessionRow } from './model'
@@ -153,7 +154,8 @@ async function load(previous: Projections) {
     matches: Match[] = []
   // An unavailable reviewed release must not hide other players or leave
   // the next refresh pinned to a snapshot missing an eligible match.
-  let retryRelease = false
+  let retryRelease = await selectEditions(rows)
+  for(const row of rows) if(row.edition) row.version += ':' + row.edition
   const released = new Set<string>(seasonCredits.map(r => r.match))
   try {
     const { officeMatchIds } = await import('../office-publication')
@@ -190,7 +192,7 @@ async function load(previous: Projections) {
       })
       matches.push({
         ...projection,
-        guideTracking: tracking?.(projection,row.updated_at),
+        guideTracking: row.edition ? undefined : tracking?.(projection,row.updated_at),
         players,
         date: row.date,
         tournament: row.tournament || 'Private match',

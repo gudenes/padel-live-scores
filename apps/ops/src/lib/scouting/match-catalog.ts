@@ -122,17 +122,20 @@ async function ultraMatchIds(db: Pick<Pool, 'query'>, version: string) {
  return candidates.rows.filter(row => scoutVersion(row) === version).map(row => row.match_id)
 }
 
-export async function loadMatchCatalog(db:Pick<Pool,'query'>,filters:CatalogFilters,viewer:{id?:string;email?:string|null}={},paginateAll=false){
+export async function loadMatchCatalog(db:Pick<Pool,'query'>,filters:CatalogFilters,viewer:{id?:string;email?:string|null}={},paginateAll=false, editions?:(page?:string[])=>Promise<string[]>){
  const {q,status,kind,scouting,scouter,date,page,league,mine,player,watchlist,watched}=filters
  const limited=!paginateAll&&filters.assistant!=='1'&&(!!player||watchlist==='1')
  const size=limited?10:MATCH_PAGE_SIZE
  // Manual includes private and admin sessions. Exclude Ultra imports before
  // counting and paging, keeping the existing With scouting scope.
  const ultraIds=filters.scoutSource?await ultraMatchIds(db,filters.ultra):null
+ const selected=ultraIds && editions && (!filters.ultra||filters.ultra==='1.4') ? await editions() : []
+ if(ultraIds) ultraIds.push(...selected)
  const result=await db.query(CATALOG_SQL,[q,status,kind,scouting,scouter,date,size+1,limited?0:(page-1)*size,league,mine,viewer.id??null,viewer.email??'',player||null,watchlist,watched?watched.split(','):[],filters.tournament||null,filters.tournamentLabel,filters.outcome,filters.from,filters.to,filters.round,filters.tournamentQuery,filters.category,filters.events?filters.events.split(','):null,ultraIds,filters.scoutSource==='manual'])
  const rows=result.rows.slice(0,size),hasNext=!limited&&result.rows.length>size
  const ids=rows.filter(r=>r.has_scouting).map(r=>r.match_id)
  if(ids.length){
+  const active=editions && !ultraIds ? await editions(ids) : selected
   const saved=await db.query(`select match_id,'match' as kind,'video' as source,players,
    case when jsonb_typeof(score->'sets')='array' and score->>'phase' is not null then null else document end as document,
    revision,score->>'phase' as phase,score->'sets' as saved_sets,
@@ -150,7 +153,7 @@ export async function loadMatchCatalog(db:Pick<Pool,'query'>,filters:CatalogFilt
    const players=session.players.map((p:any)=>{const profile=profiles.get(p.id) as any;return {...p,...(profile?{existingPlayerId:profile.existingPlayerId,display_name:profile.display_name,avatar_url:profile.avatar_url||p.avatar_url,country:profile.country||p.country,ranking:profile.ranking}:{})}})
    const {original, ...savedSession}=session
    const ultraVersion=session.kind==='match' && session.phase==='finished'
-    ? scoutVersion({source:session.source,revision:session.revision,original}) : undefined
+    ? active.includes(row.match_id) ? '1.4' : scoutVersion({source:session.source,revision:session.revision,original}) : undefined
    Object.assign(row,savedSession,{players,ultraVersion})
    // The video save transaction stores the score from the same revision.
    // Legacy documents without it still use the validated replay.

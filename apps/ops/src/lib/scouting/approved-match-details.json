@@ -1,0 +1,87 @@
+{
+  "ffa167c7-19b6-4905-ae4d-0ffdc244f540": {
+    "revision": 1856,
+    "updated": "2026-12-13 08:15:26.358000+00:00",
+    "hash": "9ffc4a3c2676baf900844dca5aa096cbeb197a4252a7649504427dd0540da466",
+    "comparison": "b9e2371224e6ec2d6e5f1b163b7517975a4ebc879a14051e24fd3b3fb87d877a",
+    "videoId": "1c08f6be-d1f0-40be-a8c5-fff1bdd8d974",
+    "bytes": 8021628825,
+    "duration": 9000.610333,
+    "players": [
+      "ac656054-0d33-49ae-8159-798aa5ce9a0d",
+      "e5be3c7f-2a14-479c-98c8-d8827dfbf792",
+      "9bbb285b-1651-434f-9f9b-d6cee1736ad8",
+      "813b9499-f161-4c0b-8ef8-9c076dd43a87"
+    ],
+    "sets": [
+      {
+        "a": 6,
+        "b": 4
+      },
+      {
+        "a": 3,
+        "b": 6
+      },
+      {
+        "a": 6,
+        "b": 4
+      }
+    ],
+    "points": 176,
+    "contacts": 2224
+  },
+  "5b159671-6569-44b9-a054-a9689895363c": {
+    "revision": 1282,
+    "updated": "2026-12-20 19:44:20.436000+00:00",
+    "hash": "ef5123af7c9813c44cfa65d6bcfae078cb8843dc51b54153c55a7ad810e336c5",
+    "comparison": "3200d2555acf07e01d2fe65fe5b1c6d932cc0f911a2975dc72a02a25b66070a8",
+    "videoId": "eb41dc5f-108e-47b0-ae8f-7d5ea9ec1a6a",
+    "bytes": 5401540431,
+    "duration": 6060.927333,
+    "players": [
+      "cf41febb-189d-4861-9099-aa1b34757bee",
+      "3f700d1f-eb2b-41fb-a057-dd738bcd13fe",
+      "36772a8a-c290-4350-b3b8-8e9bfe64532a",
+      "b675bcf2-166e-49d7-ae2d-7599bd636a81"
+    ],
+    "sets": [
+      {
+        "a": 6,
+        "b": 4
+      },
+      {
+        "a": 7,
+        "b": 6
+      }
+    ],
+    "points": 131,
+    "contacts": 1524
+  },
+  "a8683822-743a-435e-a8b2-e9f91ad87fb4": {
+    "revision": 936,
+    "updated": "2026-12-20 21:16:46.182000+00:00",
+    "hash": "4f1428cb90721001fd730028bb833ca697fc10f10c858852a7e3c84b5a977165",
+    "comparison": "521357cddfbe26e49aa3855943ebe9524e4a1496b5daa5e76e72ffddf14ee25f",
+    "videoId": "92d4ba31-0016-4201-bfab-25b38018a1ef",
+    "bytes": 3422549163,
+    "duration": 3840.623333,
+    "players": [
+      "7934d376-5e86-44ca-a4ca-22b6fa971f4e",
+      "c9bf45c6-e63f-439a-a27a-a5aa53353a52",
+      "5aafec2c-6990-42dc-b0ad-9407ad0c2b1d",
+      "adb51b9c-b53c-4f1f-9e7f-52a21ab03da6"
+    ],
+    "sets": [
+      {
+        "a": 0,
+        "b": 6
+      },
+      {
+        "a": 2,
+        "b": 6
+      }
+    ],
+    "points": 83,
+    "contacts": 898
+  }
+}

@@ -6,6 +6,8 @@ import { intelligenceData } from '../data'
 
 const query = vi.hoisted(() => vi.fn())
 vi.mock('server-only', () => ({}))
+// These fixtures model a healthy, empty release index without external storage.
+vi.mock('../../office-publication', () => ({ officeMatchIds: async () => [] }))
 vi.mock('@/lib/db', () => ({ pgPool: () => ({ query }) }))
 
 const players = ['a', 'b', 'c', 'd'].map((id) => ({
