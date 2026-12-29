@@ -5,6 +5,9 @@ import type { Analysis } from '@/lib/scouting/intelligence/profile-analysis'
 const TacticalAnalysis = dynamic(() => import('./TacticalAnalysis'))
 const CourtMovement = dynamic(() => import('./CourtMovement'))
 const ShotPatterns = dynamic(() => import('./ShotPatterns'))
+import TrackingMetrics from '../TrackingMetrics'
+import type { Match } from '@/lib/scouting/intelligence/model'
+import { poolGuide } from '@/lib/scouting/intelligence/guide-facts'
 import css from './analysis.module.css'
 
 const tabs = [
@@ -31,11 +34,13 @@ function currentTab() {
 type Payload = Analysis & { source: string; partial: boolean }
 export default function ProfileTabs({
   player,
+  matches,
   year,
   archive,
   children,
 }: {
   player: string
+  matches?: Match[]
   year: string
   archive: ReactNode
   children: ReactNode
@@ -260,6 +265,9 @@ export default function ProfileTabs({
             data-leaving={i === leaving}
             className={css.pane}
           >
+            {i === 2 && view === i && matches?.some(m => m.guideTracking) && (
+              <TrackingMetrics facts={[poolGuide(matches, player)]} totalMatches={matches.length} />
+            )}
             {panel(i)}
           </div>
         ))}

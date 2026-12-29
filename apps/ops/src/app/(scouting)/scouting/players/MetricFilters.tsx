@@ -84,7 +84,7 @@ export function PickMetric({ choose, back }: { choose: (key: FilterMetric) => vo
               >
                 <span>
                   <b>{metricLabel(k)}</b>
-                  {isGuide(k) && tracking(k) && <small>{process.env.NODE_ENV === 'production' ? 'Unavailable' : 'Barcelona tracking pilot'}</small>}
+                  {isGuide(k) && tracking(k) && <small>Pending validation · Limited tracking</small>}
                   <span>{isGuide(k) ? guide[k].help : metrics[k].help}</span>
                 </span>
                 <span aria-hidden>＋</span>

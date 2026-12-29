@@ -45,7 +45,7 @@ export default function PbpInsightsView({
       const saved = JSON.parse(sessionStorage.getItem('pn-pbp-view:' + location.pathname) || '{}');
       if (reviewContext && (new URLSearchParams(location.search).get('analysis')==='1' || saved.tab==='Video review')) setTab('Video review');
       else if (saved.tab === 'Points & shots') setTab('Players');
-      else if (['Pre-game','Overview','Match flow','Players'].includes(saved.tab) && (saved.tab !== 'Pre-game' || matchId)) setTab(saved.tab);
+      else if (['Pre-game','Overview','Match flow','Players','Movement load'].includes(saved.tab) && (saved.tab !== 'Pre-game' || matchId)) setTab(saved.tab);
       if (saved.scope === 'all' || /^[1-5]$/.test(saved.scope)) { setScope(saved.scope); onScopeChange(saved.scope); }
       if (typeof saved.selected === 'string') setSelected(saved.selected);
     } catch { /* Browsing works without storage. */ }
@@ -273,6 +273,7 @@ export default function PbpInsightsView({
             "Overview",
             "Match flow",
             "Players",
+            "Movement load",
             ...(reviewContext ? ["Video review"] : []),
             ...(matchId && context.status === "finished" ? ["Pre-game"] : []),
           ]}
@@ -467,10 +468,11 @@ export default function PbpInsightsView({
               </section>
             </>
           )}
+          {tab === "Movement load" && <Unavailable title="Movement load" />}
           {tab === "Players" && (
             <>
               <Unavailable title="Player performance & shot analysis" />
-              <Unavailable title="Movement & pace" />
+              <Unavailable title="Rally pace" />
             </>
           )}
         </div>

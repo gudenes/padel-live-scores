@@ -27,16 +27,18 @@ import OverviewMomentum from "./OverviewMomentum";
 import ShotDistribution from "./ShotDistribution";
 import MatchShotMap from "./MatchShotMap";
 import ServeDirections from "./ServeDirections";
-import { RallyShots } from "./RallyShots";
+import { RallyShots, RallyPlayerPicker } from "./RallyShots";
 import PlayerWorkspace from "./PlayerWorkspace";
+import TrackingMetrics from "../../../players/TrackingMetrics";
 import MovementPerformance from "./MovementPerformance";
 import {replayPoints} from "@/lib/scouting/video-review";
 import { DirectionCourt } from "./DirectionCourt.jsx";
 import { GameFlow, TeamComparison, tieBreaks } from "./MatchFlow.jsx";
 const performanceSections = {
   statistics: "Performance", shots: "Shot mix", direction: "Shot direction",
-  serve: "Serve & return", smashes: "Smash map", movement: "Movement & pace",
+  serve: "Serve & return", smashes: "Smash map", pace: "Rally pace",
 };
+const movementSections = { movement: "Load & density", tracking: "Tracking metrics" };
 const colors = ["#a3cf0a", "#a3cf0a", "#ed7669", "#ed7669"];
 const name = (p) => p.name.split(" ").slice(-1)[0];
 const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—");
@@ -340,10 +342,13 @@ function Panel({ title, sub, children, className = "" }) {
     </section>
   );
 }
-export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, quality, shared = false, pregameMatchId, reviewContext, matchFinished = data.finished }) {
+export function MatchInsightsView({ data, trackingFacts, onScopeChange, onCloseCoverage, quality, shared = false, pregameMatchId, reviewContext, matchFinished = data.finished }) {
   const [pregameStore]=useState(createPregameStore);
   const sharedVideo=useSharedVideo(shared?reviewContext?.shareToken:undefined,data.processedVideoId);
   const [focusedPlayer,setFocusedPlayer]=useState(null);
+  const [movementTab,setMovementTab]=useState("movement");
+  const hasTracking = !shared && trackingFacts?.length === data.players.length;
+  const movementView = hasTracking ? movementTab : "movement";
   const [performanceTab,setPerformanceTab]=useState("statistics");
   const [snapshotMetric, setSnapshotMetric] = useState(null);
   const panel = useRef(null);
@@ -367,8 +372,10 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
         const saved = JSON.parse(sessionStorage.getItem('pn-report-view:' + location.pathname) || 'null');
         if (saved) {
           if (data.scopes[saved.scope]) { setScope(saved.scope); onScopeChange?.(saved.scope); }
-          if (saved.tab === 'Points & shots') { setTab('Players'); setPerformanceTab('shots'); }
-          else if (['Pre-game','Overview','Players','Point review','Video review'].includes(saved.tab) &&
+          if (hasTracking && saved.movementTab === 'tracking') setMovementTab('tracking');
+          if (saved.tab === 'Players' && saved.performanceTab === 'movement') setTab('Movement load');
+          else if (saved.tab === 'Points & shots') { setTab('Players'); setPerformanceTab('shots'); }
+          else if (['Pre-game','Overview','Players','Movement load','Point review','Video review'].includes(saved.tab) &&
               (saved.tab !== 'Pre-game' || pregameMatchId)) {
             setTab(saved.tab);
             if (Object.hasOwn(performanceSections, saved.performanceTab)) setPerformanceTab(saved.performanceTab);
@@ -382,19 +389,28 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
     const section = q.get('section');
     if (section === 'overview') setTab('Overview');
     if (section === 'points') setTab('Point review');
-    if (Object.hasOwn(performanceSections, section)) {
-      setTab('Players');
-      setPerformanceTab(section);
+    const movementLink = Object.hasOwn(movementSections, section);
+    if (movementLink || Object.hasOwn(performanceSections, section)) {
+      setTab(movementLink ? 'Movement load' : 'Players');
+      if (movementLink) setMovementTab(section === 'tracking' && hasTracking ? 'tracking' : 'movement');
+      else setPerformanceTab(section);
       setFocusedPlayer(null);
       setScope('all');
       onScopeChange?.('all');
     }
     if(q.get('analysis')==='1')setTab('Video review');
-    const slot=q.get('playerSlot');if(slot!==null&&/^[0-3]$/.test(slot)){setFocusedPlayer(Number(slot));if(!Object.hasOwn(performanceSections, section))setPerformanceTab('statistics');setTab('Players')}
+    const slot=q.get('playerSlot');
+    if(slot!==null && /^[0-3]$/.test(slot)){
+      setFocusedPlayer(Number(slot));
+      if(!movementLink && !Object.hasOwn(performanceSections, section)){
+        setPerformanceTab('statistics');
+        setTab('Players');
+      }
+    }
     const point=q.get('point');if(point&&data.scopes.all.points.some(p=>p.id===point)){setReplayPoint(point);setTab('Video review')}
     setNavigationReady(true);
   },[]);
-  useEffect(()=>{if(shared||!navigationReady)return;try{sessionStorage.setItem('pn-report-view:'+location.pathname,JSON.stringify({scope,tab,performanceTab,focusedPlayer,kind,player}))}catch{}},[shared,navigationReady,scope,tab,performanceTab,focusedPlayer,kind,player]);
+  useEffect(()=>{if(shared||!navigationReady)return;try{sessionStorage.setItem('pn-report-view:'+location.pathname,JSON.stringify({scope,tab,performanceTab,movementTab:movementView,focusedPlayer,kind,player}))}catch{}},[shared,navigationReady,scope,tab,performanceTab,movementView,focusedPlayer,kind,player]);
   const d = data.scopes[scope],
     points = d.points,
     teams = d.teams;
@@ -414,7 +430,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
     const next = ["breaks", "clutch"].includes(metric.target) ? "Point review" : "Players";
     if (next === "Players") {
       setFocusedPlayer(null);
-      setPerformanceTab(metric.target === "shots" ? "shots" : "movement");
+      setPerformanceTab(metric.target === "shots" ? "shots" : "pace");
     }
     setTab(next);
     if (shared) sharedReportEvent("shared_report_tab_selected", { tab: next });
@@ -577,6 +593,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
             "Overview",
             "Video review",
             "Players",
+            "Movement load",
             "Point review",
             ...(!shared && pregameMatchId && matchFinished ? ["Pre-game"] : []),
           ].filter(t=>!shared||t!=="Video review"||!!data.videoUrl||!!reviewContext?.shareToken)}
@@ -608,7 +625,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
               <kbd aria-hidden="true">Esc</kbd>
             </div>
           )}
-          detail={tab==="Players" ? (performanceTab==="statistics" ? performanceTab+":"+focusedPlayer : performanceTab) : ""}
+          detail={tab==="Movement load" ? movementView : tab==="Players" ? (performanceTab==="statistics" ? performanceTab+":"+focusedPlayer : performanceTab) : ""}
           score={data.sets.length>0&&<>{compactPair(0)}<span className="setScores">{setScores}</span>{compactPair(1)}</>}
           action={!shared && !provisional && reviewContext?.matchId && !reviewContext.manual && data.processedVideoId && (
             <Link className="ui-btn" data-size="sm" prefetch={false} href={"/scouting/shot-explorer?match="+reviewContext.matchId}>Shot Explorer</Link>
@@ -727,6 +744,38 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
               </Panel>
             </>
           )}
+          {tab === "Movement load" && (
+            <>
+              {hasTracking && (
+                <ReportSubtabs label="Movement load sections" sections={movementSections}
+                  value={movementView} select={setMovementTab} />
+              )}
+              {movementView === "tracking" ? (
+                scope === "all" ? (
+                  <>
+                    <RallyPlayerPicker players={data.players} player={focusedPlayer ?? -1}
+                      select={index => setFocusedPlayer(index === -1 ? null : index)}
+                      label="Tracking metrics player" />
+                    <TrackingMetrics facts={trackingFacts} players={data.players} focused={focusedPlayer} />
+                  </>
+                ) : <p className="muted" role="status">Select Full match to see the 19 tracking metrics.</p>
+              ) : <>
+                <MovementPerformance
+                  onSelectPlayer={setFocusedPlayer}
+                  points={replayPoints(data.scopes.all.points, data.scopes.all.taps)}
+                  context={reviewContext}
+                  players={data.players}
+                  scope={scope}
+                  focusedPlayer={focusedPlayer}
+                />
+                {d.contacts?.players.some(p=>p.speeds||p.positions)&&<details>
+                  <summary>Recorded movement · one-second samples</summary>
+                  {d.contacts.players.map((s,i)=>focusedPlayer!=null && i!==focusedPlayer ? null : <p key={i}>{data.players[i].name} · {s.positions} positions · {s.speeds} speeds · {s.meanKmh==null?'—':s.meanKmh.toFixed(1)+' km/h average'}</p>)}
+                  <small>Scouting samples are separate from Lab Fusion tracking.</small>
+                </details>}
+              </>}
+            </>
+          )}
           {tab === "Players" && (
             <>
               <ReportSubtabs
@@ -746,7 +795,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                 <ServeDirections data={data} scope={scope} player={focusedPlayer} onPlayer={setFocusedPlayer} />
               )}
               {performanceTab==="statistics"&&(focusedPlayer!=null?<PlayerWorkspace onSmashMap={()=>{clearMetric();setPerformanceTab("smashes")}} data={data} scope={scope} playerIndex={focusedPlayer} onPlayer={setFocusedPlayer} onClose={()=>setFocusedPlayer(null)} readOnly={shared} onReviewPoint={shared||provisional?reviewPoint:undefined} canReviewPoint={shared||provisional?canReplayPoint:undefined} renderImpact={(index,marked,label,markerTypes,onReview,canReview)=><Chart mode="impact" names={data.players.map(p=>p.name)} points={points} series={impact} labels={d.analysis.series.map(p=>p.number)} highlightedPlayer={index} markedPoints={marked} markerLabel={label} markerTypes={markerTypes} onReview={onReview} canReview={canReview}/>}/>:<ShotDistribution data={data} scope={scope} onPlayerSelect={openPlayer} />)}
-              {(performanceTab === "shots" || performanceTab === "movement") && d.rallySummary && (
+              {(performanceTab === "shots" || performanceTab === "pace") && d.rallySummary && (
                 <RallyShots summary={d.rallySummary} players={data.players} scope={scope}
                   view={performanceTab === "shots" ? "shots" : "pace"}
                   selectedPlayer={focusedPlayer} onPlayer={setFocusedPlayer} />
@@ -763,7 +812,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                   </table></div>
                 </Panel>}
               </>}
-              {performanceTab === "movement" && <>
+              {performanceTab === "pace" && <>
                 {!d.rallySummary && <p className="muted">Rally pace and timing need complete tracked rallies for this selection.</p>}
                 {!d.rallySummary && <Panel
                   title="Rally length · tracked hitters"
@@ -791,19 +840,6 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                     ))}
                   </div>
                 </Panel>}
-                <MovementPerformance
-                  onSelectPlayer={setFocusedPlayer}
-                  points={replayPoints(data.scopes.all.points, data.scopes.all.taps)}
-                  context={reviewContext}
-                  players={data.players}
-                  scope={scope}
-                  focusedPlayer={focusedPlayer}
-                />
-                {d.contacts?.players.some(p=>p.speeds||p.positions)&&<details>
-                  <summary>Recorded movement · one-second samples</summary>
-                  {d.contacts.players.map((s,i)=>focusedPlayer!=null && i!==focusedPlayer ? null : <p key={i}>{data.players[i].name} · {s.positions} positions · {s.speeds} speeds · {s.meanKmh==null?'—':s.meanKmh.toFixed(1)+' km/h average'}</p>)}
-                  <small>Scouting samples are separate from Lab Fusion tracking.</small>
-                </details>}
               </>}
               {performanceTab === "direction" && <>
                 <DirectionCourt

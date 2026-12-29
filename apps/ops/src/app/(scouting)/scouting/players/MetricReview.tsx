@@ -34,6 +34,7 @@ import {
 } from '@/lib/scouting/intelligence/metric-review'
 import type { Row } from './Intelligence'
 import PlayerDrawer, { useDrawer } from './PlayerDrawer'
+import { TrackingFlag } from './TrackingFlag'
 import css from './metric-review.module.css'
 
 type Props = {
@@ -83,6 +84,7 @@ export default function MetricReview({ rows, season, initial, close, preview, me
         </summary>
         <div className={css.notes}>
           <p>{item.note}</p>
+          {data.coverage && <TrackingFlag coverage={data.coverage} />}
           {!!item.related.length && (
             <div className={css.related}>
               {item.related.map((key) => (

@@ -169,7 +169,7 @@ export const guide = {
     'Net time',
     'court',
     '%',
-    'Time by court zone during play. Net includes 0–4 m.',
+    'Net occupation (0–4 m) while all four players are tracked. The movement chart uses the player’s own mapped time.',
     'Net seconds ÷ shared observed seconds. Transition is over 4 and under 7 m. Back is 7–10 m.',
     (f) => [f.net, f.obs],
   ),
@@ -387,13 +387,38 @@ export const guideSets: Record<string, GuideKey[]> = {
   Clutch: ['M44', 'M45', 'M47', 'M49', 'M52'],
   'Shot outcomes': ['M53', 'M54', 'M56', 'M21'],
 }
-export const trackingNote = process.env.NODE_ENV === 'production'
-  ? 'Tracking-based guide metrics are unavailable in this release.'
-  : 'Tracking metrics use Barcelona Finals 2026 only.'
+export const trackingNote = 'Pending validation · Only eligible matches with tracking data contribute.'
 export const tracking = (k: GuideKey) => ['court', 'paths'].includes(guide[k].scope)
+export const trackingKeys = guideKeys.filter(tracking)
 const fact = (raw: Facts) => new Proxy(raw, { get: (o, k: string) => o[k] ?? 0 })
 const n = (v: number) => v.toLocaleString('en', { maximumFractionDigits: 2 })
 const pct = (x: number, y: number) => (y ? ((100 * x) / y).toFixed(1) + '%' : '—')
+// Use the available opportunities for each metric, including unmapped attempts.
+// The three contacts required for M52 must be on the player's own service points.
+export function trackingCoverage(k: GuideKey, raw?: Facts) {
+  if (!tracking(k)) return
+  if (!raw?.pilotMatches) return 'No eligible tracking for this selection.'
+  const f = fact(raw)
+  function sample(a: number, b: number, unit: string) {
+    return b > 0 ? n(a) + ' / ' + n(b) + ' ' + unit + ' · ' + pct(a, b) : 'No eligible ' + unit
+  }
+  if (guide[k].scope === 'paths') return sample(f.full, f.pilotPoints, 'complete rallies')
+  switch (k) {
+    case 'M23':
+    case 'M30':
+      return sample(f.last, f.pilotPoints, 'final contacts located')
+    case 'M41':
+      return sample(f.replyOK, f.reply, 'replies tracked')
+    case 'M52':
+      return raw.thirdOnServe == null
+        ? n(f.contact3S) + ' serving third shots located'
+        : sample(f.contact3S, f.thirdOnServe, 'serving third shots located')
+    case 'M56':
+      return sample(f.smH, f.shot_smash_H, 'smashes located')
+    default:
+      return sample(f.obs, f.pilotSeconds, 'active seconds tracked')
+  }
+}
 export function guideValue(k: GuideKey, raw?: Facts) {
   if (!raw) return null
   const f = fact(raw),
@@ -454,22 +479,24 @@ export function guideDetails(k: GuideKey, raw?: Facts) {
     clock: n(f.timed) + ' timed rallies · ' + n(f.seconds / 60) + ' active min',
     court:
       n(f.pilotMatches) +
-      (f.pilotMatches === 1 ? ' Barcelona match · ' : ' Barcelona matches · ') +
+      (f.pilotMatches === 1 ? ' tracked match · ' : ' tracked matches · ') +
       n(f.pilotPoints) +
       ' points',
-    paths: n(f.full) + ' / ' + n(f.pilotPoints) + ' Barcelona rallies fully tracked',
+    paths: n(f.full) + ' / ' + n(f.pilotPoints) + ' rallies fully tracked',
     target: 'Requires explicit intended-target data',
   }[spec.scope]
   const empty =
     spec.scope === 'target'
       ? 'Target unavailable'
       : tracking(k) && !f.pilotMatches
-        ? process.env.NODE_ENV === 'production' ? trackingNote : 'No eligible Barcelona tracking'
-        : !f.points
-          ? 'No published points'
-          : !f.complete && spec.scope === 'shots'
-            ? 'No complete shot sequences'
-            : 'No eligible sample'
+        ? 'No eligible tracking for this selection'
+        : tracking(k)
+          ? 'No eligible sample'
+          : !f.points
+            ? 'No published points'
+            : !f.complete && spec.scope === 'shots'
+              ? 'No complete shot sequences'
+              : 'No eligible sample'
   if (
     value !== null ||
     (['M13', 'M15', 'M16', 'M53', 'M54'].includes(k) && f.complete) ||
@@ -530,11 +557,10 @@ export function guideDetails(k: GuideKey, raw?: Facts) {
         add('Returning · net', pct(f.Rnet, f.obsR))
         add('Transition', pct(f.mid, f.obs))
         add('Back', pct(f.back, f.obs))
-        add('Tracking coverage', pct(f.obs, f.pilotSeconds))
         break
       case 'M23':
       case 'M30':
-        split('Final contacts mapped', f.last, f.pilotPoints)
+        split('Points won', a, b)
         break
       case 'M25':
         add('Pair time at net', pct(f.teamNet, 2 * f.obs))
@@ -552,7 +578,8 @@ export function guideDetails(k: GuideKey, raw?: Facts) {
         add('Opponents', n(f.otherMetres) + ' m')
         break
       case 'M41':
-        split('Tracked reply intervals', f.replyOK, f.reply)
+        add('Replying player', n(f.respM / f.replyOK) + ' m')
+        add('Partner', n(f.partM / f.replyOK) + ' m')
         break
       case 'M44':
       case 'M45':
@@ -583,7 +610,6 @@ export function guideDetails(k: GuideKey, raw?: Facts) {
           split(label, f['made_' + id], k === 'M53' ? f.finishes : f['shot_' + id])
         break
       case 'M56':
-        split('Located attempts', f.smH, f.shot_smash_H)
         for (const [id, l] of [
           ['front', '0–2 m'],
           ['net', '>2–4 m'],
@@ -602,9 +628,10 @@ export function guideDetails(k: GuideKey, raw?: Facts) {
           if (k === 'M36') add('Pair travel', n(f.teamMetres) + ' m')
           else add('Travel', n(f.metres) + ' m')
           add('Active time', n(f.fullT) + ' s')
-        } else if (spec.scope === 'court') add('Observed time', n(f.obs) + ' s')
+        }
     }
   return {
+    coverage: trackingCoverage(k, raw),
     calc: value === null ? '' : calc,
     breakdown,
     scope,

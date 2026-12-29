@@ -271,9 +271,14 @@ it('consolidates shot and pace views under player performance and keeps point re
   expect(button('Player performance').getAttribute('aria-pressed')).toBe('true')
   expect(button('Shot mix').getAttribute('aria-pressed')).toBe('true')
   expect(screen.queryByRole('button', {name:'Points & shots'})).toBeNull()
-  fireEvent.click(button('Movement & pace'))
-  expect(button('Movement & pace').getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(button('Rally pace'))
+  expect(button('Rally pace').getAttribute('aria-pressed')).toBe('true')
   expect(screen.queryByRole('region',{name:'Shot distribution'})).toBeNull()
+  const top = within(screen.getByRole('group',{name:'Match report sections'}))
+  fireEvent.click(top.getByRole('button',{name:'Movement load'}))
+  expect(button('Movement load').getAttribute('aria-pressed')).toBe('true')
+  expect(screen.queryByRole('group',{name:'Player performance sections'})).toBeNull()
+  expect(screen.queryByRole('group',{name:'Movement load sections'})).toBeNull()
   fireEvent.click(button('Point review'))
   expect(screen.getByText('1 point found')).toBeTruthy()
   expect(screen.queryByRole('button',{name:'Shot direction'})).toBeNull()
@@ -306,4 +311,38 @@ it('preserves point outcomes without inferring placement from a missing observat
   expect(left.getByText('Direction not recorded')).toBeTruthy()
   expect(left.getByText('1/1')).toBeTruthy()
   expect(left.queryByText('0%')).toBeNull()
+})
+
+it('restores the previous movement section as a top-level report tab', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({session:row})))
+  sessionStorage.setItem('pn-report-view:' + location.pathname, JSON.stringify({
+    tab:'Players', performanceTab:'movement', focusedPlayer:1,
+  }))
+  render(createElement(SavedScoutingReport,{matchId:'previous-movement'}))
+  expect(await screen.findByRole('button',{name:'Movement load', pressed:true})).toBeTruthy()
+  expect(screen.queryByRole('button',{name:'Movement & pace'})).toBeNull()
+})
+
+it('links to movement, keeps the selected player and separates full-match tracking from set load', async () => {
+  const initial = location.href
+  try {
+    history.replaceState(null,'','?section=movement&playerSlot=1')
+    const trackingFacts = players.map((_,i)=>({pilotMatches:1, pilotPoints:1, obs:10, net:i+1}))
+    render(createElement(SavedScoutingReport, {
+      matchId:'tracked', initialReport:{source:'video',session:row,canResume:false},trackingFacts,
+    }))
+    expect(await screen.findByRole('button',{name:'Movement load',pressed:true})).toBeTruthy()
+    expect(screen.getByRole('button',{name:'Load & density',pressed:true})).toBeTruthy()
+    fireEvent.click(screen.getByRole('button',{name:'Tracking metrics'}))
+    const picker=within(screen.getByRole('group',{name:'Tracking metrics player'}))
+    expect(picker.getByRole('button',{name:'Two',pressed:true})).toBeTruthy()
+    expect(screen.getByText('Full match · Two')).toBeTruthy()
+    fireEvent.click(picker.getByRole('button',{name:'One'}))
+    expect(screen.getByText('Full match · One')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button',{name:'Set 2'}))
+    expect(screen.queryByRole('region',{name:'Tracking metrics'})).toBeNull()
+    expect(screen.getByText(/Select Full match to see/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button',{name:'Full match'}))
+    expect(screen.getByText('Full match · One')).toBeTruthy()
+  } finally { history.replaceState(null,'',initial) }
 })
