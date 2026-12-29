@@ -12,7 +12,7 @@ import type { ReviewEvidence } from './data-quality'
 import type { ReviewAnnotations } from './review-annotations'
 import type { InitialReport } from './report-session'
 
-// Read-only release. The normal scout, totals, share routes and importer never read this list.
+// Read-only release. The season dashboard separately opts in to one digest.
 // Pin the exact reviewed version and the object whose entire contents matched the cut.
 const release = {
   // Operator accepted the best-supported readings for this exact digest.
@@ -50,7 +50,7 @@ export type ProvisionalDetails = {
   evidence: ReviewEvidence
 }
 
-// Only the signed-in match page calls this, after an authoritative empty scout read.
+// Used by the signed-in match page and the approved season projection.
 export async function provisionalReport(id: string, initial: InitialReport | undefined) {
   if (id !== release.match || initial !== null) return null
   const report = await loadResearch(id)
@@ -107,5 +107,5 @@ export async function provisionalReport(id: string, initial: InitialReport | und
     source: 'video', canResume: false,
     session: { players: c.players, document: view.document, revision: 2, updated_at: s.published },
   }
-  return { initialReport, details }
+  return { initialReport, details, digest: report.s.digest }
 }

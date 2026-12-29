@@ -1,0 +1,49 @@
+import type { HistoryMatch } from './data'
+import type { SessionRow } from './model'
+
+// Opt-in applies to this exact published revision only. A changed parent must
+// be reviewed again. Never turn arbitrary research rows into season sessions.
+export const seasonCredit = {
+  match: '15cb140c-58a4-4285-b8a4-cbc1f7318734',
+  digest: '118a295dba422e09d2657fd54f497f86cebc5d6c6903618285cdfce2b07e56fc',
+} as const
+
+export async function reviewedSeasonRow(
+  history: HistoryMatch[],
+  sessions: Pick<SessionRow, 'match_id' | 'manual'>[],
+): Promise<(SessionRow & {version: string}) | null> {
+  const id = seasonCredit.match
+  const match = history.find(m => m.id === id && !m.manual)
+  if (!match || match.status !== 'finished' || !match.date ||
+      sessions.some(s => s.match_id === id && !s.manual)) return null
+
+  // Reuse the report's validation of the archive, identities, score, video
+  // and tracking. Its SQL also checks both scout tables again before returning.
+  const { provisionalReport } = await import('../provisional-report')
+  const published = await provisionalReport(id, null)
+  if (!published || published.digest !== seasonCredit.digest) return null
+  const { session } = published.initialReport
+  if (match.playerIds.length !== 4 || session.players.some((p,i) => p.id !== match.playerIds[i])) return null
+
+  // Exclude low-confidence serve locations only from placement splits. Keep
+  // the server, return, point outcome and original replay document intact.
+  const document = structuredClone(session.document) as {
+    rallies: {point?: {opening?: Record<string, unknown>}; undone?: boolean}[]
+  }
+  const rallies = document.rallies.filter(r => r.point && !r.undone)
+  if (rallies.length !== published.details.evidence.coverage?.total) return null
+  for (const n of published.details.gaps) {
+    const point = rallies[n - 1]?.point
+    if (!point?.opening) return null
+    const opening = { ...point.opening }
+    delete opening.servePlacement
+    delete opening.bounceX
+    delete opening.bounceY
+    point.opening = opening
+  }
+  return {
+    ...session, document, match_id: id, manual: false, source: 'video',
+    date: match.date, tournament: match.tournament, round: match.round,
+    version: 'reviewed:' + published.digest,
+  }
+}
