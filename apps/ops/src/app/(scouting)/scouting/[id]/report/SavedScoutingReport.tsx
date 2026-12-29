@@ -55,6 +55,7 @@ export default function SavedScoutingReport({
   context = emptyContext,
   trackingFacts,
   initialReport,
+  manualBackup = false,
   provisional,
   initialMethodology = DEFAULT_METHODOLOGY,
 }: {
@@ -69,6 +70,7 @@ export default function SavedScoutingReport({
   context?: ReportContext;
   trackingFacts?: import("@/lib/scouting/intelligence/guide-facts").Facts[];
   initialReport?: InitialReport;
+  manualBackup?: boolean;
   provisional?: ProvisionalDetails;
 }) {
   const router = useRouter();
@@ -154,7 +156,7 @@ export default function SavedScoutingReport({
   }, [matchId, manual, liveReview, attempt, initialReport]);
   const data = useMemo(() => report ? reportView(report, context, methodology) : null, [report, context, methodology]);
   const [coverageOpen, setCoverageOpen] = useState(false);
-  const ultraVersion = provisional ? "1.4" : report && data?.finished && !manual && !liveReview ? scoutVersion(report) : undefined;
+  const ultraVersion = provisional || initialReport?.edition ? "1.4" : report && data?.finished && !manual && !liveReview ? scoutVersion(report) : undefined;
   const showQuality = canViewCoverage && !manual && !liveReview && data?.finished === true;
   const closeCoverage = canViewCoverage && coverageOpen ? () => setCoverageOpen(false) : undefined;
   const pbp = officialPoints(context),
@@ -249,7 +251,12 @@ export default function SavedScoutingReport({
             : data ? data.finished ? (provisional ? "Published" : "Scouted") : "Scouting in progress"
             : hasMatch ? pbp.length ? "PBP available · Not scouted" : "Official match · Not scouted" : ""}
         />
-          {comparisonAvailable && report && !manual && <Link className="ui-btn" data-variant="secondary" href={`/scouting/${matchId}/report?tab=ultra14`}>Compare with Ultra 1.4</Link>}
+          {comparisonAvailable && report && !manual && <>
+            {initialReport?.edition && <Link className="ui-btn" data-variant="secondary" href={`/scouting/${matchId}/report?tab=manual`}>Manual backup</Link>}
+            {manualBackup && <Link className="ui-btn" data-variant="secondary" href={`/scouting/${matchId}/report`}>Back to Match Detail</Link>}
+            <Link className="ui-btn" data-variant="secondary" href={`/scouting/${matchId}/report?tab=ultra14`}>{initialReport?.edition ? 'Compare versions' : 'Compare with Ultra 1.4'}</Link>
+            {!!initialReport?.edition?.unseen.length && <small>Serve contact times are estimated on points {initialReport.edition.unseen.join(', ')}. Placements are excluded for these serves.</small>}
+          </>}
         <ReportActions
           onCoverage={canViewCoverage && canExport ? () => setCoverageOpen(true) : undefined}
           settings={report && (

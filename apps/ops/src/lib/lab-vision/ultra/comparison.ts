@@ -74,7 +74,7 @@ export function parseComparison(id: string, raw: string): Comparison {
   return r
 }
 
-export async function checkComparison(r: Comparison) {
+export async function checkComparison(r: Pick<Comparison, 'matchId' | 'videoId' | 'updated' | 'revision' | 'players' | 'sets' | 'bytes' | 'duration'>) {
   const { rows } = await pgPool().query(
     `
     SELECT m.status, s.revision, s.updated_at, v.byte_size, v.duration_seconds,

@@ -1,3 +1,4 @@
+import { activeEditionIds } from '@/lib/scouting/approved-match-details'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import MethodologyGuide from '@/components/scouting/MethodologyGuide'
@@ -28,7 +29,7 @@ export default async function Page({
   const filters = catalogFilters(params)
   const { page, watchlist, watched, tournament, tournamentLabel } = filters
   const [catalog, options] = await Promise.all([
-    loadMatchCatalog(pgPool(), filters, user ?? {}, true).catch(() => null),
+    loadMatchCatalog(pgPool(), filters, user ?? {}, true, activeEditionIds).catch(() => null),
     matchOptions(pgPool(), filters).catch(() => null),
   ])
   // A bookmarked page can disappear after matches are corrected or removed.

@@ -1,4 +1,5 @@
 import 'server-only'
+import { selectEditions } from '../approved-match-details'
 import {pgPool} from '@/lib/db'
 import {convertSession,type Person,type SessionRow} from './model'
 import type {HistoryMatch} from './data'
@@ -30,6 +31,7 @@ export async function providerSummaries(scope:ProviderScope){
  from operator_scouting_sessions v join matches m on m.id=v.match_id left join tournaments t on t.id=m.tournament_id where v.match_id=ANY($1::uuid[]) and not exists(select 1 from operator_video_scouting_sessions x where x.match_id=v.match_id)`,[eligible])).rows as SessionRow[]:[]
  const rankPeers=(await db.query(`select id,country,category,ranking,avatar_url,name from players where upper(trim(country))=ANY($1::text[]) and category=ANY($2::text[]) and ranking>0`,[[...new Set(people.map(p=>p.country?.trim().toUpperCase()).filter(Boolean))],[...new Set(people.map(p=>p.category).filter(Boolean))]])).rows as Person[]
  const map=new Map(people.map(p=>[p.id,p]))
+ await selectEditions(rows)
  const matches=rows.flatMap(row=>{try{const m=convertSession(row,map);return m?[m]:[]}catch{return []}})
  return scope.players.map(p=>{
   const selected=matches.filter(m=>p.matches.includes(m.id))
