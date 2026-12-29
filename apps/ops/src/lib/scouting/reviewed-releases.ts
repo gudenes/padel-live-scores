@@ -16,6 +16,7 @@ type Release = {
   calls: Record<number, string>
   details: Record<number, string>
   obscured: number[]
+  verifiedWindowStarts?: readonly number[]
 }
 
 const r32: Release = {
@@ -62,6 +63,9 @@ const r16: Release = {
   manifest: "67bfde16a4dbda45a03d957a2d4261f9089433d9c97f3c46730b3486c3846a8f",
   revision: 1,
   points: 170,
+  // This frozen chart marked every window checked but omitted the gap field.
+  // Only these six windows have no reviewed service cut.
+  verifiedWindowStarts: [0, 1200, 1800, 2400, 3000, 5400],
   obscured: [16, 112, 123, 124, 144, 147, 150, 154],
   calls: {
     11: "Bautista drives down into Tapia at point blank range. A defensive deflection is possible but the body masks contact. No extra hit counted.",
@@ -95,3 +99,15 @@ const r16: Release = {
 }
 
 export const reviewedReleases: readonly Release[] = [r32, r16]
+
+// A localized interruption always wins. Never turn unknown coverage into
+// reviewed time for another revision, an unchecked segment or an explicit gap.
+export function reviewedWindow<T extends { start: number; checked?: boolean; gap?: boolean }>(
+  window: T, interrupted: boolean, release: Release,
+) {
+  if (interrupted) return { ...window, gap: true }
+  if (window.checked && window.gap == null && release.verifiedWindowStarts?.includes(window.start)) {
+    return { ...window, gap: false }
+  }
+  return window
+}
