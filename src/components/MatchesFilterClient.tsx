@@ -30,6 +30,8 @@ export interface MatchesFilterClientProps {
   /** ID of the wrapper div the server renders around all match nodes.
    *  Used as the root for visibility toggling. */
   contentVersion?: string
+  /** Active calendar day; changing it dismisses the transient LIVE hint. */
+  selectedIso?: string
   rootId: string
   /** Whether any match in the active day has status='live'/'on_court'.
    *  Drives the LIVE pill's pulse — when nothing is actually live we
@@ -60,6 +62,7 @@ export interface MatchesFilterClientProps {
 export default function MatchesFilterClient({
   rootId,
   contentVersion,
+  selectedIso,
   hasLiveMatches,
   hasLiveNow,
   isOnToday,
@@ -75,6 +78,12 @@ export default function MatchesFilterClient({
   const { filters, setFilters, reset, hydrated, activeCount } = useMatchesFilters()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [toastOpen, setToastOpen] = useState(false)
+  const [toastDay, setToastDay] = useState(selectedIso)
+  // Reset before rendering the new day, including programmatic navigation.
+  if (toastDay !== selectedIso) {
+    setToastDay(selectedIso)
+    setToastOpen(false)
+  }
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Ref on the LIVE pill so the LiveHint can anchor its fixed-position
   // popup to the button's screen coordinates. We can't use a plain
@@ -216,11 +225,30 @@ export default function MatchesFilterClient({
 
   // Mirror the dismiss timing on MatchCard's LateHintPill so the LIVE
   // hint feels like part of the same vocabulary.
+  const closeToast = useCallback(() => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = null
+    setToastOpen(false)
+  }, [])
+
   const showToast = useCallback(() => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
     setToastOpen(true)
-    toastTimerRef.current = setTimeout(() => setToastOpen(false), 4500)
-  }, [])
+    toastTimerRef.current = setTimeout(closeToast, 4500)
+  }, [closeToast])
+
+  useEffect(() => {
+    if (!toastOpen) return
+    const dismissOutside = (event: PointerEvent) => {
+      // Let the button's click handler close the hint without reopening it.
+      if (event.target instanceof Node && liveBtnRef.current?.contains(event.target)) return
+      closeToast()
+    }
+    // Capture sees taps even when another control stops propagation. Do not
+    // preventDefault: the tapped control must still perform its usual action.
+    document.addEventListener('pointerdown', dismissOutside, true)
+    return () => document.removeEventListener('pointerdown', dismissOutside, true)
+  }, [toastOpen, closeToast])
 
   useEffect(() => {
     return () => {
@@ -236,6 +264,10 @@ export default function MatchesFilterClient({
   //     first, then engage the filter so they land on real content.
   //   - Live exists and user is on today → just engage the filter.
   const handleToggleLive = useCallback(() => {
+    if (toastOpen) {
+      closeToast()
+      return
+    }
     if (liveActive) {
       setFilters({
         ...filters,
@@ -252,7 +284,7 @@ export default function MatchesFilterClient({
       ...filters,
       status: { live: true, upcoming: false, finished: false },
     })
-  }, [filters, liveActive, hasLiveNow, isOnToday, onGoToToday, setFilters, showToast])
+  }, [filters, liveActive, hasLiveNow, isOnToday, onGoToToday, setFilters, showToast, toastOpen, closeToast])
 
   return (
     <>
@@ -276,7 +308,7 @@ export default function MatchesFilterClient({
         title={t('liveToast.title')}
         subtitle={t('liveToast.sub')}
         anchorRef={liveBtnRef}
-        onClose={() => setToastOpen(false)}
+        onClose={closeToast}
       />
       <MatchesFilterSheet
         open={drawerOpen}
