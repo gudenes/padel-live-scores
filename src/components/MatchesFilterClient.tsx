@@ -79,8 +79,8 @@ export default function MatchesFilterClient({
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [toastOpen, setToastOpen] = useState(false)
   const [toastDay, setToastDay] = useState(selectedIso)
-  // Reset before rendering the new day, including programmatic navigation.
-  if (toastDay !== selectedIso) {
+  // Reset before rendering a new day or newly available live matches.
+  if (toastDay !== selectedIso || (toastOpen && hasLiveNow)) {
     setToastDay(selectedIso)
     setToastOpen(false)
   }
@@ -91,6 +91,7 @@ export default function MatchesFilterClient({
   // has `overflow: hidden` (it clips the horizontal day pills), which
   // would also clip the hint.
   const liveBtnRef = useRef<HTMLButtonElement | null>(null)
+  const liveHintRef = useRef<HTMLDivElement | null>(null)
   const [emptyAfterFilter, setEmptyAfterFilter] = useState(false)
   const lastFiltersRef = useRef<MatchesFilters | null>(null)
   const t = useTranslations('matches')
@@ -240,8 +241,11 @@ export default function MatchesFilterClient({
   useEffect(() => {
     if (!toastOpen) return
     const dismissOutside = (event: PointerEvent) => {
-      // Let the button's click handler close the hint without reopening it.
-      if (event.target instanceof Node && liveBtnRef.current?.contains(event.target)) return
+      // Preserve the hint through pointerup/click so its tap cannot hit a
+      // control underneath it. Both elements handle their own click dismissal.
+      if (event.target instanceof Node && (
+        liveBtnRef.current?.contains(event.target) || liveHintRef.current?.contains(event.target)
+      )) return
       closeToast()
     }
     // Capture sees taps even when another control stops propagation. Do not
@@ -308,6 +312,7 @@ export default function MatchesFilterClient({
         title={t('liveToast.title')}
         subtitle={t('liveToast.sub')}
         anchorRef={liveBtnRef}
+        hintRef={liveHintRef}
         onClose={closeToast}
       />
       <MatchesFilterSheet
@@ -368,12 +373,14 @@ function LiveHint({
   title,
   subtitle,
   anchorRef,
+  hintRef,
   onClose,
 }: {
   open: boolean
   title: string
   subtitle: string
   anchorRef: React.RefObject<HTMLButtonElement | null>
+  hintRef: React.RefObject<HTMLDivElement | null>
   onClose: () => void
 }) {
   // Two-state entry transition: render the hint in its off-screen
@@ -415,6 +422,7 @@ function LiveHint({
   const accent = '#FF4655'
   const node = (
     <div
+      ref={hintRef}
       role="status"
       aria-live="polite"
       onClick={(e) => {
