@@ -12,7 +12,7 @@ import type { ReviewEvidence } from './data-quality'
 import type { ReviewAnnotations } from './review-annotations'
 import type { InitialReport } from './report-session'
 
-import { reviewedReleases } from './reviewed-releases'
+import { reviewedReleases, reviewedWindow } from './reviewed-releases'
 
 export type ProvisionalDetails = {
   notes: ReviewAnnotations
@@ -79,10 +79,10 @@ export async function provisionalReport(id: string, initial: InitialReport | und
   const evidenceChart = {
     ...c,
     points: c.points.map((p, i) => gaps.includes(i + 1) ? { ...p, incomplete: true } : p),
-    windows: c.windows?.map(w => gaps.some(n => {
+    windows: c.windows?.map(w => reviewedWindow(w, gaps.some(n => {
       const p = c.points[n - 1]
       return !p.incomplete && p.start >= w.start && p.start < w.end
-    }) ? { ...w, gap: true } : w),
+    }), release)),
   }
   const coverage = ultraCoverage(evidenceChart, b.held, { accepted: b.held, obscuredServes: gaps })
   if (!coverage.review?.gapsLocated || coverage.review.openEndings ||
