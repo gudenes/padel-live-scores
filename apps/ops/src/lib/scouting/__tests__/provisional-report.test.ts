@@ -8,10 +8,11 @@ vi.mock('@/lib/lab-vision/ultra/standard14', () => ({}))
 vi.mock('@/lib/lab-vision/ultra/tracking-predecessor', () => ({}))
 vi.mock('@/lib/match-video-storage', () => ({}))
 
-const id = '15cb140c-58a4-4285-b8a4-cbc1f7318734'
-describe('Provisional regular match view', () => {
+import { reviewedReleases } from '../reviewed-releases'
+describe.each(reviewedReleases)('Reviewed regular match $match', ({ match: id }) => {
   it('only considers an explicitly released ID with an authoritative empty scout read', async () => {
-    expect(await provisionalReport('0d298c57-6016-40f0-9ba3-25c766d8273e', null)).toBeNull()
+    vi.mocked(loadResearch).mockClear()
+    expect(await provisionalReport('unlisted', null)).toBeNull()
     expect(await provisionalReport(id, undefined)).toBeNull()
     for (const source of ['admin','video'] as const) {
       expect(await provisionalReport(id, { source, canResume: false, session: {

@@ -12,35 +12,7 @@ import type { ReviewEvidence } from './data-quality'
 import type { ReviewAnnotations } from './review-annotations'
 import type { InitialReport } from './report-session'
 
-// Read-only release. The season dashboard separately opts in to one digest.
-// Pin the exact reviewed version and the object whose entire contents matched the cut.
-const release = {
-  // Operator accepted the best-supported readings for this exact digest.
-  // Keep the original held list and independent quality evidence intact.
-  calls: {
-    4: 'Possible Tapia touch near his shin',
-    12: 'Pressure on Guichard’s lob was difficult to judge',
-    21: 'Possible Blanqué touch at his feet',
-    32: 'Tapia may have reached the ball after the second bounce',
-    41: 'Blanqué and Guichard’s rackets overlap',
-    69: 'Possible Guichard touch on Tapia’s smash',
-    72: 'The second bounce is difficult to see',
-    93: 'Possible Guichard touch in the corner',
-    97: 'Blanqué’s racket and body overlap',
-    120: 'Tapia may have touched the ball before the second bounce',
-  } as Record<number, string>,
-  details: { 35: 'Racket side unknown on the final shot' } as Record<number, string>,
-  match: '15cb140c-58a4-4285-b8a4-cbc1f7318734',
-  digest: '118a295dba422e09d2657fd54f497f86cebc5d6c6903618285cdfce2b07e56fc',
-  freeze: '76d388dc0799dc553997a297eb3ca404f5f79d049d605e28e018e4d8319d707c',
-  video: '62d5ce03-a624-5959-bc9a-47ba19f73611',
-  source: '0a5b383d4973fb1d1aa170f0a75f965498d3cef17d690644dd94855b7c37ebf5',
-  etagHash: '6dcaf8a470861c7a08602c2d68ed8e42d627cfcb36e614e024e089e0f8d7c978',
-  bytes: 1539203340,
-  job: '6f3481c3-a0e1-5b50-b1f5-5c7b53c4e9c5',
-  setup: '2f50c77f466f637d1676f24b2bf5d3691732f4de124ea060fd7db2cc4c236d4e',
-  manifest: 'bb72504531de2a5ebaa5e246afa8d7310df741c3c90863e9313154921304418b',
-}
+import { reviewedReleases } from './reviewed-releases'
 
 export type ProvisionalDetails = {
   notes: ReviewAnnotations
@@ -52,12 +24,13 @@ export type ProvisionalDetails = {
 
 // Used by the signed-in match page and the approved season projection.
 export async function provisionalReport(id: string, initial: InitialReport | undefined) {
-  if (id !== release.match || initial !== null) return null
+  const release = reviewedReleases.find(r => r.match === id)
+  if (!release || initial !== null) return null
   const report = await loadResearch(id)
   if (!report || report.s.digest !== release.digest || report.b.freeze !== release.freeze ||
       !report.s.provisional || !report.b.provisional) return null
   const { c, b, s } = report
-  if (c.matchId !== id || c.source.sha256 !== release.source || c.points.length !== 129) return null
+  if (c.matchId !== id || c.source.sha256 !== release.source || c.points.length !== release.points) return null
   const { rows } = await pgPool().query(`
     SELECT m.status, v.object_key, v.byte_size, v.duration_seconds, j.setup,
       j.result->'viewer'->'manifest' AS manifest,
@@ -88,7 +61,12 @@ export async function provisionalReport(id: string, initial: InitialReport | und
   if (!same(prior.scoreCheckpoints, view.scoreCheckpoints) || !same(prior.ledger, view.ledger) ||
       !same(prior.review, view.review) || !same(view.sets, row.sets) || view.score.phase !== 'finished') return null
   if (!c.points.every(p => p.ending.evidence && p.start >= 0 && p.end > p.start && p.end <= c.source.duration)) return null
-  const gaps = c.points.flatMap((p, i) => p.incomplete ? [i + 1] : [])
+  const gaps = release.obscured
+  const reviewed = new Set([...Object.keys(release.calls).map(Number), ...Object.keys(release.details).map(Number), ...gaps])
+  if (reviewed.size !== b.held.length || new Set(b.held).size !== reviewed.size ||
+      b.held.some(n => !reviewed.has(n) || !c.points[n - 1]) ||
+      gaps.some(n => c.points[n - 1]?.contacts[0]?.shot !== 'serve') ||
+      c.points.some((p, i) => p.incomplete && !gaps.includes(i + 1))) return null
   const notes: ReviewAnnotations = {}
   for (const n of b.held) {
     const call = release.calls[n]
@@ -96,9 +74,20 @@ export async function provisionalReport(id: string, initial: InitialReport | und
     if (!call && !detail) return null
     notes[n] = { call, detail }
   }
-  // This digest has an accepted ruling for every held point. Its three
-  // incomplete openings are estimates, even though the archive has labels.
-  const coverage = ultraCoverage(c, b.held, { accepted: b.held, obscuredServes: gaps })
+  // Some older charts record broadcast cuts on the serve instead of the point.
+  // Localize those reviewed cuts for quality scoring without changing the freeze.
+  const evidenceChart = {
+    ...c,
+    points: c.points.map((p, i) => gaps.includes(i + 1) ? { ...p, incomplete: true } : p),
+    windows: c.windows?.map(w => gaps.some(n => {
+      const p = c.points[n - 1]
+      return !p.incomplete && p.start >= w.start && p.start < w.end
+    }) ? { ...w, gap: true } : w),
+  }
+  const coverage = ultraCoverage(evidenceChart, b.held, { accepted: b.held, obscuredServes: gaps })
+  if (!coverage.review?.gapsLocated || coverage.review.openEndings ||
+      coverage.review.completePoints + gaps.length !== release.points ||
+      coverage.rows[0].missing.length || coverage.rows[1].missing.length) return null
   const details: ProvisionalDetails = {
     held: b.held, gaps, notes,
     jobId: release.job,
@@ -107,7 +96,7 @@ export async function provisionalReport(id: string, initial: InitialReport | und
   }
   const initialReport: InitialReport = {
     source: 'video', canResume: false,
-    session: { players: c.players, document: view.document, revision: 2, updated_at: s.published },
+    session: { players: c.players, document: view.document, revision: release.revision, updated_at: s.published },
   }
   // The replay keeps positive tags only. Preserve explicit negative decisions
   // separately for the reviewed season projection, keyed by point and player.

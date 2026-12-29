@@ -3,16 +3,21 @@ import type { SessionRow } from './model'
 
 // Opt-in applies to this exact published revision only. A changed parent must
 // be reviewed again. Never turn arbitrary research rows into season sessions.
-export const seasonCredit = {
+export const seasonCredits = [{
   match: '15cb140c-58a4-4285-b8a4-cbc1f7318734',
   digest: '118a295dba422e09d2657fd54f497f86cebc5d6c6903618285cdfce2b07e56fc',
-} as const
+}, {
+  match: '0d298c57-6016-40f0-9ba3-25c766d8273e',
+  digest: '4a376c5398d7b01392efc3c975b7b560bf07fb8b9a160e3a86bb368bc47c1d8b',
+}] as const
 
 export async function reviewedSeasonRow(
+  id: string,
   history: HistoryMatch[],
   sessions: Pick<SessionRow, 'match_id' | 'manual'>[],
 ): Promise<(SessionRow & {version: string}) | null> {
-  const id = seasonCredit.match
+  const seasonCredit = seasonCredits.find(r => r.match === id)
+  if (!seasonCredit) return null
   const match = history.find(m => m.id === id && !m.manual)
   if (!match || match.status !== 'finished' || !match.date ||
       sessions.some(s => s.match_id === id && !s.manual)) return null

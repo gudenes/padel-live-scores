@@ -4,7 +4,7 @@ import { pgPool } from '@/lib/db'
 import { convertSession, type Person, type Match, type SessionRow } from './model'
 import { cache, type Projections, type Snapshot } from './cache'
 import { directory } from './directory'
-import { reviewedSeasonRow, seasonCredit } from './reviewed-season'
+import { reviewedSeasonRow, seasonCredits } from './reviewed-season'
 import { currentSeason } from './season'
 import { DEFAULT_METHODOLOGY } from '../methodology'
 
@@ -154,13 +154,15 @@ async function load(previous: Projections) {
   // An unavailable reviewed release must not hide other players or leave
   // the next refresh pinned to a snapshot missing an eligible match.
   let retryRelease = false
-  try {
-    const reviewed = await reviewedSeasonRow(history, rows)
-    if (reviewed) rows.push(reviewed)
-    else if (history.some(m => m.id === seasonCredit.match && !m.manual) &&
-      !rows.some(r => r.match_id === seasonCredit.match && !r.manual)) retryRelease = true
-  } catch {
-    retryRelease = true
+  for (const { match: id } of seasonCredits) {
+    try {
+      const reviewed = await reviewedSeasonRow(id, history, rows)
+      if (reviewed) rows.push(reviewed)
+      else if (history.some(m => m.id === id && !m.manual) &&
+        !rows.some(r => r.match_id === id && !r.manual)) retryRelease = true
+    } catch {
+      retryRelease = true
+    }
   }
   const projections: Projections = new Map()
   const pilot = pilotLookup()
