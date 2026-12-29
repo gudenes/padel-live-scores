@@ -6,6 +6,7 @@ import { libraryDuration } from '@/lib/scouting/match-duration'
 import { playerProfileHref, tournamentMatchesHref } from '@/lib/scouting/navigation'
 import { librarySummary } from '@/lib/scouting/library-summary'
 import { canScout, type StaffUser } from '@/lib/scouting-permissions'
+import type { UltraVersion } from '@/lib/scouting/scout-version'
 import type { MatchCardRow } from './MatchCard'
 import type { CompactScoutingSummary } from './CompactMatchCard'
 import NavigationProgress from './NavigationProgress'
@@ -19,6 +20,7 @@ type TileRow = Omit<MatchCardRow, 'players'> & {
   game_results?: GameResult[] | null
   winner_pair?: number | null
   cardSummary?: CompactScoutingSummary
+  ultraVersion?: UltraVersion
   player_ids?: (string | null)[]
 }
 const rounds: Record<string, string> = {
@@ -110,6 +112,7 @@ export default function MatchTile({
       : summary.completed
         ? 'Scouted'
         : 'In progress'
+  const version = summary?.completed && !summary.failed ? r.ultraVersion : undefined
   const id = (p: TileRow['players'][number]) => (r.kind === 'private' ? p.existingPlayerId : p.id)
   const stats = matchBreakdown(sets, official.length ? r.game_results : null, !!swapped, !!finished)
   const duration = libraryDuration(r.duration)
@@ -159,6 +162,7 @@ export default function MatchTile({
       delay={Math.min(index, 8) * 28}
       stats={preview}
       hasScore={!!stats.length}
+      statusLabel={version ? label + ' · LabVision Ultra ' + version : label}
       status={
         <span className={css.scouted} data-done={summary?.completed}>
           {summary?.completed && (
@@ -175,6 +179,7 @@ export default function MatchTile({
             </svg>
           )}
           {label}
+          {version && <span className={css.version} title={'LabVision Ultra ' + version}>v{version}</span>}
         </span>
       }
       footer={

@@ -753,6 +753,22 @@
 .scouted[data-done='true'] {
   color: var(--lime-text);
 }
+.version {
+  display: inline-flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.94em;
+  font-weight: 700;
+  letter-spacing: 0;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--lime) 32%, var(--surface));
+}
+@container (max-width: 264px) {
+  .flipButton:has(.version) > svg {
+    display: none;
+  }
+}
 .tile footer :global(.ui-btn) {
   font-size: inherit;
   padding: 0 4px;
@@ -854,6 +870,16 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+}
+.scoutingPanel {
+  display: grid;
+  gap: 14px;
+  scroll-margin-block: 18px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scoutingPanel fieldset + fieldset {
+    animation: rise 0.22s var(--ease);
+  }
 }
 .filtersForm fieldset [aria-label='Gender'] button {
   flex: 1;

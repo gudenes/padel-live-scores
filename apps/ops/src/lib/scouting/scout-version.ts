@@ -1,6 +1,7 @@
 import { videoUuid } from './match-video'
 
-export type UltraVersion = '1.2' | '1.3' | '1.4'
+export const ULTRA_VERSIONS = ['1.2', '1.3', '1.4'] as const
+export type UltraVersion = (typeof ULTRA_VERSIONS)[number]
 
 // Read the version from the imported scouting document. Its numeric version
 // identifies the common video schema. A separate research run may be newer.
@@ -20,5 +21,5 @@ export function scoutVersion(report: {
   const first = doc?.rallies?.[0]?.start
   if (doc?.captureMode !== 'video' || !video || !videoUuid.test(video) ||
     !first?.documentId || !videoUuid.test(first.documentId) || first.videoId !== video) return
-  return (['1.2', '1.3', '1.4'] as const).find(v => doc.label === 'LabVision Ultra ' + v + ' / ' + first.documentId)
+  return ULTRA_VERSIONS.find(v => doc.label === 'LabVision Ultra ' + v + ' / ' + first.documentId)
 }

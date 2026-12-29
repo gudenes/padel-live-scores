@@ -92,8 +92,15 @@ export default function MatchControls({
     })
   }
   for (const key of Object.keys(labels) as (keyof typeof labels)[]) {
+    if (key === 'scouting' && f.scoutSource) continue
+    if (key === 'scoutSource' && f.ultra) continue
     const name = labels[key].find(([v]) => v === f[key])?.[1]
-    if (name) chips.push({ label: name, clear: { [key]: '' } })
+    if (name) {
+      const clear = key === 'ultra' || key === 'scoutSource'
+        ? { ultra: '', scoutSource: '', scouting: '' }
+        : { [key]: '' }
+      chips.push({ label: name, clear })
+    }
   }
   for (const key of ['tournamentLabel', 'tournamentQuery', 'date', 'scouter'] as const)
     if (f[key]) chips.push({ label: f[key], clear: { [key]: '' } })

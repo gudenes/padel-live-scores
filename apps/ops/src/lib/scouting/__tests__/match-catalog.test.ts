@@ -3,7 +3,7 @@ import {catalogFilters,catalogUrl,loadMatchCatalog,MATCH_PAGE_SIZE} from '../mat
 const row=(n:number,scouted=false)=>({match_id:String(n),kind:'match',has_scouting:scouted,players:[{id:'a',name:'Catalog A',avatar_url:'photo-a',country:'AR',ranking:3}]})
 describe('paginated match catalog',()=>{
  it('defaults to all matches and bounds malformed filter/page input',()=>{
-  expect(catalogFilters({})).toEqual({category:'',events:'',assistant:'',tournamentQuery:'',playerName:'',outcome:'',from:'',to:'',round:'',tournament:'',tournamentLabel:'',watchlist:'',watched:'',mine:'',player:'',league:'',q:'',status:'',kind:'',scouting:'',scouter:'',date:'',page:1})
+  expect(catalogFilters({})).toEqual({category:'',events:'',assistant:'',tournamentQuery:'',playerName:'',outcome:'',from:'',to:'',round:'',tournament:'',tournamentLabel:'',watchlist:'',watched:'',mine:'',player:'',league:'',q:'',status:'',kind:'',scouting:'',scoutSource:'',ultra:'',scouter:'',date:'',page:1})
   expect(catalogFilters({page:'-7',status:'injected',kind:['private'],scouting:'bogus',date:'anything'})).toMatchObject({page:1,status:'',kind:'',scouting:'',date:''})
   expect(catalogFilters({page:'99999999'}).page).toBe(100000)
  })
@@ -140,7 +140,83 @@ it('round-trips gender and distinct tournaments, discards unrecognised values an
  const result=await loadMatchCatalog({query} as any,filters,{},true)
  expect(result.total).toBe(255)
  expect(result.rows).toHaveLength(24)
- expect(query.mock.calls[0][1].slice(22)).toEqual(['women',[a,b]])
+ expect(query.mock.calls[0][1].slice(22)).toEqual(['women',[a,b],null,false])
  expect(query.mock.calls[0][1].slice(6,8)).toEqual([25,24])
  expect(result.hasNext).toBe(true)
+})
+
+describe('LabVision Ultra version', () => {
+ const documentId = '227f76d1-ecc2-4c63-b40b-8cfca89d2f81'
+ const videoId = 'e1551e02-b11c-4793-8527-b3e5e49a6116'
+ const original = {
+  captureMode: 'video', label: 'LabVision Ultra 1.4 / ' + documentId,
+  setup: { processedVideoId: videoId }, rallies: [{ start: { videoId, documentId } }],
+ }
+ const saved = { match_id: '0', source: 'video', revision: 1, original, kind: 'match',
+  players: [], phase: 'finished', saved_sets: [], document: null }
+
+ it('keeps only supported versions and discards incompatible filters', () => {
+  for (const ultra of ['1.2', '1.3', '1.4']) {
+   const url = new URL(catalogUrl(catalogFilters({ ultra }), { page: 2 }), 'https://local.test')
+   expect(url.searchParams.get('ultra')).toBe(ultra)
+  }
+  for (const params of [{ ultra: '1.5' }, { ultra: ['1.4'] }, { scouting: 'pending' },
+    { scouting: 'unscouted' }, { kind: 'private' }]) {
+   expect(catalogFilters({ ultra: '1.2', ...params }).ultra).toBe('')
+  }
+ })
+
+ it('verifies candidate IDs before pagination and never exposes identity metadata on cards', async () => {
+  const query = vi.fn()
+   .mockResolvedValueOnce({ rows: [saved, { ...saved, match_id: '1', original: { ...original, rallies: [] } }] })
+   .mockResolvedValueOnce({ rows: [{ ...row(0, true), match_count: 1 }] })
+   .mockResolvedValueOnce({ rows: [saved] })
+  const data = await loadMatchCatalog({ query } as any, catalogFilters({ ultra: '1.4', category: 'men' }))
+  expect(query.mock.calls[0][1]).toEqual(['LabVision Ultra 1.4 / %'])
+  expect(query.mock.calls[1][1].slice(22)).toEqual(['men', null, ['0'], false])
+  expect(data.rows[0].ultraVersion).toBe('1.4')
+  expect(data.rows[0]).not.toHaveProperty('original')
+  expect(data.total).toBe(1)
+ })
+
+ it('uses an empty ID list when no version matches and does not fall back to all matches', async () => {
+  const query = vi.fn().mockResolvedValue({ rows: [] })
+  const result = await loadMatchCatalog({ query } as any, catalogFilters({ ultra: '1.3' }))
+  expect(query.mock.calls[1][1][24]).toEqual([])
+  expect(result.total).toBe(0)
+ })
+
+ it('keeps ordinary browsing page-scoped and leaves unverified and unfinished reports unlabelled', async () => {
+  const query = vi.fn()
+   .mockResolvedValueOnce({ rows: [row(0, true), row(1, true), row(2, true)] })
+   .mockResolvedValueOnce({ rows: [saved, { ...saved, match_id: '1', revision: 2 },
+    { ...saved, match_id: '2', phase: 'playing' }] })
+  const data = await loadMatchCatalog({ query } as any, catalogFilters({}))
+  expect(query).toHaveBeenCalledTimes(2)
+  expect(data.rows.map(r => r.ultraVersion)).toEqual(['1.4', undefined, undefined])
+ })
+})
+
+describe('scouting source', () => {
+ it.each(['manual', 'ultra'])('filters %s across the full scouted cohort before pagination', async scoutSource => {
+  const query = vi.fn().mockResolvedValueOnce({ rows: [{ match_id: 'imported' }] }).mockResolvedValueOnce({ rows: [] })
+  const filters = catalogFilters({ scoutSource, page: '2' })
+  expect(filters.scouting).toBe('scouted')
+  const link = new URL(catalogUrl(filters, { page: 3 }), 'https://local.test')
+  expect(link.searchParams.get('scoutSource')).toBe(scoutSource)
+  await loadMatchCatalog({ query } as any, filters)
+  expect(query.mock.calls[0][0]).toContain("ilike 'LabVision Ultra %'")
+  expect(query.mock.calls[1][1].slice(24)).toEqual([['imported'], scoutSource === 'manual'])
+  expect(query.mock.calls[1][1][3]).toBe('scouted')
+  expect(query.mock.calls[1][1][7]).toBe(24)
+ })
+
+ it('keeps source and version compatible with each other and the scouting status', () => {
+  expect(catalogFilters({ ultra: '1.4' }).scoutSource).toBe('ultra')
+  expect(catalogFilters({ scoutSource: 'manual', ultra: '1.4' }).ultra).toBe('')
+  expect(catalogFilters({ scoutSource: 'other' }).scoutSource).toBe('')
+  expect(catalogFilters({ scouting: 'unscouted', scoutSource: 'manual' }).scoutSource).toBe('')
+  expect(catalogFilters({ kind: 'private', scoutSource: 'manual' }).scoutSource).toBe('manual')
+  expect(catalogFilters({ kind: 'private', scoutSource: 'ultra' }).scoutSource).toBe('')
+ })
 })
