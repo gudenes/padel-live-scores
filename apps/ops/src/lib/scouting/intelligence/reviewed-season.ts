@@ -16,7 +16,8 @@ export async function reviewedSeasonRow(
   history: HistoryMatch[],
   sessions: Pick<SessionRow, 'match_id' | 'manual'>[],
 ): Promise<(SessionRow & {version: string}) | null> {
-  const seasonCredit = seasonCredits.find(r => r.match === id)
+  const seasonCredit = seasonCredits.find(r => r.match === id) ??
+    (/^[0-9a-f-]{36}$/.test(id) ? (await (await import('../office-publication')).activeApproval(id))?.release : null)
   if (!seasonCredit) return null
   const match = history.find(m => m.id === id && !m.manual)
   if (!match || match.status !== 'finished' || !match.date ||
@@ -27,6 +28,12 @@ export async function reviewedSeasonRow(
   const { provisionalReport } = await import('../provisional-report')
   const published = await provisionalReport(id, null)
   if (!published || published.digest !== seasonCredit.digest) return null
+  return projectReviewedSeason(match,published)
+}
+
+export function projectReviewedSeason(match: HistoryMatch, published: NonNullable<Awaited<ReturnType<typeof import('../provisional-report').provisionalReport>>>): (SessionRow & {version: string}) | null {
+  const id = match.id
+  if (match.manual || match.status !== 'finished' || !match.date) return null
   const { session } = published.initialReport
   if (match.playerIds.length !== 4 || session.players.some((p,i) => p.id !== match.playerIds[i])) return null
 

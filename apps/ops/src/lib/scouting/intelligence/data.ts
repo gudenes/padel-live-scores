@@ -154,7 +154,12 @@ async function load(previous: Projections) {
   // An unavailable reviewed release must not hide other players or leave
   // the next refresh pinned to a snapshot missing an eligible match.
   let retryRelease = false
-  for (const { match: id } of seasonCredits) {
+  const released = new Set<string>(seasonCredits.map(r => r.match))
+  try {
+    const { officeMatchIds } = await import('../office-publication')
+    for (const id of await officeMatchIds()) released.add(id)
+  } catch { retryRelease = true }
+  for (const id of released) {
     try {
       const reviewed = await reviewedSeasonRow(id, history, rows)
       if (reviewed) rows.push(reviewed)

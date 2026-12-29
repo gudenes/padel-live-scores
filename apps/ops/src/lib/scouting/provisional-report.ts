@@ -12,7 +12,7 @@ import type { ReviewEvidence } from './data-quality'
 import type { ReviewAnnotations } from './review-annotations'
 import type { InitialReport } from './report-session'
 
-import { reviewedReleases, reviewedWindow } from './reviewed-releases'
+import { reviewedReleases, reviewedWindow, type Release } from './reviewed-releases'
 
 export type ProvisionalDetails = {
   notes: ReviewAnnotations
@@ -24,8 +24,18 @@ export type ProvisionalDetails = {
 
 // Used by the signed-in match page and the approved season projection.
 export async function provisionalReport(id: string, initial: InitialReport | undefined) {
-  const release = reviewedReleases.find(r => r.match === id)
-  if (!release || initial !== null) return null
+  if (initial !== null || !/^[0-9a-f-]{36}$/.test(id)) return null
+  let release = reviewedReleases.find(r => r.match === id)
+  if (!release) {
+    const { activeApproval } = await import('./office-publication')
+    release = (await activeApproval(id))?.release
+  }
+  return release ? verifyReviewedRelease(release) : null
+}
+
+// Internal preview and the published view share every archive, roster and media check.
+export async function verifyReviewedRelease(release: Release) {
+  const id = release.match
   const report = await loadResearch(id)
   if (!report || report.s.digest !== release.digest || report.b.freeze !== release.freeze ||
       !report.s.provisional || !report.b.provisional) return null
