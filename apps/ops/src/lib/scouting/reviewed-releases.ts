@@ -1,6 +1,6 @@
 // Allow only a reviewed archive paired with the verified video and tracking job.
 // The season rollup has its own explicit list of eligible archive digests.
-type Release = {
+export type Release = {
   match: string
   digest: string
   freeze: string
