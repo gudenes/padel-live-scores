@@ -861,3 +861,27 @@ it('replaces M16 in Rallies and retains the original metric in All 44', () => {
   click('All 44')
   expect(screen.getByRole('button',{name:'About Winners · 5–9'})).toBeTruthy()
 })
+
+it('sorts rally headers highest first, reverses direction and shows the active column', () => {
+  const onSort = vi.fn()
+  const guide = {points: 10, complete: 10, completeW: 7, b4: 10, b4W: 7, own: 40, direct: 3}
+  const sample = {...rows[0], summary:{...rows[0].summary, guide}}
+  const table = (sort: string) => createElement(PlayerMetrics, {...props, rows:[sample], onSort, sort:parseDirectorySort(sort)})
+  const view = render(table('scouted'))
+  click('Guide')
+  click('Rallies')
+  expect(screen.getAllByRole('button',{name:/Sort by Pair win rate ·/})).toHaveLength(6)
+  click('Sort by Pair win rate · 20+ shots, descending')
+  expect(onSort).toHaveBeenLastCalledWith('rallyWin20plus:desc')
+  view.rerender(table('rallyWin20plus:desc'))
+  expect(screen.getByText('20+ shots').closest('th')?.getAttribute('aria-sort')).toBe('descending')
+  expect(screen.getByRole('cell',{name:/20\+ shots · 10 of 10/}).getAttribute('data-sorted')).toBe('true')
+  click('Sort by Pair win rate · 20+ shots, ascending')
+  expect(onSort).toHaveBeenLastCalledWith('rallyWin20plus:asc')
+  view.rerender(table('rallyWin20plus:asc'))
+  expect(screen.getByText('20+ shots').closest('th')?.getAttribute('aria-sort')).toBe('ascending')
+  click('Sort by Pair win rate · Complete rallies, descending')
+  expect(onSort).toHaveBeenLastCalledWith('rallyWinAll:desc')
+  click('All 44')
+  expect(screen.getByText(/Sorted by Pair win rate · 20\+ shots/)).toBeTruthy()
+})
