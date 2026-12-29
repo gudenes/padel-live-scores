@@ -242,9 +242,6 @@ export default function SavedScoutingReport({
             : data ? data.finished ? (provisional ? "Published" : "Scouted") : "Scouting in progress"
             : hasMatch ? pbp.length ? "PBP available · Not scouted" : "Official match · Not scouted" : ""}
         />
-          {provisional && data?.finished && !loading && !error && (
-            <small className={layout.seasonExclusion}>Excluded from season totals</small>
-          )}
           {comparisonAvailable && report && !manual && <Link className="ui-btn" data-variant="secondary" href={`/scouting/${matchId}/report?tab=ultra14`}>Compare with Ultra 1.4</Link>}
         <ReportActions
           onCoverage={canViewCoverage && canExport ? () => setCoverageOpen(true) : undefined}
