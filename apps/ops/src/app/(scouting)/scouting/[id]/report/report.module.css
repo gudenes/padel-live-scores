@@ -424,23 +424,4 @@
   }
 }
 
-.provisional {
-  border: 1px solid var(--border, #dedbd0);
-  border-left: 3px solid var(--border, #dedbd0);
-  border-radius: 12px;
-  padding: 12px 16px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-.provisional div {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-}
-.provisional a { margin-inline-start: auto; text-decoration: underline; }
-.provisional p { margin: 4px 0 0; color: var(--text-2); }
-
-.provisional summary { cursor: pointer; margin-top: 4px; font-weight: 600; }
-.provisional ul { margin: 6px 0; padding-inline-start: 20px; }
-.provisional li { margin-block: 3px; }
+.seasonExclusion { font-size: 12px; color: var(--text-2); }

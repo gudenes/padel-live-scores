@@ -731,6 +731,9 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                         {chosen.outcome==="net_post"?"Net-post violation":chosen.outcome.replace("_", " ")} ·{" "}
                         {chosen.lastContact?"Last shot by "+name(data.players[chosen.lastContact.player])+" · "+shots[chosen.lastContact.shot]:shots[chosen.shot] ?? "Stroke not recorded"}{chosen.side&&` · ${chosen.side}`}{chosen.returnType&&` · ${returnTypes[chosen.returnType]}`}{chosen.returnFailure&&` · ${returnFailures[chosen.returnFailure]}`}
                       </div>
+                      {provisional?.notes[chosen.number]?.detail && (
+                        <small>{annotationText(provisional.notes[chosen.number])}</small>
+                      )}
                       {chosen.opening&&<details>
                         <summary>Serve &amp; return</summary>
                         {Object.entries(chosen.opening).map(([key,value])=><p key={key}><b>{openingLabels[key][0]}</b> · {openingName(String(value))}</p>)}
@@ -798,7 +801,7 @@ export function MatchInsightsView({ data, onScopeChange, onCloseCoverage, qualit
                         title={canReplayPoint(p)?`Review point ${p.number} in the video`:`View point ${p.number} details`}
                         key={p.id}
                       >
-                        <b>#{p.number}{provisional?.notes[p.number] && <span title={annotationText(provisional.notes[p.number])} aria-label={annotationText(provisional.notes[p.number])}> {provisional.notes[p.number].call ? '⚑' : 'ⓘ'}</span>}</b>
+                        <b>#{p.number}{provisional?.notes[p.number]?.detail && <span title={annotationText(provisional.notes[p.number])} aria-label={annotationText(provisional.notes[p.number])}> ⓘ</span>}</b>
                         <span>
                           {p.player === null
                             ? "Unclassified"
