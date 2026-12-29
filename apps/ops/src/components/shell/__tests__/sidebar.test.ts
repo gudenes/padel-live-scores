@@ -141,3 +141,10 @@ it.each([false, true])('reveals the invitation only after five recent logo taps 
   expect(dialog.open).toBe(false)
   expect(screen.getByRole('navigation').dataset.compact).toBe(String(compact))
 })
+
+it.each([false, true])('only shows Scouting Office in the admin menu (scoped=%s)', (scoped) => {
+  render(createElement(AppShell, { ...page, scoped }))
+  const office = screen.queryByRole('link', { name: 'Scouting Office' })
+  if (scoped) expect(office).toBeNull()
+  else expect(office?.getAttribute('href')).toBe('/office')
+})
