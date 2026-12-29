@@ -1,4 +1,5 @@
 'use client';
+import {annotationText} from '@/lib/scouting/review-annotations';
 import type {SharedVideoState} from '@/lib/scouting/use-shared-video';
 import {linkedPlayers} from '@/lib/scouting/tracking-roster';
 import {filterMappedShots} from '@/lib/scouting/shot-map-filters';
@@ -37,7 +38,10 @@ type VideoReviewData = Pick<ReportView,'players'|'sets'|'meta'|'videoUrl'|'repla
 };
 export default function VideoReview({data,scope,readOnly=false,initialPointId,reviewContext,movementTime,sharedVideo}:{sharedVideo?:SharedVideoState;data:VideoReviewData;scope:string;readOnly?:boolean;initialPointId?:string|null;reviewContext?:ReviewContext;movementTime?:number|null;movementPlayer?:string|null}){
  const provisional=reviewContext?.provisional;
- const flag=(n:number)=>provisional?.gaps.includes(n)?' · Flagged, serve obscured':provisional?.held.includes(n)?' · Flagged':'';
+ const flag=(n:number)=>{
+   const note=provisional?.notes[n];
+   return (note?.call?' · Judgment call':'')+(note?.detail?' · '+note.detail:'');
+ };
  const [analysisOpen,setAnalysisOpen]=useState(false);
  const [courtView,setCourtView]=useState<'shots'|'time'|'sprints'>('shots');
  const [filtersOpen,setFiltersOpen]=useState(true);
@@ -220,12 +224,12 @@ export default function VideoReview({data,scope,readOnly=false,initialPointId,re
  <button className="ui-btn" aria-label="Previous matching point" disabled={index<=0} onClick={()=>choose(filtered[index-1].id)}><ArrowLeft/></button>
  <select aria-label="Select point to review" value={selected??''} onChange={e=>choose(e.target.value)}>
  {!chosen&&<option value="">Select a point</option>}
- {chosen&&index<0&&<option value={chosen.id}>Point {chosen.number} · Set {chosen.before.sets.length} · Outside filters</option>}
+ {chosen&&index<0&&<option value={chosen.id}>Point {chosen.number} · Set {chosen.before.sets.length} · Outside filters{flag(chosen.number)}</option>}
  {filtered.map(p=><option key={p.id} value={p.id}>Point {p.number} · Set {p.before.sets.length} · {outcomes[p.outcome]??p.outcome}{flag(p.number)}</option>)}
  </select>
  <button className="ui-btn" aria-label="Next matching point" disabled={!filtered.length||index>=filtered.length-1} onClick={()=>choose(filtered[index+1].id)}><ArrowRight/></button>
  </div>
- {chosen&&<><span className="vr-media-point-score">{pointScore(chosen).split(' · ').slice(1).join(' · ')}{flag(chosen.number)}</span>
+ {chosen&&<><span className="vr-media-point-score">{pointScore(chosen).split(' · ').slice(1).join(' · ')}</span>
  </>}
  <button className="ui-btn vr-save-moment-primary" data-variant="primary" disabled={!playbackReady||!chosen||!momentsReady} aria-label={savedNotice?'Moment saved':'Save moment'} aria-haspopup="dialog" onClick={openMoment}><span role="status" className="vr-save-label">{savedNotice?<><CheckCircle key={savedNotice} className="vr-save-check"/>Saved</>:<>☆ Save moment</>}</span></button><div className="vr-mode"><button className="ui-btn" data-variant={mode==='full'?'primary':'default'} aria-pressed={mode==='full'} onClick={()=>setMode('full')}>Full video</button><button className="ui-btn" data-variant={mode==='continuous'?'primary':'default'} aria-pressed={mode==='continuous'} disabled={!playbackReady||!skipWindows.length} title="Skip gaps using available match analysis. Automatically selected sections may need review." onClick={()=>{setClipEnd(null);setMode('continuous')}}>Skip dead time</button><button className="ui-btn" data-variant={mode==='loop'?'primary':'default'} aria-pressed={mode==='loop'} disabled={!playbackReady||!range} onClick={()=>{setMode('loop');if(range)seek(range.start)}}>Rally loop</button></div>{mode==='continuous'&&savings&&<div className="vr-time-saved" role="status" title={`Estimated at normal speed: ${shortDuration(duration)} full video, ${shortDuration(savings.retained)} retained. Automatically selected sections may include replays.`}><span className="vr-savings-percent">−{savings.percent}%</span><span><strong>{shortDuration(savings.saved)} saved</strong><small>{shortDuration(savings.retained)} to review · estimated</small></span></div>}<details className="vr-media-more"><summary aria-label="More video tools" title="More video tools">•••</summary><div className="vr-coaching-bar vr-playback"><div className="vr-court-toolbar-host" ref={setCourtTools}/>{source&&<a href={source.url} target="_blank" rel="noreferrer">Open original video</a>}{chosen&&<details className="vr-media-point-details"><summary>Point details</summary><div>
  <strong>{chosen.player!==null?data.players[chosen.player].shortName:'Unclassified point'}</strong>
@@ -235,6 +239,8 @@ export default function VideoReview({data,scope,readOnly=false,initialPointId,re
  {!!chosen.outsideRecoveryBy?.length&&<span>Outside recovery: {chosen.outsideRecoveryBy.map(i=>data.players[i].shortName).join(', ')}</span>}
  {range&&<span>{timeLabel(range.start)} – {timeLabel(range.end)} · includes 3s before / after</span>}
  </div></details>}</div></details>
+ {chosen && provisional?.notes[chosen.number] &&
+   <span className="vr-point-note">{annotationText(provisional.notes[chosen.number])}</span>}
  </div>
 
 {analysisPlayback&&published.result&&hostedVideo?.id===published.result.videoId&&(!localFile||(localFile.name===hostedVideo.name&&localFile.size===hostedVideo.size))?<LabVisionMiniature rallies={all} key={published.result.id+':'+(localFile?.url??hostedVideo.id)} result={trackingResult} overlayToolbarHost={overlayCourtTools} clock={clock} onSeek={seek} toolbarHost={courtTools}/>:localPilot&&activeSource==='local'&&!hostedVideo&&localFile&&location.pathname.includes('53969a2c-431f-4ccc-a0e0-fc4cc84bcdfa')&&<LabVisionMiniature key={localFile.url} clock={clock} onSeek={seek} toolbarHost={courtTools}/>}
@@ -246,7 +252,7 @@ export default function VideoReview({data,scope,readOnly=false,initialPointId,re
  {localPilot&&!readOnly&&<details className="vr-video-setup"><summary>Video setup</summary><div className="vr-local-upload"><label className="ui-btn">Choose local video<input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>{const file=e.target.files?.[0];if(!file)return;setSourceChoice('local');setAnalysisSetup(null);setUploadFile(file);setLocalFile({url:URL.createObjectURL(file),name:file.name,size:file.size});setVideoStart(location.pathname.includes("53969a2c-431f-4ccc-a0e0-fc4cc84bcdfa")?18881:0);setDuration(0);setMode('continuous');setCommand({time:0,serial:0,play:false});setClock(0);setError('');setConnecting(false);e.target.value=''}}/></label><span>{localFile?.name??'Video stays on this computer'}</span>{localFile&&<label>Original broadcast time at video start <input className="ui-input" aria-label="Broadcast offset in seconds" type="number" min="0" step="0.1" value={videoStart} onChange={e=>setVideoStart(Math.max(0,Number(e.target.value)||0))}/><small>{timeLabel(videoStart)} · seconds; adjusts scouting timestamps only</small></label>}</div></details>}
 </details>
  </aside>}</div>
- <section className="vr-rallies"><div className="vr-section-head"><h3>Matching rallies · {filtered.length}</h3><span>Choose any point to review</span></div>{!filtered.length?<p>{all.length?'No points match these filters. Try another player or outcome.':'Saved scouting points will appear here.'}</p>:<div className="vr-filmstrip">{filtered.map(p=><button className="ui-btn vr-rally" data-variant="ghost" aria-pressed={selected===p.id} onClick={()=>choose(p.id)} key={p.id}><div className="vr-rally-image">{p.player!==null&&<img loading="lazy" src={data.players[p.player].avatar} alt=""/>}<span>{p.start===null?'No timestamp':duration>0&&(p.start<0||p.start>=duration)?'Outside this video':timeLabel(p.start)}</span></div><b>Point {p.number} · Set {p.before.sets.length}{provisional?.held.includes(p.number)&&" · ⚑"}</b><span>{outcomes[p.outcome]??p.outcome}</span><small>{p.player!==null?data.players[p.player].shortName:'Unclassified'} · {p.before.currentGame.a}–{p.before.currentGame.b}</small></button>)}</div>}<p className="vr-note">Player portraits identify each rally. Video frame thumbnails are not available in the saved scouting.</p></section>
+ <section className="vr-rallies"><div className="vr-section-head"><h3>Matching rallies · {filtered.length}</h3><span>Choose any point to review</span></div>{!filtered.length?<p>{all.length?'No points match these filters. Try another player or outcome.':'Saved scouting points will appear here.'}</p>:<div className="vr-filmstrip">{filtered.map(p=><button className="ui-btn vr-rally" data-variant="ghost" aria-pressed={selected===p.id} onClick={()=>choose(p.id)} key={p.id}><div className="vr-rally-image">{p.player!==null&&<img loading="lazy" src={data.players[p.player].avatar} alt=""/>}<span>{p.start===null?'No timestamp':duration>0&&(p.start<0||p.start>=duration)?'Outside this video':timeLabel(p.start)}</span></div><b>Point {p.number} · Set {p.before.sets.length}{provisional?.notes[p.number]&&<span title={annotationText(provisional.notes[p.number])} aria-label={annotationText(provisional.notes[p.number])}>{provisional.notes[p.number].call?' ⚑':' ⓘ'}</span>}</b><span>{outcomes[p.outcome]??p.outcome}</span><small>{p.player!==null?data.players[p.player].shortName:'Unclassified'} · {p.before.currentGame.a}–{p.before.currentGame.b}</small></button>)}</div>}<p className="vr-note">Player portraits identify each rally. Video frame thumbnails are not available in the saved scouting.</p></section>
 
  <dialog ref={momentDialog} className="vr-moment-dialog" aria-labelledby="save-moment-title">
  <form onSubmit={saveMoment}>

@@ -1,5 +1,5 @@
 /** Read access follows the report visitor cookie's existing path. */
-export type MatchReviewContext = {matchId:string;manual:boolean;reportRevision?:number;provisional?:{jobId:string;held:number[];gaps:number[]};shareToken?:string}
+export type MatchReviewContext = {matchId:string;manual:boolean;reportRevision?:number;provisional?:{notes:import('./review-annotations').ReviewAnnotations;jobId:string;held:number[];gaps:number[]};shareToken?:string}
 export function sharedReportDataBase(token:string){
  return `${token.length===22?'/s/':'/shared/report/'}${encodeURIComponent(token)}/data`
 }
