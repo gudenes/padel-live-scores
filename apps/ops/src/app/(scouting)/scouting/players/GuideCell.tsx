@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useLayoutEffect, useRef, useId, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { guide, guideDetails, tracking, type GuideKey } from '@/lib/scouting/intelligence/guide-metrics'
 import type { PlayerSummary } from '@/lib/scouting/intelligence/player-metrics'
@@ -71,6 +71,18 @@ export function GuideContent({
   )
 }
 export function GuideCell({ row, column, text }: { row: Row; column: GuideKey; text: string }) {
+  return <MetricTooltip detail={<GuideContent column={column} row={row} />}>{text}</MetricTooltip>
+}
+
+export function MetricTooltip({
+  children,
+  detail,
+  className = tip.value,
+}: {
+  children: ReactNode
+  detail: ReactNode
+  className?: string
+}) {
   const [show, set] = useState(false)
   const anchor = useRef<HTMLSpanElement>(null),
     panel = useRef<HTMLDivElement>(null),
@@ -110,11 +122,11 @@ export function GuideCell({ row, column, text }: { row: Row; column: GuideKey; t
       window.removeEventListener('scroll', hide, true)
       window.removeEventListener('resize', hide)
     }
-  }, [show, column, row])
+  }, [show, detail])
   return (
     <span
       ref={anchor}
-      className={tip.value}
+      className={className}
       tabIndex={0}
       aria-describedby={show ? id : undefined}
       onFocus={() => set(true)}
@@ -126,7 +138,7 @@ export function GuideCell({ row, column, text }: { row: Row; column: GuideKey; t
       }}
       onMouseLeave={close}
     >
-      {text}
+      {children}
       {show &&
         createPortal(
           <div
@@ -135,7 +147,7 @@ export function GuideCell({ row, column, text }: { row: Row; column: GuideKey; t
             role="tooltip"
             className={tip.card + ' ' + tip.detail + ' ' + tip.cellCard}
           >
-            <GuideContent column={column} row={row} />
+            {detail}
           </div>,
           document.body,
         )}

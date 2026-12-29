@@ -1,0 +1,146 @@
+.bar {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.circuit > div {
+  min-width: 0;
+}
+.circuit button,
+.event > button {
+  font-size: 13px;
+  border-radius: 8px;
+  min-height: 40px !important;
+}
+.event > span,
+.tiers > span {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  color: var(--text-2);
+  font-weight: 550;
+  font-size: 12px;
+}
+.tiers {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.tiers button,
+.heading button {
+  font-size: 12px;
+  min-height: 31px !important;
+  border-radius: 8px;
+  padding: 0 10px;
+}
+.tiers button {
+  transition:
+    background 0.16s ease,
+    transform 0.16s ease;
+}
+.tiers button[aria-pressed='false'] {
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+}
+.tiers button:active {
+  transform: scale(0.97);
+}
+.event {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  margin-left: auto;
+}
+.event > button {
+  border: 1px solid var(--border);
+  width: 100%;
+  justify-content: space-between;
+}
+.event > button > span:first-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.event > button > span:last-child {
+  font-size: 18px;
+  color: var(--text-3);
+}
+.menu {
+  position: relative;
+  right: 0;
+  margin-top: 6px;
+  padding: 10px;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow: 0 12px 32px #17221c26;
+}
+.menu input {
+  width: 100%;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-app);
+  padding: 10px;
+  color: var(--text-1);
+}
+.menu input:focus {
+  outline: 2px solid var(--lime);
+  outline-offset: 1px;
+}
+.results {
+  max-height: min(38vh, 320px);
+  overflow: auto;
+  margin-top: 8px;
+  overscroll-behavior: contain;
+}
+.results button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: left;
+  width: 100%;
+  padding: 9px 10px;
+  height: auto;
+  white-space: normal;
+  gap: 3px;
+}
+.results button:hover {
+  background: var(--bg-app);
+}
+.results small,
+.results p {
+  font-size: 11px;
+  opacity: 0.72;
+  font-weight: 450;
+}
+.clear {
+  color: var(--text-2);
+}
+.content {
+  padding: 20px;
+  overflow: auto;
+  flex: 1;
+}
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 18px;
+  border-top: 1px solid var(--border);
+}
+.profile {
+  font-size: 12px;
+  max-width: 230px;
+  white-space: normal;
+}

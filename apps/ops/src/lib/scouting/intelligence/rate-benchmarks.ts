@@ -1,15 +1,17 @@
+import { rallyBands } from './rally-length'
 import { courtPosition } from './benchmarks'
 import { setOutcomes } from './directory-extras'
 import type { MetricKey } from './player-metrics'
 import type { Match, Person } from './model'
 
 type Counts = [number, number]
-type Pool = Partial<Record<MetricKey, Counts>>
+type BenchmarkKey = MetricKey | `rallyWins-${number}` | `rallyWinners-${number}` | 'completeWins'
+type Pool = Partial<Record<BenchmarkKey, Counts>>
 export type RateBenchmarks = Partial<
-  Record<MetricKey, { numerator: number; denominator: number; side?: 'left' | 'right' }>
+  Record<BenchmarkKey, { numerator: number; denominator: number; side?: 'left' | 'right' }>
 >
 
-function add(pool: Pool, key: MetricKey, n: number, d: number) {
+function add(pool: Pool, key: BenchmarkKey, n: number, d: number) {
   if (!(d > 0) || !Number.isFinite(n)) return
   const pair = (pool[key] ??= [0, 0])
   pair[0] += n
@@ -32,7 +34,14 @@ export function rateBenchmarks() {
       const side = courtPosition(p.side)
       if (!p.category || !side) continue
       const s = m.stats[index]
+      const facts = m.tactics?.guide?.[index]
       for (const dest of [pool(cohorts, p.category + ':' + side), pool(excluded, p.id)]) {
+        if (facts) {
+          add(dest, 'M06', facts.direct, facts.own)
+          rallyBands.forEach((_, i) => {
+            add(dest, `rallyWinners-${i}`, facts['b' + i + 'Direct'], facts['b' + i + 'Own'])
+          })
+        }
         add(dest, 'smash', s.smashWinners, s.smashes)
         add(dest, 'smashEffect', s.smashPointsWon, s.smashes)
         add(dest, 'smashErrorRate', s.smashErrors, s.smashes)
@@ -46,6 +55,8 @@ export function rateBenchmarks() {
       const first = m.players[offset],
         second = m.players[offset + 1]
       if (!first?.category || first.category !== second?.category) continue
+      // Both partners carry the same rally outcomes. Pool one copy per pair.
+      const facts = m.tactics?.guide?.[offset]
       const breaks = m.breaks[team]
       const sets = setOutcomes(m, team)
       const points = m.points.reduce((count, p) => count + Number(p?.winner === team), 0)
@@ -55,6 +66,12 @@ export function rateBenchmarks() {
         pool(excluded, second.id),
       ])
       for (const dest of destinations) {
+        if (facts) {
+          add(dest, 'completeWins', facts.completeW ?? 0, facts.complete)
+          rallyBands.forEach((_, i) => {
+            add(dest, `rallyWins-${i}`, facts['b' + i + 'W'] ?? 0, facts['b' + i])
+          })
+        }
         add(dest, 'winRate', Number(m.winner === team), 1)
         add(dest, 'breaks', breaks.won, breaks.total)
         add(dest, 'saved', breaks.saved, breaks.faced)
@@ -79,7 +96,7 @@ export function rateBenchmarks() {
       if (side === null) continue
       const group = cohorts.get(player.category + (side ? ':' + side : ''))
       if (!group) continue
-      for (const key of Object.keys(group) as MetricKey[]) {
+      for (const key of Object.keys(group) as BenchmarkKey[]) {
         const [num, den] = group[key]!
         const [n, d] = own?.[key] ?? [0, 0]
         if (den > d) result[key] = { numerator: num - n, denominator: den - d, side }

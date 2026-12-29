@@ -15,8 +15,8 @@ type Cache = {
 
 // Next bundles instrumentation, API handlers and pages separately. Keep one
 // process-local snapshot, never a user's identity, watchlist or permissions.
-const host = globalThis as typeof globalThis & { padelIntelligenceV3?: Cache }
-export const cache: Cache = (host.padelIntelligenceV3 ??= {
+const host = globalThis as typeof globalThis & { padelIntelligenceV4?: Cache }
+export const cache: Cache = (host.padelIntelligenceV4 ??= {
   projections: new Map(),
   freshUntil: 0,
   generation: 0,

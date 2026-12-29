@@ -9,13 +9,18 @@ type Stats = { total: number; recent: HistoryMatch[]; wins: boolean[] }
 const indexes = new WeakMap<Snapshot, Map<string, ReturnType<typeof buildDirectory>>>()
 
 // Build only requested scopes and bound retained seasons per snapshot.
-export function directory(data: Snapshot, year: string, pairs: boolean) {
+export function directory(
+  data: Snapshot,
+  year: string,
+  pairs: boolean,
+  selection?: Pick<Snapshot, 'history' | 'matches'> & { key: string },
+) {
   let scopes = indexes.get(data)
   if (!scopes) indexes.set(data, (scopes = new Map()))
-  const key = JSON.stringify([year, pairs])
+  const key = JSON.stringify([year, pairs, selection?.key])
   const existing = scopes.get(key)
   if (existing) return existing
-  const result = buildDirectory(data, year, pairs)
+  const result = buildDirectory(selection ? { ...data, ...selection } : data, year, pairs)
   if (scopes.size >= 4) scopes.delete(scopes.keys().next().value!)
   scopes.set(key, result)
   return result

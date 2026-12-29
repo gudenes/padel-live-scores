@@ -6,6 +6,7 @@ import BrandedSelect from './BrandedSelect'
 import css from './player-views.module.css'
 
 type Props = {
+  competitionLabel?: string
   search: SavedSearch
   years: string[]
   value: string
@@ -39,11 +40,11 @@ export function GenderFilter({ value, onChange }: { value: string; onChange: (ge
     </div>
   )
 }
-export default function PlayerFilters({ search, years, value, views, busy, choose, navigate, edit }: Props) {
+export default function PlayerFilters({ competitionLabel, search, years, value, views, busy, choose, navigate, edit }: Props) {
   const [query, setQuery] = useState(search.q)
   const year = currentSeason()
   const seasons = [...new Set([year, search.year, ...years].filter(Boolean))].sort().reverse()
-  const filtered = !!(search.q || search.gender || search.year !== year || value !== 'all')
+  const filtered = !!(search.circuit || search.tiers || search.tournament || search.q || search.gender || search.year !== year || value !== 'all')
   const update = (changes: Record<string, string | null>) =>
     navigate({ q: query.trim() || null, page: null, ...changes })
   return (
@@ -140,7 +141,7 @@ export default function PlayerFilters({ search, years, value, views, busy, choos
         >
           <path d="M2 4h16l-6.5 7v5l-3 1v-6z" />
         </svg>
-        Filters
+        Filters{competitionLabel && <span className={css.appliedCompetition} title={competitionLabel}>{competitionLabel}</span>}
       </button>
       {filtered && (
         <button
@@ -150,7 +151,7 @@ export default function PlayerFilters({ search, years, value, views, busy, choos
           title="Reset filters"
           onClick={() => {
             setQuery('')
-            update({ q: null, gender: null, year: null, filter: null, rules: null, savedView: null })
+            update({ q: null, gender: null, year: null, ...(search.circuit || search.tiers || search.tournament ? {circuit:null,tiers:null,tournament:null} : {}), filter: null, rules: null, savedView: null })
           }}
         >
           <svg

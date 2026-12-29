@@ -9,6 +9,7 @@ import css from './shot-court.module.css'
 
 export type CourtSource = {
   player: string
+  competition?: string
   year: string
   href: (location: ProfileLocation) => string
 }
@@ -225,11 +226,13 @@ function useCourtMap(source: CourtSource) {
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
   const player = source?.player,
+    competition = source?.competition,
     year = source?.year
   useEffect(() => {
     if (!player || year === undefined) return
     const controller = new AbortController()
     const params = new URLSearchParams({ player, year, shotLocations: '1' })
+    new URLSearchParams(competition).forEach((v,k)=>params.set(k,v))
     fetch('/api/internal/scouting-intelligence?' + params, { signal: controller.signal })
       .then(async (r) => {
         if (!r.ok) throw Error()
@@ -241,7 +244,7 @@ function useCourtMap(source: CourtSource) {
         if (!controller.signal.aborted) setError(true)
       })
     return () => controller.abort()
-  }, [player, year, retry])
+  }, [player, year, competition, retry])
 
   return {
     locations,

@@ -72,3 +72,20 @@ it('counts team opportunities once and distinguishes zero from a missing peer ra
   expect(index.forPlayer({ ...players[0], side: null })?.smashEffect).toBeUndefined()
   expect(index.forPlayer(players[2])?.comebacks).toBeUndefined()
 })
+
+it('compares the same rally band once per pair and winners by court side', () => {
+  const idx = rateBenchmarks()
+  const guide = players.map((_, i) => ({
+    complete: 10, completeW: i < 2 ? 6 : 4, b1: 10, b1W: i < 2 ? 6 : 4,
+    own: 20, direct: i, b1Own: 20, b1Direct: i,
+  }))
+  const match = { ...game, tactics: { guide } } as unknown as Match
+  ;[match, { ...match, partial: true }, { ...match, manual: true }].forEach(idx.record)
+  const refs = idx.forPlayer(players[0])!
+  expect(refs['rallyWins-1']).toMatchObject({ numerator: 4, denominator: 10 })
+  expect(refs.completeWins).toEqual(refs['rallyWins-1'])
+  expect(refs['rallyWinners-1']).toEqual({ numerator: 2, denominator: 20, side: 'right' })
+  expect(refs.M06).toEqual(refs['rallyWinners-1'])
+  expect(refs['rallyWins-0']).toBeUndefined()
+  expect(idx.forPlayer(players[2])?.['rallyWinners-1']).toMatchObject({ numerator: 0, denominator: 20 })
+})

@@ -1,4 +1,5 @@
 import type { Facts } from './guide-facts'
+import { rallyLength } from './rally-length'
 import { shots } from '../shots'
 
 type Scope = 'ends' | 'shots' | 'score' | 'clock' | 'court' | 'paths' | 'target'
@@ -443,7 +444,24 @@ export function guideValue(k: GuideKey, raw?: Facts) {
 function scale(unit: Unit) {
   return unit === 'min' ? 60 : ['rate', '%', 'pp'].includes(unit) ? 100 : 1
 }
-export function displayGuide(k: GuideKey, v: number) {
+// Use integer tenths and distribute any remaining tenth to the larger
+// fractional remainder. Raw values remain unchanged for sorting and rules.
+function finishTenths(f: Facts) {
+  const { own, direct, drawn, finishes } = f
+  if (!(own > 0) || direct + drawn !== finishes) return
+  const total = Math.round(finishes * 1000 / own)
+  const w = Math.floor(direct * 1000 / own)
+  const d = Math.floor(drawn * 1000 / own)
+  const left = total - w - d
+  const winnersFirst = (direct * 1000) % own >= (drawn * 1000) % own
+  const winners = w + Number(left === 2 || (left === 1 && winnersFirst))
+  return { M05: total, M06: winners, M07: total - winners }
+}
+export function displayGuide(k: GuideKey, v: number, raw?: Facts) {
+  if (raw && (k === 'M05' || k === 'M06' || k === 'M07')) {
+    const parts = finishTenths(raw)
+    if (parts) return (parts[k] / 10).toFixed(1)
+  }
   const u = guide[k].unit
   return (
     (u === 'count' ? n(v) : v.toFixed(u === '×' || u === 'm/s' || u === 'shots' ? 2 : 1)) +
@@ -470,6 +488,15 @@ export function guideDetails(k: GuideKey, raw?: Facts) {
         : b
           ? part(a, b) + (scale(spec.unit) === 1 ? '' : ' × ' + scale(spec.unit))
           : ''
+  if (value !== null && (k === 'M05' || k === 'M06' || k === 'M07')) {
+    const parts = finishTenths(f)
+    if (parts) {
+      add('Winners + drawn', (parts.M06 / 10).toFixed(1) + ' + ' + (parts.M07 / 10).toFixed(1) + ' = ' + (parts.M05 / 10).toFixed(1))
+      if (displayGuide(k, value, raw) !== displayGuide(k, value)) {
+        calc += ' ≈ ' + value.toFixed(3) + ' · balanced rounding'
+      }
+    }
+  }
   if (k === 'M01') calc = n(f.winners) + ' + ' + n(f.created)
   if (k === 'M02') calc = n(f.production) + ' − ' + n(f.ue)
   const scope = {
@@ -529,6 +556,13 @@ export function guideDetails(k: GuideKey, raw?: Facts) {
         count('Forced errors drawn', f.drawn)
         count('Own forced errors', f.misses - f.unforced)
         count('Own unforced errors', f.unforced)
+        if (k === 'M06') {
+          for (const band of rallyLength(raw) ?? []) {
+            add(band.label + ' shots', band.winnersPer100 === null
+              ? '—'
+              : n(band.direct) + ' / ' + n(band.own) + ' · ' + band.winnersPer100.toFixed(1) + ' per 100')
+          }
+        }
         break
       case 'M12':
       case 'M13':
@@ -636,6 +670,6 @@ export function guideDetails(k: GuideKey, raw?: Facts) {
     breakdown,
     scope,
     empty,
-    result: value === null ? '—' : displayGuide(k, value),
+    result: value === null ? '—' : displayGuide(k, value, raw),
   }
 }

@@ -7,6 +7,7 @@ import css from './compare-picker.module.css'
 
 type Props = {
   suggestions: Row[]
+  competition?: string
   season: string
   selected: Row[]
   select: (players: Row[]) => void
@@ -14,7 +15,7 @@ type Props = {
 }
 type Results = { term: string; rows: Row[]; count: number; page: number; error?: boolean }
 
-export default function ComparePicker({ suggestions, season, selected, select, compare }: Props) {
+export default function ComparePicker({ suggestions, competition, season, selected, select, compare }: Props) {
   const [query, search] = useState('')
   const [page, setPage] = useState(1)
   const [retry, attempt] = useState(0)
@@ -38,6 +39,7 @@ export default function ComparePicker({ suggestions, season, selected, select, c
       async () => {
         // Comparison is season-specific, independent of filters on the underlying directory.
         const params = new URLSearchParams({ year: season, q: term, sort: 'rank:asc', page: String(page) })
+        new URLSearchParams(competition).forEach((v,k)=>params.set(k,v))
         try {
           const response = await fetch('/api/internal/scouting-intelligence?' + params, {
             signal: request.signal,
@@ -68,7 +70,7 @@ export default function ComparePicker({ suggestions, season, selected, select, c
       clearTimeout(timer)
       request.abort()
     }
-  }, [term, season, page, retry])
+  }, [term, season, competition, page, retry])
 
   function change(text: string) {
     search(text)

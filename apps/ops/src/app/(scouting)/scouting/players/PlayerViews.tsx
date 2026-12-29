@@ -1,4 +1,6 @@
 'use client'
+import { resetCompetition, type CompetitionOptions } from '@/lib/scouting/intelligence/competition'
+import CompetitionFilters, {competitionLabel} from './CompetitionFilters'
 import PlayerDrawer, { useDrawer } from './PlayerDrawer'
 import { currentSeason } from '@/lib/scouting/intelligence/season'
 import { useEffect, useState, useRef, useCallback } from 'react'
@@ -31,6 +33,7 @@ import styles from './player-views.module.css'
 const blankRule = (): ViewRule => ({ field: 'birth_region', operator: 'is', value: '' })
 export default function PlayerViews({
   years,
+  competition,
   watchedIds = '',
   userId,
   active,
@@ -38,6 +41,7 @@ export default function PlayerViews({
   search,
   onNavigate,
 }: {
+  competition?: CompetitionOptions
   watchedIds?: string
   years: string[]
   userId: string
@@ -181,7 +185,7 @@ export default function PlayerViews({
     setMessage('')
   }
   function openView(view: SavedPlayerView) {
-    onNavigate(savedViewChanges(view))
+    onNavigate({...resetCompetition,...savedViewChanges(view)})
     setEditing(false)
     setMessage('')
   }
@@ -224,7 +228,7 @@ export default function PlayerViews({
         }
         if (!(await persist({ action: 'save', view, revision }))) return
         drawer.finish(() => {
-          onNavigate(savedViewChanges(view))
+          onNavigate({...resetCompetition,...savedViewChanges(view)})
           setEditing(false)
           setMessage('View saved to your account.')
         })
@@ -232,6 +236,7 @@ export default function PlayerViews({
       }
       drawer.finish(() => {
         onNavigate({
+          ...resetCompetition,
           ...criteria,
           q: criteria.q.trim() || null,
           gender: criteria.gender || null,
@@ -251,7 +256,7 @@ export default function PlayerViews({
   }
   return (
     <section className={styles.panel} aria-label="Player views">
-      <PlayerFilters
+      <PlayerFilters competitionLabel={competitionLabel(search,competition)}
         key={search.q}
         search={search}
         years={years}
@@ -353,7 +358,7 @@ export default function PlayerViews({
                       Season
                       <select
                         value={criteria.year}
-                        onChange={(e) => setCriteria({ ...criteria, year: e.target.value })}
+                        onChange={(e) => setCriteria({ ...criteria, year: e.target.value, tournament: "" })}
                       >
                         {seasons.map((year) => (
                           <option key={year} value={year}>
@@ -375,6 +380,8 @@ export default function PlayerViews({
                       </select>
                     </label>
                   </div>
+                  <CompetitionFilters scope={criteria} options={competition} year={criteria.year}
+                    original={search} change={changes=>setCriteria({...criteria,...changes})} />
                   <div className={styles.ruleHeading}>
                     <strong>Filter rules</strong>
                     <div className={styles.ruleButtons}>

@@ -32,3 +32,17 @@ it('rejects unknown players and returns private analysis scoped to player and se
   expect(mocks.profile).toHaveBeenCalledWith('p', [match])
   expect(await response.json()).toEqual({ matches: 1 })
 })
+it('limits on-demand analysis to the tournament and tiers in the profile URL', async () => {
+  const other = { ...match, id: 'other' }
+  mocks.data.mockResolvedValue({
+    people: [{ id: 'p' }],
+    matches: [match, other],
+    history: [
+      { ...match, level: 'p1', tournament: 'Riyadh', tournamentId: 'riyadh' },
+      { ...other, level: 'major', tournament: 'Rome', tournamentId: 'rome' },
+    ],
+  })
+  const response = await get('p&circuit=premier&tiers=p1,major&tournament=riyadh')
+  expect(response.status).toBe(200)
+  expect(mocks.profile).toHaveBeenCalledWith('p', [match])
+})
