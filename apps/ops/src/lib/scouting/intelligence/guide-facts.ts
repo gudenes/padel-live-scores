@@ -12,8 +12,8 @@ export function guideFacts(
   log: ReturnType<typeof contactLog>['log'],
   rallies: SourceRally[],
   unknown: (p: TimelinePoint) => boolean,
-  reviewedWinners = false,
-  onComplete?: (hits: ReturnType<typeof contactLog>['log'][number]['contacts'], band: number) => void,
+  reviewedWinners: boolean | ReadonlyMap<number, number> = false,
+  onComplete?: (hits: ReturnType<typeof contactLog>['log'][number]['contacts'], band: number, point: TimelinePoint, assistant: number | null) => void,
 ) {
   const byId = new Map(log.map((l) => [l.id, l.contacts]))
   const source = new Map(rallies.map((r) => [r.id, r]))
@@ -32,7 +32,7 @@ export function guideFacts(
     const assistant = sequenceAssist(p, hits, r, unknown(p))
     const lengthBand = Math.min(4, Math.floor(hits.length / 5))
     const band = 'b' + lengthBand
-    if (assistant !== undefined) onComplete?.(hits, lengthBand)
+    if (assistant !== undefined) onComplete?.(hits, lengthBand, p, assistant)
     for (let i = 0; i < 4; i++) {
       const c = slots[i],
         team = i < 2 ? 'a' : 'b',
@@ -87,7 +87,7 @@ export function guideFacts(
           if (p.assistBy === i) {
             inc('setupCredits')
             inc('reviewedSequences')
-          } else if (p.assistBy == null && reviewedWinners) {
+          } else if (p.assistBy == null && (reviewedWinners === true || (reviewedWinners && reviewedWinners.get(p.number) === i))) {
             inc('reviewedSequences')
           }
         }

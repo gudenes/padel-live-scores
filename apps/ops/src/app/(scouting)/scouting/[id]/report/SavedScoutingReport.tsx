@@ -15,6 +15,7 @@ import { savedReport, type SavedSession } from "@/lib/scouting/saved-report";
 import {fullMatchVisionData, fullExportDefinitions, completeMatchCsvParts} from "@/lib/scouting/full-match-data";
 import { completeMatchExport } from "@/lib/scouting/complete-match-export";
 import { completeMatchJsonBlob } from "@/lib/scouting/json-export";
+import { performanceCsv } from "@/lib/scouting/performance-export";
 import { pointsCsv, sessionExport } from "@/lib/scouting/export";
 import {
   DEFAULT_METHODOLOGY,
@@ -274,13 +275,17 @@ export default function SavedScoutingReport({
           }}
           onJson={() => void exportAll("json")}
           onAllCsv={() => void exportAll("csv")}
+          onPerformanceCsv={canExport && data?.scopes[scope]?.points.length
+            ? () => download(performanceCsv(matchId, data, scope), "csv", "player-performance", true)
+            : undefined}
           onScoutCsv={() =>
             report &&
             download(
               pointsCsv(
                 report.players,
                 report.doc,
-                data?.scopes[scope]?.points
+                data?.scopes[scope]?.points,
+                data?.scopes[scope]
               ),
               "csv",
               "scouting",

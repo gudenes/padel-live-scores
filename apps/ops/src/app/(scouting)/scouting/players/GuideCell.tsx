@@ -27,7 +27,7 @@ export function GuideContent({
         <span className={tip.goal}>
           {column} ·{' '}
           {tracking(column)
-            ? 'Tracking pilot'
+            ? process.env.NODE_ENV === 'production' ? 'Tracking unavailable' : 'Tracking pilot'
             : item.scope === 'clock'
               ? 'Timing pilot'
               : column === 'M21'

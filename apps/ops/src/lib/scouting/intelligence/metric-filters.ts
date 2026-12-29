@@ -1,4 +1,4 @@
-import { guide, isGuide, tracking } from './guide-metrics'
+import { guide, isGuide, tracking, trackingNote } from './guide-metrics'
 import {
   columnLabel,
   per100Digits,
@@ -29,7 +29,7 @@ export function metricUnit(key: FilterMetric) {
 export function metricHint(key: FilterMetric) {
   if (key === 'M21')
     return 'Intended targets are unavailable. This rule can only check whether a target was recorded.'
-  if (isGuide(key) && tracking(key)) return 'Barcelona Finals 2026 tracking only. ' + guide[key].rule
+  if (isGuide(key) && tracking(key)) return trackingNote + ' ' + guide[key].rule
   return isGuide(key) ? guide[key].rule : metrics[key].help
 }
 export function metricLabel(key: FilterMetric) {

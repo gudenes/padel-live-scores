@@ -41,7 +41,9 @@ type Inputs = Parameters<typeof guideFacts>
 export function rallySummary(points: Inputs[0], log: Inputs[1], rallies: Inputs[2], unknown: Inputs[3]) {
   const matchGaps = gapSample()
   const playerGaps = Array.from({ length: 4 }, gapSample)
-  const facts = guideFacts(points, log, rallies, unknown, false, (hits, band) => {
+  const completePoints: { id: string; sequenceAssistBy: number | null }[] = []
+  const facts = guideFacts(points, log, rallies, unknown, false, (hits, band, point, assistant) => {
+    completePoints.push({ id: point.id, sequenceAssistBy: point.outcome === 'winner' ? assistant : null })
     // A gap belongs to the player making the next contact. The serve only starts the clock.
     const seen = new Set<number>()
     for (let i = 1; i < hits.length; i++) {
@@ -62,6 +64,7 @@ export function rallySummary(points: Inputs[0], log: Inputs[1], rallies: Inputs[
     .filter((row) => row.total > 0)
   return {
     points: points.length,
+    completePoints,
     gaps: matchGaps.summary(),
     complete: all.complete,
     contacts: all.contacts,

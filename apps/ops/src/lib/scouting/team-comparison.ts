@@ -1,3 +1,5 @@
+import {isClutchPoint} from './methodology'
+import type {ReportView} from './report-view'
 import {decidingPoints} from './deciding-points';
 import type {TimelinePoint} from './tracking';
 import type {DeuceRule} from './scoring';
@@ -51,4 +53,16 @@ export function teamComparisonRows(teams:ReturnType<typeof teamSummary>,points:T
     ["Longest point run", run("a"), run("b")],
   ];
   return rows;
+}
+
+/** Identical service, break and clutch denominators for the screen and downloads. */
+export function snapshotPairs({ points, teams, service }: Pick<ReportView['scopes'][string], 'points' | 'teams' | 'service'>) {
+  const clutch = points.filter(isClutchPoint)
+  const totals = serviceByPair(service)
+  return teams.map((team, i) => ({
+    ...team,
+    ...totals[i],
+    clutchPoints: clutch.length,
+    clutchWon: clutch.filter(p => p.winner === team.team).length,
+  }))
 }

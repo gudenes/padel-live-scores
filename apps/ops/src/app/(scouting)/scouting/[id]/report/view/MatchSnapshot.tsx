@@ -1,8 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { serviceByPair } from '@/lib/scouting/team-comparison'
-import { isClutchPoint } from '@/lib/scouting/methodology'
+import { snapshotPairs } from '@/lib/scouting/team-comparison'
 import type { ReportView } from '@/lib/scouting/report-view'
 import { ArrowRight } from './Icons'
 import css from './match-snapshot.module.css'
@@ -31,13 +30,7 @@ const rate = (won: number, total: number) => (total ? ((100 * won) / total).toFi
 const fraction = (won: number, total: number) => (total ? won + ' / ' + total : '—')
 
 export function snapshotMetrics({ points, teams, service, rallySummary: s }: Summary): Metric[] {
-  const clutch = points.filter(isClutchPoint)
-  const serviceTotals = serviceByPair(service)
-  const sides = teams.map((team, i) => ({
-    ...team,
-    ...serviceTotals[i],
-    clutchWon: clutch.filter((p) => p.winner === team.team).length,
-  }))
+  const sides = snapshotPairs({ points, teams, service })
   const pairDetails = (pairs: string[]) => pairs.join('  ·  ')
   const metrics: Metric[] = [
     {
@@ -65,7 +58,7 @@ export function snapshotMetrics({ points, teams, service, rallySummary: s }: Sum
     {
       target: 'clutch',
       label: 'Clutch points won',
-      values: sides.map((t) => fraction(t.clutchWon, clutch.length)),
+      values: sides.map((t) => fraction(t.clutchWon, t.clutchPoints)),
       detail: 'Break points, tiebreaks, set and match points. Each point counts once.',
     },
   ]

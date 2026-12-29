@@ -11,6 +11,7 @@ import {
   guide,
   guideDetails,
   guideKeys,
+  trackingNote,
   isGuide,
   type GuideKey,
 } from '@/lib/scouting/intelligence/guide-metrics'
@@ -223,7 +224,7 @@ export default function MetricReview({ rows, season, initial, close, preview, me
           Guide comparison <span>· {entries.length} measures</span>
         </h3>
         <p>
-          Open a row to compare formulas and sample sizes. Tracking uses Barcelona Finals 2026 only. A dash
+          Open a row to compare formulas and sample sizes. {trackingNote} A dash
           means no eligible data.
         </p>
         {entries.map(evidence)}

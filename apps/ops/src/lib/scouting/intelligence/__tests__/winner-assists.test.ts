@@ -13,7 +13,7 @@ const winner = {
   player: 1,
   outcome: 'winner',
 } as TimelinePoint
-function measure(p: TimelinePoint, players: number[], reviewed: boolean) {
+function measure(p: TimelinePoint, players: number[], reviewed: boolean | ReadonlyMap<number, number>) {
   const contacts = players.map((player, i) => ({
     player,
     t: i + 1,
@@ -41,6 +41,13 @@ it('credits previous partner shots only on direct winners and never stacks assis
     methodologyAnalysis([{ ...winner, sequenceAssistBy: 0 }], 'v1.5').players.map((p) => p.impact),
   ).toEqual([0, 1, 0, 0])
   expect(methodologyAnalysis([credited], 'v1.5').players.map((p) => p.impact)).toEqual([0.5, 0.5, 0, 0])
+})
+it('only accepts a reviewed decline for the exact point and partner', () => {
+  const point = { ...winner, number: 69 }
+  const decisions = new Map([[69, 0]])
+  expect(measure(point, [0, 2, 1], decisions).setup).toBe(0)
+  expect(measure({ ...point, number: 70 }, [0, 2, 1], decisions).setup).toBeNull()
+  expect(measure(point, [0, 2, 1], new Map([[69, 1]])).setup).toBeNull()
 })
 it('distinguishes partial review from zero and checks import identity', () => {
   const id = '11793a9f-1a8a-408d-801c-190c06089f1d'

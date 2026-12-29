@@ -34,6 +34,7 @@ export async function fullMatchVisionData(matchId:string,manual:boolean,analysis
 }
 
 export const fullExportDefinitions={
+ performance:'playerPerformance.metricsByScope has one row per player for all and each set. Pair and match numbers repeat for context. Shot mix uses complete rallies including valid serves. Percentages use 0–100. A null means unavailable. Credited setup assists count saved direct-winner tags, independently of the selected scoring method.',
  scope:'Entire saved match and all published analysis sections for the latest ready video; independent of selected set. Not unpublished local worker files or other video versions.',
  csv:'Rows use JSON Pointer paths. Arrays have one row per item, in order. value_json preserves every nested field and its JSON type. Empty arrays/objects and null are explicit. Do not count duplicate summary views as additional events.',
  joins:'Join scouting event/rally IDs to shotMap.events.rallyId; player IDs to manifest.players.id; player keys to tracking rows and movement samples. Indices are zero-based.',

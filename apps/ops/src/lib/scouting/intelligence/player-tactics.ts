@@ -23,7 +23,7 @@ type Source = {
 }
 
 // Use the report's contact reconciliation so a tagged final tap and its point count once.
-export function matchTactics(timeline: TimelinePoint[], source?: Source, reviewedWinners = false) {
+export function matchTactics(timeline: TimelinePoint[], source?: Source, reviewedWinners: boolean | ReadonlyMap<number, number> = false) {
   const slots = Array.from({ length: 4 }, empty)
   const rallies = source?.rallies?.filter((r) => r.point && !r.undone) ?? []
   const { log } = contactLog(timeline, rallies)

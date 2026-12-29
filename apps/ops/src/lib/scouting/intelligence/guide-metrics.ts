@@ -387,6 +387,9 @@ export const guideSets: Record<string, GuideKey[]> = {
   Clutch: ['M44', 'M45', 'M47', 'M49', 'M52'],
   'Shot outcomes': ['M53', 'M54', 'M56', 'M21'],
 }
+export const trackingNote = process.env.NODE_ENV === 'production'
+  ? 'Tracking-based guide metrics are unavailable in this release.'
+  : 'Tracking metrics use Barcelona Finals 2026 only.'
 export const tracking = (k: GuideKey) => ['court', 'paths'].includes(guide[k].scope)
 const fact = (raw: Facts) => new Proxy(raw, { get: (o, k: string) => o[k] ?? 0 })
 const n = (v: number) => v.toLocaleString('en', { maximumFractionDigits: 2 })
@@ -461,7 +464,7 @@ export function guideDetails(k: GuideKey, raw?: Facts) {
     spec.scope === 'target'
       ? 'Target unavailable'
       : tracking(k) && !f.pilotMatches
-        ? 'No eligible Barcelona tracking'
+        ? process.env.NODE_ENV === 'production' ? trackingNote : 'No eligible Barcelona tracking'
         : !f.points
           ? 'No published points'
           : !f.complete && spec.scope === 'shots'

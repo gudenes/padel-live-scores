@@ -8,6 +8,7 @@ export function compile(input: unknown): {
   score: {phase:string}
   document: VideoState
   review: unknown[]
+  checks: Array<{point: number; candidate: number; decision: 'credited' | 'declined' | 'unreviewed'}>
   sets: { a: number; b: number }[]
   ledger: unknown[]
   attempts: unknown[]

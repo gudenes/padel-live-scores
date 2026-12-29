@@ -212,6 +212,8 @@
   right: 0;
   top: calc(100% + 10px);
   width: 280px;
+  max-height: 72dvh;
+  overflow-y: auto;
   border: 1px solid var(--border);
   background: var(--bg-card);
   box-shadow: 0 12px 34px #0002;

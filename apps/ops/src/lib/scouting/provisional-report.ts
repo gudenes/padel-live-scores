@@ -109,5 +109,11 @@ export async function provisionalReport(id: string, initial: InitialReport | und
     source: 'video', canResume: false,
     session: { players: c.players, document: view.document, revision: 2, updated_at: s.published },
   }
-  return { initialReport, details, digest: report.s.digest }
+  // The replay keeps positive tags only. Preserve explicit negative decisions
+  // separately for the reviewed season projection, keyed by point and player.
+  const declinedAssists = new Map<number, number>()
+  for (const check of view.checks) {
+    if (check.decision === 'declined') declinedAssists.set(check.point, check.candidate)
+  }
+  return { initialReport, details, digest: report.s.digest, declinedAssists }
 }

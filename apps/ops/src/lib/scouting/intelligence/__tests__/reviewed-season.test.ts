@@ -10,7 +10,7 @@ const opening = {servePlacement:'wide', bounceX:4, bounceY:1, returnDirection:'p
 const session = { players:match.playerIds.map(id=>({id})), revision:2,
   document:{rallies:[{point:{outcome:'winner',opening}}, {undone:true,point:{opening}},
     {point:{outcome:'forced',opening}}]} }
-const release = {digest:seasonCredit.digest,initialReport:{session},
+const release = {declinedAssists:new Map([[1,1]]),digest:seasonCredit.digest,initialReport:{session},
   details:{gaps:[2],evidence:{coverage:{total:2}}}}
 beforeEach(()=>{load.mockReset().mockResolvedValue(release)})
 
@@ -21,6 +21,7 @@ it('projects only the pinned release and leaves the frozen document untouched', 
       {point:{outcome:'forced',opening:{returnDirection:'parallel'}}}]}})
   expect((row?.document as typeof session.document).rallies[2].point.opening).toEqual({returnDirection:'parallel'})
   expect(session.document.rallies[2].point.opening.servePlacement).toBe('wide')
+  expect(row?.declinedAssists?.get(1)).toBe(1)
   expect(load).toHaveBeenCalledOnce()
 })
 it('never adds a duplicate or reads unrelated research', async()=>{

@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { guide, isGuide, tracking } from '@/lib/scouting/intelligence/guide-metrics'
+import { guide, isGuide, tracking, trackingNote } from '@/lib/scouting/intelligence/guide-metrics'
 import { metrics } from '@/lib/scouting/intelligence/player-metrics'
 import {
   filterMetric,
@@ -84,7 +84,7 @@ export function PickMetric({ choose, back }: { choose: (key: FilterMetric) => vo
               >
                 <span>
                   <b>{metricLabel(k)}</b>
-                  {isGuide(k) && tracking(k) && <small>Barcelona tracking pilot</small>}
+                  {isGuide(k) && tracking(k) && <small>{process.env.NODE_ENV === 'production' ? 'Unavailable' : 'Barcelona tracking pilot'}</small>}
                   <span>{isGuide(k) ? guide[k].help : metrics[k].help}</span>
                 </span>
                 <span aria-hidden>＋</span>
@@ -248,7 +248,7 @@ export function CountPreview({
               ? 'Preview unavailable'
               : result.count.toLocaleString('en') + ' matching player' + (result.count === 1 ? '' : 's')}
       </strong>
-      {pilot && <small>Tracking metrics use Barcelona Finals 2026 only.</small>}
+      {pilot && <small>{trackingNote}</small>}
     </div>
   )
 }

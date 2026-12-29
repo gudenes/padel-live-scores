@@ -38,6 +38,7 @@ it('opens the saved extension insights without posting or creating admin scoutin
  expect(screen.queryByRole('dialog',{name:'Data quality'})).toBeNull()
  expect(screen.getByRole('button',{name:'Overview'}).getAttribute('aria-pressed')).toBe('true')
  fireEvent.click(screen.getByLabelText('Export match data'));expect(screen.getByRole('button',{name:'All match data (JSON)'})).toBeTruthy()
+ expect(screen.getByRole('button',{name:'Player performance (CSV)'})).toBeTruthy()
  fireEvent.click(screen.getByLabelText('Export match data'))
  expect(fetch.mock.calls.map(c=>c[0]).filter(url=>url!=='/api/internal/lab-vision/results/match?kind=canonical')).toEqual(['/api/internal/video-scouting/match'])
  for(const c of fetch.mock.calls)expect(c[1]?.method??'GET').toBe('GET')

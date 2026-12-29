@@ -21,7 +21,7 @@ import {
   presets,
   type MetricKey,
 } from '@/lib/scouting/intelligence/player-metrics'
-import { guideSets, isGuide, displayGuide, tracking } from '@/lib/scouting/intelligence/guide-metrics'
+import { guideSets, isGuide, displayGuide, tracking, trackingNote } from '@/lib/scouting/intelligence/guide-metrics'
 import { GuideCell } from './GuideCell'
 import { parsePlayerRules } from '@/lib/scouting/intelligence/player-views'
 import { filterMetric } from '@/lib/scouting/intelligence/metric-filters'
@@ -172,7 +172,7 @@ function Help({ id }: { id: MetricKey }) {
       <ContextHint
         label={label}
         text={
-          isGuide(id) ? id + ' · ' + help + (tracking(id) ? ' Barcelona tracking pilot only.' : '') : help
+          isGuide(id) ? id + ' · ' + help + (tracking(id) ? ' ' + trackingNote : '') : help
         }
       />
     </button>
@@ -495,7 +495,7 @@ function Comparison({
             ))}
             <small>✓ Best value among available results</small>
             {(all || active.keys.some((k) => isGuide(k) && tracking(k))) && (
-              <small>Tracking pilot · Barcelona Finals 2026 only</small>
+              <small>{trackingNote}</small>
             )}
           </div>
           <div className={css.scroll}>
@@ -908,8 +908,7 @@ export default function PlayerMetrics({
           )}
           {hasTracking && (
             <p className={css.pilotNote}>
-              Tracking pilot · Court, movement and mapped shot metrics use Barcelona Finals 2026 only. Hover
-              for coverage.
+              {trackingNote} Hover for coverage.
             </p>
           )}
           {issue && (
