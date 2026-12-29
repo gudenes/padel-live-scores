@@ -3,6 +3,33 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import './report-controls.css'
 
+type SectionProps = {
+  label: string
+  sections: Record<string, string>
+  value: string
+  select: (next: string) => void
+}
+
+export function ReportSubtabs({ label, sections, value, select }: SectionProps) {
+  return (
+    <div role="group" className="mv-subtabs" aria-label={label}>
+      {Object.entries(sections).map(([id, title]) => (
+        <button
+          key={id}
+          type="button"
+          className="ui-btn"
+          data-size="sm"
+          data-variant={value === id ? 'primary' : 'default'}
+          aria-pressed={value === id}
+          onClick={() => select(id)}
+        >
+          {title}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 type SwitchProps = {
   label: string
   values: string[]
@@ -82,6 +109,7 @@ type Props = {
   caption: string
   score?: ReactNode
   action?: ReactNode
+  metricContext?: ReactNode
   detail?: string
 }
 
@@ -95,6 +123,7 @@ export default function ReportControls({
   caption,
   score,
   action,
+  metricContext,
   detail,
 }: Props) {
   const marker = useRef<HTMLDivElement>(null)
@@ -182,6 +211,7 @@ export default function ReportControls({
           </div>
         )}
         <Switch label="Match report sections" values={tabs} value={tab} select={changeTab} />
+        {metricContext}
       </div>
     </>
   )

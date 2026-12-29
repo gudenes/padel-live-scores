@@ -403,6 +403,27 @@
 .matchInsights .rating.coral {
   border-color: #ff8a7a;
 }
+.matchInsights [data-breakdown]:focus {
+  outline: 2px solid #91b900;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.matchInsights [data-breakdown] {
+  scroll-margin-top: 144px;
+}
+.matchInsights .filters[data-breakdown] {
+  flex-wrap: wrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .matchInsights [data-breakdown]:focus {
+    animation: snapshotArrival 1.1s ease-out;
+  }
+  @keyframes snapshotArrival {
+    0%, 30% {
+      background-color: color-mix(in srgb, var(--lime) 19%, var(--card));
+    }
+  }
+}
 .matchInsights .filters {
   display: flex;
   align-items: center;

@@ -16,6 +16,7 @@ export function ReportActions({
   onRefresh,
   onJson,
   onAllCsv,
+  onPerformanceCsv,
   onScoutCsv,
   onPbpCsv,
 }: {
@@ -31,6 +32,7 @@ export function ReportActions({
   onRefresh: () => void
   onJson: () => void
   onAllCsv?: () => void
+  onPerformanceCsv?: () => void
   onScoutCsv: () => void
   onPbpCsv: () => void
 }) {
@@ -137,6 +139,11 @@ export function ReportActions({
               All match data (CSV)
             </Button>
           )}
+          {onPerformanceCsv && (
+            <Button variant="ghost" size="sm" onClick={() => run(onPerformanceCsv)}>
+              Player performance (CSV)
+            </Button>
+          )}
           <Button variant="ghost" size="sm" disabled={!hasScout} onClick={() => run(onScoutCsv)}>
             Scouted points (CSV)
           </Button>
@@ -147,7 +154,8 @@ export function ReportActions({
           {!hasPbp && <small>No PBP data available</small>}
           <small>
             All match data includes scouting, published tracking and shot mapping, regardless of selected set.
-            Point-only CSVs use the selected set.
+            {onPerformanceCsv && 'Player performance includes Match Snapshot and Shot Mix where tracked. '}
+            Player and point CSVs use the selected set.
           </small>
         </div>
       </details>

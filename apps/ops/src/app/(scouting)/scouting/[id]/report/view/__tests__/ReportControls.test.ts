@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import ReportControls from '../ReportControls'
+import ReportControls, { ReportSubtabs } from '../ReportControls'
 
 afterEach(() => {
   cleanup()
@@ -103,4 +103,28 @@ it('skips panel motion when reduced motion is enabled', () => {
   update('Video review')
   expect(animate).not.toHaveBeenCalled()
   expect(screen.getByRole('button', { name: 'Video review', pressed: true })).toBeTruthy()
+})
+
+it('switches report subsections and marks only the selected section active', () => {
+  const select = vi.fn()
+  const view = (value: string) =>
+    createElement(ReportSubtabs, {
+      label: 'Player performance sections',
+      sections: {
+        statistics: 'Performance',
+        shots: 'Shot mix',
+        direction: 'Shot direction',
+        movement: 'Movement & pace',
+      },
+      value,
+      select,
+    })
+  const { rerender } = render(view('shots'))
+  expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Shot mix')
+  fireEvent.click(screen.getByRole('button', { name: 'Shot direction' }))
+  expect(select).toHaveBeenCalledWith('direction')
+  rerender(view('direction'))
+  expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Shot direction')
+  fireEvent.click(screen.getByRole('button', { name: 'Movement & pace' }))
+  expect(select).toHaveBeenLastCalledWith('movement')
 })

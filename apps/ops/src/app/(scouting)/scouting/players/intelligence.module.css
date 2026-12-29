@@ -186,3 +186,13 @@ button.videoBadge{border:0;font-family:inherit;cursor:pointer}
 
 .matchFirst .performanceColumn {scroll-margin-top: 24px}
 .matchFirst .performanceColumn .scope {font-size:11px;line-height:1.35;margin-bottom:10px}
+
+.metricHeading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.matchFirst .metricHeading .insightsHeading { margin: 0 !important; }

@@ -1,7 +1,10 @@
+import { winnerAssists } from './winner-assists'
+import { guide, guideSets, guideKeys, guideValue, type GuideKey } from './guide-metrics'
+import type { Facts } from './guide-facts'
 import type { DirectoryExtras } from './directory-extras'
 import type { Person, Summary } from './model'
 
-export type PlayerSummary = Summary & { extra?: DirectoryExtras }
+export type PlayerSummary = Summary & { extra?: DirectoryExtras; guide?: Facts }
 type MetricInput = {
   s: PlayerSummary
   x?: DirectoryExtras
@@ -142,8 +145,44 @@ const attack = {
     ({ s, x }) => (x ? ratio(x.smashErrors, s.smashes) : null),
     'lower',
   ),
-  assists: extra('Assists', 'Credited assists on partner winners.', 'assists'),
-  assistsRate: per('Assists / 100', 'Assists credited to this player', (x) => x.assists, 'higher'),
+  sequenceAssists: metric(
+    'Sequence assists',
+    'You played the previous team shot before your partner hit a direct winner. Includes serves and excludes forced errors.',
+    'count',
+    ({ s }) => winnerAssists(s.guide).sequence,
+  ),
+  setupAssists: metric(
+    'Setup assists',
+    'Reviewed sequence assists where your shot created the opening. Only saved setup credit contributes to Player Impact.',
+    'count',
+    ({ s }) => winnerAssists(s.guide).setup,
+  ),
+  sequencePer100: metric(
+    'Sequence / 100',
+    'Sequence assists per 100 own shots in eligible rallies.',
+    'per100',
+    ({ s }) => winnerAssists(s.guide).sequenceRate,
+  ),
+  setupPer100: metric(
+    'Setup / 100',
+    'Setup assists per 100 own shots on the same eligible rallies. Requires complete review.',
+    'per100',
+    ({ s }) => winnerAssists(s.guide).setupRate,
+  ),
+  setupShare: metric(
+    'Setup share',
+    'Percentage of sequence assists credited as setups. Setup assists are included in sequence assists.',
+    'rate',
+    ({ s }) => winnerAssists(s.guide).share,
+  ),
+  assistMatches: metric(
+    'Eligible matches',
+    'Scouted matches with at least one complete rally for the winner assist comparison.',
+    'count',
+    ({ s }) => (s.matches ? winnerAssists(s.guide).matches : null),
+  ),
+  assists: extra('Saved assists', 'Credited assists on partner winners.', 'assists'),
+  assistsRate: per('Saved / 100 pts', 'Assists credited to this player', (x) => x.assists, 'higher'),
   created: extra('Errors created', 'Forced errors attributed to this player’s pressure.', 'created'),
   createdRate: per('Created / 100', 'Forced errors attributed to this player', (x) => x.created, 'higher'),
   totalWinners: count('Winners', 'Individual points finished with a winner.', 'winners'),
@@ -266,8 +305,11 @@ const coverage = {
     ({ s, x }) => (x ? ratio(x.pointsWon, s.points) : null),
     'higher',
   ),
-  rally: metric('Rally length', 'Average shots per rally with recorded touches.', 'decimal', ({ s }) =>
-    ratio(s.rallyShots, s.rallySamples),
+  rally: metric(
+    'Recorded touches / rally',
+    'Average recorded touches per rally. May omit the serve.',
+    'decimal',
+    ({ s }) => ratio(s.rallyShots, s.rallySamples),
   ),
   rallies: count('Tracked rallies', 'Rallies with recorded touches.', 'rallySamples'),
   duration: metric(
@@ -279,7 +321,21 @@ const coverage = {
   partial: count('Partial sessions', 'Sessions with score adjustments or unclassified points.', 'partial'),
   inProgress: count('In progress', 'Scouted matches without a recorded winner.', 'inProgress'),
 }
-export const metrics = { ...overview, ...attack, ...defense, ...pressure, ...shots, ...coverage }
+const guideColumns = Object.fromEntries(
+  guideKeys.map((k) => [
+    k,
+    metric(guide[k].label, guide[k].help + ' ' + guide[k].rule, 'decimal', ({ s }) => guideValue(k, s.guide)),
+  ]),
+) as Record<GuideKey, ReturnType<typeof metric>>
+export const metrics = {
+  ...guideColumns,
+  ...overview,
+  ...attack,
+  ...defense,
+  ...pressure,
+  ...shots,
+  ...coverage,
+}
 export type MetricKey = keyof typeof metrics
 export const peerBandPoints = 5
 
@@ -298,19 +354,117 @@ export function rateComparison(key: MetricKey, actual: number, reference: number
 }
 
 export const metricKeys = Object.keys(metrics) as MetricKey[]
-export const groups = Object.entries({
-  Overview: overview,
-  Attack: attack,
-  Defense: defense,
-  Pressure: pressure,
-  'Shot detail': shots,
-  'Rallies & coverage': coverage,
-}).map(([name, items]) => ({ name, keys: Object.keys(items) as MetricKey[] }))
+// A metric has one home in the column library, filters and full comparison.
+// Presets and the manual index are shortcuts to these same keys.
+export const scopes = ['Current', 'Player', 'Match & pair', 'Reference'] as const
+export type MetricScope = (typeof scopes)[number]
+type Group = { name: string; scope: Exclude<MetricScope, 'Current'>; keys: MetricKey[] }
+const assistColumns: MetricKey[] = [
+  'sequenceAssists',
+  'setupAssists',
+  'setupShare',
+  'sequencePer100',
+  'setupPer100',
+  'assistMatches',
+]
+export const groups: Group[] = [
+  { name: 'Overview', scope: 'Player', keys: ['rank', 'impact', 'M01', 'M02', 'M03', 'M04', 'M19'] },
+  {
+    name: 'Assists',
+    scope: 'Player',
+    keys: assistColumns,
+  },
+  {
+    name: 'Attack',
+    scope: 'Player',
+    keys: ['totalWinners', 'winners', 'created', 'createdRate', 'M05', 'M06', 'M07', 'M09', 'M43'],
+  },
+  {
+    name: 'Smashes',
+    scope: 'Player',
+    keys: [
+      'smashes',
+      'smashRate',
+      'smashWins',
+      'smash',
+      'smashPoints',
+      'smashCreated',
+      'smashErrors',
+      'smashErrorRate',
+      'M53',
+      'M54',
+      'M56',
+    ],
+  },
+  {
+    name: 'Defense',
+    scope: 'Player',
+    keys: ['unforced', ...(Object.keys(defense) as (keyof typeof defense)[]), 'M08'],
+  },
+  { name: 'Shot detail', scope: 'Player', keys: Object.keys(shots) as (keyof typeof shots)[] },
+  { name: 'Movement', scope: 'Player', keys: ['M22', 'M31', 'M33', 'M35', 'M37', 'M38', 'M42'] },
+  { name: 'Clutch impact', scope: 'Player', keys: ['M45'] },
+  {
+    name: 'Results',
+    scope: 'Match & pair',
+    keys: [
+      'matches',
+      'winRate',
+      'record',
+      'form',
+      'wins',
+      'losses',
+      'pointRate',
+      'sets',
+      'thirds',
+      'comebacks',
+      'M47',
+      'M49',
+    ],
+  },
+  {
+    name: 'Pressure',
+    scope: 'Match & pair',
+    keys: ['M44', 'saved', 'breaks', 'tiebreak', 'deciders', 'faced', 'chances', 'golden', 'stars'],
+  },
+  { name: 'Rallies', scope: 'Match & pair', keys: ['M12', 'M13', 'M15', 'M16', 'M17'] },
+  {
+    name: 'Court position',
+    scope: 'Match & pair',
+    keys: ['M23', 'M25', 'M27', 'M28', 'M29', 'M30', 'M32', 'M36', 'M40', 'M41', 'M52'],
+  },
+  {
+    name: 'Coverage',
+    scope: 'Match & pair',
+    keys: ['scouted', 'points', 'rallies', 'duration', 'partial', 'inProgress'],
+  },
+  {
+    name: 'Earlier definitions',
+    scope: 'Reference',
+    keys: ['assists', 'assistsRate', 'M10', 'M11', 'rally', 'smashEffect'],
+  },
+  { name: 'Awaiting data', scope: 'Reference', keys: ['M21'] },
+]
+export function inScope(group: Group, scope: MetricScope) {
+  return scope === 'Current' ? group.scope !== 'Reference' : group.scope === scope
+}
+
+export function per100Digits(key: MetricKey) {
+  return key === 'sequencePer100' || key === 'setupPer100' ? 2 : 1
+}
+export function columnLabel(k: MetricKey) {
+  const title = metrics[k].label
+  if (k === 'sequencePer100' || k === 'setupPer100') return title + ' shots'
+  if (metrics[k].format === 'per100' && title.endsWith('/ 100')) return title + ' pts'
+  return title
+}
 export const presets: Record<string, MetricKey[]> = {
   Overview: ['rank', 'winners', 'smash', 'unforced', 'winRate', 'impact'],
-  Attack: ['rank', 'winners', 'smash', 'smashEffect', 'assistsRate', 'createdRate'],
-  Defense: ['rank', 'unforced', 'forcedRate', 'balance', 'recoveryRate', 'smashRecovery'],
-  Pressure: ['rank', 'saved', 'breaks', 'tiebreak', 'deciders', 'thirds'],
+  Attack: ['M01', 'M03', 'M04', 'M54', 'M53', 'createdRate'],
+  Assists: assistColumns,
+  Defense: ['M08', 'errors', 'forcedRate', 'balance', 'recoveryRate', 'smashRecovery'],
+  Pressure: ['M44', 'saved', 'breaks', 'tiebreak', 'deciders', 'thirds'],
+  Guide: guideSets.Finishing,
   Classic: ['rank', 'matches', 'form', 'record', 'impact', 'winners', 'unforced', 'smash'],
 }
 export function metricValue(

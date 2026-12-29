@@ -3,6 +3,7 @@ import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import {useMatchOpening} from "../../MatchOpening";
 import UltraImport from "./UltraImport";
+import SequenceComparison from "./SequenceComparison";
 import ShareReport from "./ShareReport";
 import MethodologyGuide from "@/components/scouting/MethodologyGuide";
 import { scoutVersion } from "@/lib/scouting/scout-version";
@@ -14,6 +15,7 @@ import { savedReport, type SavedSession } from "@/lib/scouting/saved-report";
 import {fullMatchVisionData, fullExportDefinitions, completeMatchCsvParts} from "@/lib/scouting/full-match-data";
 import { completeMatchExport } from "@/lib/scouting/complete-match-export";
 import { completeMatchJsonBlob } from "@/lib/scouting/json-export";
+import { performanceCsv } from "@/lib/scouting/performance-export";
 import { pointsCsv, sessionExport } from "@/lib/scouting/export";
 import {
   DEFAULT_METHODOLOGY,
@@ -53,7 +55,9 @@ export default function SavedScoutingReport({
   context = emptyContext,
   initialReport,
   provisional,
+  initialMethodology = DEFAULT_METHODOLOGY,
 }: {
+  initialMethodology?: MethodologyId;
   matchId: string;
   userId?: string;
   canShare?: boolean;
@@ -73,7 +77,7 @@ export default function SavedScoutingReport({
     tournament_label?: string;
   } | null>(null);
   const [methodology, setMethodology] =
-      useState<MethodologyId>(DEFAULT_METHODOLOGY),
+      useState<MethodologyId>(initialMethodology),
     [scope, setScope] = useState("all");
   const [report, setReport] = useState<Report | null>(null),
     [loading, setLoading] = useState(true),
@@ -193,7 +197,8 @@ export default function SavedScoutingReport({
               report.players,
               report.revision,
               report.doc,
-              methodology
+              methodology,
+              data?.scopes.all.points
             ),
             source: report.source,
             ...(manual ? { privateMatch, visibility: "private-scouting" } : {}),
@@ -270,13 +275,17 @@ export default function SavedScoutingReport({
           }}
           onJson={() => void exportAll("json")}
           onAllCsv={() => void exportAll("csv")}
+          onPerformanceCsv={canExport && data?.scopes[scope]?.points.length
+            ? () => download(performanceCsv(matchId, data, scope), "csv", "player-performance", true)
+            : undefined}
           onScoutCsv={() =>
             report &&
             download(
               pointsCsv(
                 report.players,
                 report.doc,
-                data?.scopes[scope]?.points
+                data?.scopes[scope]?.points,
+                data?.scopes[scope]
               ),
               "csv",
               "scouting",
@@ -288,6 +297,9 @@ export default function SavedScoutingReport({
           }
         />
       </header>
+      {methodology === "v2.0" && data && !loading && !error && (
+        <SequenceComparison data={data} scope={scope} />
+      )}
       {exporting && <p role="status">{exportProgress}</p>}
       {exportError && <p role="alert">{exportError}</p>}
       {loading ? (

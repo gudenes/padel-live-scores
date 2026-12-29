@@ -38,6 +38,7 @@ it('opens the saved extension insights without posting or creating admin scoutin
  expect(screen.queryByRole('dialog',{name:'Data quality'})).toBeNull()
  expect(screen.getByRole('button',{name:'Overview'}).getAttribute('aria-pressed')).toBe('true')
  fireEvent.click(screen.getByLabelText('Export match data'));expect(screen.getByRole('button',{name:'All match data (JSON)'})).toBeTruthy()
+ expect(screen.getByRole('button',{name:'Player performance (CSV)'})).toBeTruthy()
  fireEvent.click(screen.getByLabelText('Export match data'))
  expect(fetch.mock.calls.map(c=>c[0]).filter(url=>url!=='/api/internal/lab-vision/results/match?kind=canonical')).toEqual(['/api/internal/video-scouting/match'])
  for(const c of fetch.mock.calls)expect(c[1]?.method??'GET').toBe('GET')
@@ -220,6 +221,89 @@ it('opens the nine-zone smash view from player performance and keeps the selecte
  expect(panel.getByRole('button',{name:'One'}).getAttribute('aria-pressed')).toBe('true')
  expect(panel.getByText('100.0%')).toBeTruthy()
  expect(await panel.findByText(/No contact positions/)).toBeTruthy()
- fireEvent.click(screen.getByRole('button',{name:'Performance & shots'}))
+ fireEvent.click(screen.getByRole('button',{name:'Performance'}))
  expect(screen.getByRole('region',{name:'One analysis'})).toBeTruthy()
+})
+
+it('switches the saved report to v2.0 and back with explicit coverage for missing sequences',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>Response.json({session:row})))
+ render(createElement(SavedScoutingReport,{matchId:'sequence-review'}))
+ await screen.findByText('1 observed points')
+ fireEvent.click(screen.getByRole('button',{name:'Report settings'}))
+ function choose(name: RegExp){
+  fireEvent.click(screen.getByRole('button',{name:/Report methodology/}))
+  fireEvent.click(screen.getByRole('menuitemradio',{name}))
+ }
+ choose(/v2\.0/)
+ expect(screen.getByText(/0\/1 finishes verified/).textContent).toContain('1 scored with v1.5')
+ fireEvent.click(screen.getByText('Compare with v1.5'))
+ expect(within(screen.getByRole('table',{name:'Player results from v1.5 to v2.0'})).getAllByRole('row')).toHaveLength(5)
+ choose(/v1\.5/)
+ expect(screen.queryByText('Compare with v1.5')).toBeNull()
+})
+
+it('opens the snapshot breakdown and restores focus on return', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ session: row })))
+  render(createElement(SavedScoutingReport, { matchId: 'snapshot-review' }))
+  await screen.findByText('1 observed points')
+  for (const [name, target] of [
+    ['Points won', 'points'],
+    ['Service points won', 'service'],
+    ['Clutch points won', 'clutch'],
+  ]) {
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(document.activeElement?.getAttribute('data-breakdown')).toBe(target)
+    const back = screen.getByRole('button', { name: /Back to snapshot/ })
+    expect(back.closest('.report-controls')?.querySelector('[role=status]')?.textContent).toContain(name)
+    if (target === 'service') fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    else fireEvent.click(back)
+    expect(screen.queryByRole('button', { name: /Back to snapshot/ })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name }))
+  }
+})
+
+it('consolidates shot and pace views under player performance and keeps point review separate', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ session: row })))
+  sessionStorage.setItem('pn-report-view:' + location.pathname, JSON.stringify({tab:'Points & shots'}))
+  render(createElement(SavedScoutingReport, { matchId: 'player-sections' }))
+  const button = (name: string) => screen.getByRole('button', { name })
+  await screen.findByRole('button', { name: 'Shot mix' })
+  expect(button('Player performance').getAttribute('aria-pressed')).toBe('true')
+  expect(button('Shot mix').getAttribute('aria-pressed')).toBe('true')
+  expect(screen.queryByRole('button', {name:'Points & shots'})).toBeNull()
+  fireEvent.click(button('Movement & pace'))
+  expect(button('Movement & pace').getAttribute('aria-pressed')).toBe('true')
+  expect(screen.queryByRole('region',{name:'Shot distribution'})).toBeNull()
+  fireEvent.click(button('Point review'))
+  expect(screen.getByText('1 point found')).toBeTruthy()
+  expect(screen.queryByRole('button',{name:'Shot direction'})).toBeNull()
+})
+
+it('shows serve placement and depth for the selected server, independently of rally direction', async () => {
+  const rally = row.document.rallies[0]
+  const point = { ...rally.point, opening: { servePlacement: 'wide', serveDepth: 'short' } }
+  const session = { ...row, document: { ...row.document, rallies: [{ ...rally, point }] } }
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ session })))
+  render(createElement(SavedScoutingReport, { matchId: 'serve-view' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Player performance' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Serve & return' }))
+  const picker = within(screen.getByRole('group', { name: 'Serve and return player' }))
+  expect(screen.getByText('1 of 1 identified')).toBeTruthy()
+  fireEvent.click(picker.getByRole('button', { name: 'One' }))
+  const left = within(screen.getByRole('group', { name: 'Left serve' }))
+  expect(left.getByRole('button', { name: /Wide, mix 100%, 1 of 1, win rate 100%/ })).toBeTruthy()
+  expect(screen.getByText(/1 short · 0 medium · 0 deep/)).toBeTruthy()
+  fireEvent.click(picker.getByRole('button', { name: 'Two' }))
+  expect(screen.getByText('No eligible serves')).toBeTruthy()
+})
+
+it('preserves point outcomes without inferring placement from a missing observation', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ session: row })))
+  render(createElement(SavedScoutingReport, { matchId: 'missing-serve' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Player performance' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Serve & return' }))
+  const left = within(screen.getByRole('group', { name: 'Left serve' }))
+  expect(left.getByText('Direction not recorded')).toBeTruthy()
+  expect(left.getByText('1/1')).toBeTruthy()
+  expect(left.queryByText('0%')).toBeNull()
 })

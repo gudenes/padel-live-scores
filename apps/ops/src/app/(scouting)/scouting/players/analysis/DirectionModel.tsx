@@ -166,7 +166,8 @@ export function paint(
     return
   }
   if (co < 0) net()
-  const order = [0, 1, 2].sort((a, b) => (rest[b] - rest[a]) * si)
+  // Unobserved directions have no trajectory or density to draw.
+  const order = [0, 1, 2].filter((i) => rest[3 + i] > 0).sort((a, b) => (rest[b] - rest[a]) * si)
   for (const i of order) {
     const x = rest[i],
       l = x - bw * 0.5,

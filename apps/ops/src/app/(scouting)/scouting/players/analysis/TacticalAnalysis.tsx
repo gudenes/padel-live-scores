@@ -77,9 +77,7 @@ function ReplyStats({ rows, active }: { rows: Row[]; active: string | null }) {
                 </span>
                 <span>
                   {pct(w, n)}{' '}
-                  <small>
-                    {w}/{n}
-                  </small>
+                  {n > 0 && <small>{w}/{n}</small>}
                 </span>
               </div>
             )
@@ -142,8 +140,9 @@ function Table({
               type="button"
               className={css.row}
               key={z}
+              disabled={!known}
               aria-pressed={selected === i}
-              aria-label={
+              aria-label={!known ? labels[z] + ', direction unavailable' :
                 labels[z] +
                 ', mix ' +
                 pct(n, known) +
@@ -175,15 +174,11 @@ function Table({
               </span>
               <span className={css.value}>
                 <b>{pct(n, known)}</b>
-                <small>
-                  {n}/{known}
-                </small>
+                {known > 0 && <small>{n}/{known}</small>}
               </span>
               <span className={css.value}>
                 <b>{pct(w, n)}</b>
-                <small>
-                  {w}/{n}
-                </small>
+                {n > 0 && <small>{w}/{n}</small>}
               </span>
             </button>
           )
@@ -192,12 +187,10 @@ function Table({
       <div className={css.result}>
         <span>Points won</span>
         <b>{pct(won, total)}</b>
-        <small>
-          {won}/{total}
-        </small>
+        {total > 0 && <small>{won}/{total}</small>}
       </div>
       <div className={css.cover}>
-        {known}/{total} identified · {total - known} unknown
+        {known ? known + '/' + total + ' directions identified' : total ? 'Direction not recorded' : 'No eligible points'}
       </div>
       {large &&
         (returning ? (
@@ -256,9 +249,11 @@ function Overview({ model, open }: { model: Group; open: () => void }) {
 export default function TacticalAnalysis({
   data,
   year,
+  matchScope,
 }: {
   data: Analysis & { source: string }
-  year: string
+  year?: string
+  matchScope?: string
 }) {
   const groups = useMemo(
     () => [
@@ -280,10 +275,10 @@ export default function TacticalAnalysis({
   const smashes = focus === 4
   const opponents = focus === 3
   const current = groups[focus]
-  const active = preview < 0 ? picked : preview
+  const active = current?.known ? (preview < 0 ? picked : preview) : -1
   function select(index: number, servePlacement = 'all') {
     if (index === focus) return
-    if (index >= 3 || focus >= 3)
+    if (!matchScope && (index >= 3 || focus >= 3))
       window.history.replaceState(
         null,
         '',
@@ -344,6 +339,7 @@ export default function TacticalAnalysis({
       })
   }, [focus, groups])
   useEffect(() => {
+    if (matchScope) return
     const read = () => {
       if (
         location.hash === '#smash-conversion' ||
@@ -358,7 +354,7 @@ export default function TacticalAnalysis({
     read()
     window.addEventListener('hashchange', read)
     return () => window.removeEventListener('hashchange', read)
-  }, [])
+  }, [matchScope])
   return (
     <section
       ref={section}
@@ -395,11 +391,11 @@ export default function TacticalAnalysis({
             />
           </button>
           <span>
-            {data.matches} {data.matches === 1 ? 'match' : 'matches'}
+            {matchScope || (data.matches + (data.matches === 1 ? ' match' : ' matches'))}
           </span>
         </div>
         <div className={common.switcher + ' ' + css.switcher} role="group" aria-label="Court view">
-          {['Overview', ...groups.map((g) => g.title), 'Opponent returns', 'Smashes'].map((name, i) => (
+          {[matchScope ? 'All courts' : 'Overview', ...groups.map((g) => g.title), ...(matchScope ? [] : ['Opponent returns', 'Smashes'])].map((name, i) => (
             <button type="button" key={name} onClick={() => select(i - 1)} aria-pressed={focus === i - 1}>
               {name}
             </button>
@@ -469,8 +465,8 @@ export default function TacticalAnalysis({
                 {current.total} {current.returning ? 'returns' : 'serves'}
               </span>
             </div>
-            <Table model={current} selected={picked} change={setPicked} preview={setPreview} large />
-            {!current.returning && (
+            <Table model={current} selected={current.known ? picked : -1} change={setPicked} preview={setPreview} large />
+            {!matchScope && !current.returning && (
               <button
                 type="button"
                 className={css.explore}
@@ -494,7 +490,7 @@ export default function TacticalAnalysis({
               : 'Height shows direction mix · Paths are illustrative'}
         </span>
         <span>
-          {data.source} · {year || 'All seasons'}
+          {data.source}{!matchScope && ' · ' + (year || 'All seasons')}
         </span>
       </div>
     </section>

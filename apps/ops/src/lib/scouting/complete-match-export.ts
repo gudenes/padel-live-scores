@@ -1,3 +1,4 @@
+import {performanceRows} from './performance-export'
 import type {ReportView} from './report-view';
 import type {AnalysisResult} from './use-analysis-result';
 
@@ -6,7 +7,13 @@ export function completeMatchExport(payload:object, report:ReportView|null, anal
  if (!analysis || !('result' in analysis) || !('videoId' in analysis)) throw new Error('Movement results were incomplete. Please retry the full export.');
  return {
   ...payload,
-  playerPerformance: report ? {players:report.players, scopes:report.scopes} : null,
+  playerPerformance: report ? {
+   players: report.players,
+   scopes: report.scopes,
+   metricsByScope: Object.fromEntries(Object.keys(report.scopes).map(scope => [
+    scope, performanceRows('matchId' in payload ? String(payload.matchId) : '', report, scope),
+   ])),
+  } : null,
   movementAnalysis: {
    status:analysis.result ? 'available' : 'unavailable',
    videoId:analysis.videoId,

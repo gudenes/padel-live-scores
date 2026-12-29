@@ -8,6 +8,11 @@ import { birthRegions, birthStatuses } from '@/lib/scouting/intelligence/birthpl
 import { type SortKey, type parseDirectorySort } from '@/lib/scouting/intelligence/directory-sort'
 import {
   groups,
+  columnLabel,
+  inScope,
+  per100Digits,
+  scopes,
+  type MetricScope,
   hasRateBar,
   rateComparison,
   metricKeys,
@@ -16,6 +21,12 @@ import {
   presets,
   type MetricKey,
 } from '@/lib/scouting/intelligence/player-metrics'
+import { guideSets, isGuide, displayGuide, tracking, trackingNote } from '@/lib/scouting/intelligence/guide-metrics'
+import { GuideCell } from './GuideCell'
+import { parsePlayerRules } from '@/lib/scouting/intelligence/player-views'
+import { filterMetric } from '@/lib/scouting/intelligence/metric-filters'
+import MetricReview from './MetricReview'
+import { primary, type Primary } from '@/lib/scouting/intelligence/metric-review'
 import MetricHeaders from './MetricHeaders'
 import ComparePicker from './ComparePicker'
 import { useMetricMotion } from './useMetricMotion'
@@ -28,6 +39,7 @@ import css from './player-metrics.module.css'
 
 type Selection = { name: string; keys: MetricKey[] }
 type Preferences = { active: Selection; saved: Selection[]; orders?: Record<string, MetricKey[]> }
+const guideViews: typeof guideSets = { ...guideSets, 'All 44': Object.values(guideSets).flat() }
 const overview = { name: 'Overview', keys: presets.Overview }
 const defaults: Preferences = { active: overview, saved: [] }
 const standard = Object.entries(presets).map(([name, keys]) => ({ name, keys }))
@@ -41,6 +53,7 @@ function presetOrder(set: Selection, orders: Preferences['orders']) {
 }
 function reordered(prefs: Preferences, keys: MetricKey[]): Preferences {
   const active = { ...prefs.active, keys }
+  if (active.name === 'Guide') return { ...prefs, active }
   if (Object.hasOwn(presets, active.name)) {
     return { ...prefs, active, orders: { ...prefs.orders, [active.name]: keys } }
   }
@@ -59,7 +72,8 @@ function read(key: string): Preferences {
     if (valid(data?.active) && Array.isArray(data.saved) && data.saved.every(valid)) {
       // A preset can change over time. Only restore permutations of its current columns.
       const orders = Object.fromEntries(standard.map((set) => [set.name, presetOrder(set, data.orders).keys]))
-      const preset = standard.find((set) => set.name === data.active.name)
+      const preset =
+        data.active.name === 'Guide' ? undefined : standard.find((set) => set.name === data.active.name)
       return { active: preset ? presetOrder(preset, orders) : data.active, saved: data.saved, orders }
     }
   } catch {
@@ -78,6 +92,7 @@ function value(k: MetricKey, row: Row) {
 }
 function format(k: MetricKey, row: Row, n: number | null) {
   if (n === null) return '—'
+  if (isGuide(k)) return displayGuide(k, n)
   switch (metrics[k].format) {
     case 'record':
       return row.summary.wins + '–' + row.summary.losses
@@ -91,7 +106,7 @@ function format(k: MetricKey, row: Row, n: number | null) {
     case 'decimal':
       return n.toFixed(1)
     case 'per100':
-      return (n * 100).toFixed(1)
+      return (n * 100).toFixed(per100Digits(k))
     default:
       return n.toLocaleString('en')
   }
@@ -153,7 +168,13 @@ function Help({ id }: { id: MetricKey }) {
   const { label, help } = metrics[id]
   return (
     <button type="button" className={'ui-btn ' + css.info} data-variant="ghost" aria-label={'About ' + label}>
-      i<ContextHint label={label} text={help} />
+      i
+      <ContextHint
+        label={label}
+        text={
+          isGuide(id) ? id + ' · ' + help + (tracking(id) ? ' ' + trackingNote : '') : help
+        }
+      />
     </button>
   )
 }
@@ -248,11 +269,13 @@ function Editor({
     const updated = { ...prefs, active, saved: saving ? [...prefs.saved, active] : prefs.saved }
     commit(saving ? updated : reordered(updated, keys))
   }
-  const results = groups
+  const [scope, setScope] = useState<MetricScope>('Current')
+  const visible = groups.filter((g) => inScope(g, scope))
+  const results = visible
     .map((g) => ({
       ...g,
       keys: g.keys.filter((k) =>
-        (g.name + ' ' + metrics[k].label + ' ' + metrics[k].help).toLowerCase().includes(term),
+        (g.name + ' ' + k + ' ' + columnLabel(k) + ' ' + metrics[k].help).toLowerCase().includes(term),
       ),
     }))
     .filter((g) => g.keys.length > 0)
@@ -270,19 +293,39 @@ function Editor({
             type="search"
             className="ui-input"
             aria-label="Find a metric"
-            placeholder={'Search ' + metricKeys.length + ' metrics…'}
+            placeholder={'Search ' + visible.flatMap((g) => g.keys).length + ' metrics…'}
             value={query}
             onChange={(e) => search(e.target.value)}
           />
-          <div className={css.scroll}>
+          <div className={css.scope} role="group" aria-label="Metric scope">
+            {scopes.map((option) => (
+              <button
+                key={option}
+                type="button"
+                className="ui-btn"
+                data-size="sm"
+                data-variant={scope === option ? 'primary' : 'ghost'}
+                aria-pressed={scope === option}
+                onClick={() => setScope(option)}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+          {scope === 'Reference' && (
+            <small className={css.hint}>
+              Earlier formulas and unavailable tracking. Saved views keep their original definitions.
+            </small>
+          )}
+          <div key={scope} className={css.scroll}>
             {!results.length && <p>No matching metrics</p>}
             {results.map((g) => (
               <details
                 key={g.name + Boolean(term)}
-                open={!!term || g.name === 'Overview' || g.name === prefs.active.name}
+                open={!!term || scope === 'Reference' || g.keys.some((k) => prefs.active.keys.includes(k))}
               >
                 <summary>
-                  {g.name}
+                  {g.name} {scope === 'Current' && <small className={css.hint}>{g.scope}</small>}
                   <span>
                     {g.keys.filter((k) => keys.includes(k)).length} / {g.keys.length}
                   </span>
@@ -291,7 +334,8 @@ function Editor({
                   <div className={css.choice} key={k}>
                     <label>
                       <input type="checkbox" checked={keys.includes(k)} onChange={() => toggle(k)} />
-                      {metrics[k].label}
+                      {isGuide(k) && <small>{k} </small>}
+                      {columnLabel(k)}
                     </label>
                     <Help id={k} />
                   </div>
@@ -329,7 +373,7 @@ function Editor({
                 }}
               >
                 <Grip />
-                <span>{metrics[k].label}</span>
+                <span>{columnLabel(k)}</span>
                 <button
                   className="ui-btn"
                   data-variant="ghost"
@@ -450,6 +494,9 @@ function Comparison({
               </button>
             ))}
             <small>✓ Best value among available results</small>
+            {(all || active.keys.some((k) => isGuide(k) && tracking(k))) && (
+              <small>{trackingNote}</small>
+            )}
           </div>
           <div className={css.scroll}>
             <table className={css.compare}>
@@ -519,7 +566,22 @@ function Comparison({
 }
 
 const small = (r: Row) => r.summary.matches > 0 && r.summary.matches < 5
+function filterColumns(raw: string): MetricKey[] {
+  if (!raw) return []
+  try {
+    return [
+      ...new Set(
+        parsePlayerRules(raw)
+          .rules.map((r) => r.field)
+          .filter(filterMetric),
+      ),
+    ]
+  } catch {
+    return []
+  }
+}
 type Props = {
+  appliedRules?: string
   userId: string
   rows: Row[]
   directoryHref?: string
@@ -531,6 +593,7 @@ type Props = {
   renderForm: (r: Row) => ReactNode
 }
 export default function PlayerMetrics({
+  appliedRules = '',
   userId,
   rows,
   directoryHref = '/scouting/players',
@@ -542,14 +605,49 @@ export default function PlayerMetrics({
   renderForm,
 }: Props) {
   const storage = 'padel.player-metrics.v1:' + userId
-  const [prefs, setPrefs] = useState(() => read(storage))
+  const [stored, setPrefs] = useState(() => {
+    const initial = read(storage)
+    if (typeof window === 'undefined') return initial
+    const requested = new URLSearchParams(window.location.search).get('metrics')
+    if (requested === 'assists') return { ...initial, active: { name: 'Assists', keys: presets.Assists } }
+    return requested === 'guide' || requested === 'all44'
+      ? {
+          ...initial,
+          active: {
+            name: 'Guide',
+            keys: requested === 'all44' ? guideViews['All 44'] : guideViews.Finishing,
+          },
+        }
+      : initial
+  })
   const [issue, warn] = useState(false)
-  const [dialog, open] = useState<'compare' | 'edit' | null>(null)
+  const [dialog, open] = useState<'compare' | 'edit' | 'review' | null>(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('metrics') === 'review'
+      ? 'review'
+      : typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('metrics') === 'edit'
+        ? 'edit'
+        : null,
+  )
+  const [trial, setTrial] = useState<Primary | null>(null)
 
   const [peek, setPeek] = useState<string | null>(null)
   const peekIndex = peek === null ? -1 : rows.findIndex((row) => row.id === peek)
+  const filterKeys = filterColumns(appliedRules)
+  const [useFilters, showFilters] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('metrics') === 'filtered',
+  )
+  const dynamic = !trial && useFilters && filterKeys.length > 0
+  const prefs = trial
+    ? { ...stored, active: { name: 'Custom', keys: presets[trial] } }
+    : dynamic
+      ? { ...stored, active: { name: 'Custom', keys: filterKeys } }
+      : stored
   const { active, saved } = prefs
   function commit(p: Preferences) {
+    setTrial(null)
+    showFilters(false)
     setPrefs(p)
     open(null)
     try {
@@ -561,6 +659,8 @@ export default function PlayerMetrics({
   }
   const [draft, setDraft] = useState<MetricKey[] | null>(null)
   const keys = draft ?? active.keys
+  const guideGroup = Object.entries(guideViews).find(([, set]) => sameColumns(set, keys))?.[0]
+  const hasTracking = keys.some((k) => isGuide(k) && tracking(k))
   const drag = useMetricDrag(keys, setDraft)
   const arranging = draft !== null
   useEffect(() => {
@@ -571,7 +671,12 @@ export default function PlayerMetrics({
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
   }, [arranging])
-  const { tabs, table } = useMetricMotion(active.name, arranging, rows, sort.key + ':' + sort.direction)
+  const { tabs, table } = useMetricMotion(
+    active.name + (trial ?? '') + (guideGroup ?? '') + filterKeys.join(','),
+    arranging,
+    rows,
+    sort.key + ':' + sort.direction,
+  )
   function arrangeHeader(k: SortKey) {
     const label = k === 'name' ? 'Player' : metrics[k].label
     if (k === 'name')
@@ -621,7 +726,15 @@ export default function PlayerMetrics({
           <button
             className="ui-btn"
             data-variant="ghost"
-            onClick={() => setDraft(Object.hasOwn(presets, active.name) ? presets[active.name] : active.keys)}
+            onClick={() =>
+              setDraft(
+                active.name === 'Guide' && guideGroup
+                  ? guideViews[guideGroup]
+                  : Object.hasOwn(presets, active.name)
+                    ? presets[active.name]
+                    : active.keys,
+              )
+            }
           >
             Reset order
           </button>
@@ -644,22 +757,38 @@ export default function PlayerMetrics({
           <div className={css.tools}>
             <div className={css.tabs} ref={tabs}>
               <span aria-hidden data-indicator="" className={css.indicator} />
-              {[...standard, ...saved, ...(active.name === 'Custom' ? [active] : [])].map((set) => (
+              {filterKeys.length > 0 && (
                 <button
-                  key={set.name}
+                  type="button"
                   className="ui-btn"
                   data-variant="ghost"
-                  aria-pressed={active.name === set.name}
-                  onClick={() =>
-                    commit({
-                      ...prefs,
-                      active: standard.includes(set) ? presetOrder(set, prefs.orders) : set,
-                    })
-                  }
+                  aria-pressed={dynamic}
+                  onClick={() => {
+                    setTrial(null)
+                    showFilters(!dynamic)
+                  }}
                 >
-                  {set.name}
+                  Filter metrics
                 </button>
-              ))}
+              )}
+              {[...standard, ...saved, ...(stored.active.name === 'Custom' ? [stored.active] : [])].map(
+                (set) => (
+                  <button
+                    key={set.name}
+                    className="ui-btn"
+                    data-variant="ghost"
+                    aria-pressed={trial ? trial === set.name : !dynamic && active.name === set.name}
+                    onClick={() =>
+                      commit({
+                        ...prefs,
+                        active: standard.includes(set) ? presetOrder(set, prefs.orders) : set,
+                      })
+                    }
+                  >
+                    {set.name}
+                  </button>
+                ),
+              )}
             </div>
             <button
               className={'ui-btn ' + css.compareToggle}
@@ -722,6 +851,66 @@ export default function PlayerMetrics({
               Metrics <span className={css.count}>{active.keys.length}</span>
             </button>
           </div>
+          {trial && (
+            <div className={css.selection}>
+              <b>Preview · {trial}</b>
+              <button
+                type="button"
+                className="ui-btn"
+                data-size="sm"
+                data-variant="ghost"
+                onClick={() => open('review')}
+              >
+                Back to comparison
+              </button>
+              <button
+                type="button"
+                className="ui-btn"
+                data-size="sm"
+                data-variant="ghost"
+                onClick={() => setTrial(null)}
+              >
+                End preview
+              </button>
+            </div>
+          )}
+          {active.name === 'Guide' && (
+            <div className={css.guideBar}>
+              <div className={css.guideSections} role="group" aria-label="Metric guide sections">
+                <button
+                  type="button"
+                  className="ui-btn"
+                  data-size="sm"
+                  aria-haspopup="dialog"
+                  onClick={() => open('review')}
+                >
+                  Compare metrics
+                </button>
+                {Object.entries(guideViews).map(([name, set]) => (
+                  <button
+                    type="button"
+                    className="ui-btn"
+                    data-size="sm"
+                    data-variant={name === guideGroup ? 'primary' : 'ghost'}
+                    key={name}
+                    aria-pressed={name === guideGroup}
+                    onClick={() => commit({ ...prefs, active: { name: 'Guide', keys: set } })}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <small>
+                Hover a heading for the formula or a number for the player’s breakdown. A dash means no
+                eligible sample.
+              </small>
+            </div>
+          )}
+          {hasTracking && (
+            <p className={css.pilotNote}>
+              {trackingNote} Hover for coverage.
+            </p>
+          )}
           {issue && (
             <small role="status">Browser storage unavailable. Changes last until you leave this page.</small>
           )}
@@ -746,7 +935,7 @@ export default function PlayerMetrics({
                   </>
                 ) : (
                   <MetricHeaders
-                    key={active.name}
+                    key={active.name + guideGroup}
                     keys={keys}
                     rows={updating ? [] : rows}
                     sort={sort}
@@ -827,7 +1016,13 @@ export default function PlayerMetrics({
                       const n = value(k, r)
                       return (
                         <td key={k} data-sorted={(!arranging && sort.key === k) || undefined}>
-                          {k === 'form' ? renderForm(r) : format(k, r, n)}
+                          {isGuide(k) ? (
+                            <GuideCell column={k} row={r} text={format(k, r, n)} />
+                          ) : k === 'form' ? (
+                            renderForm(r)
+                          ) : (
+                            format(k, r, n)
+                          )}
                           {k === 'scouted' && r.summary.inProgress > 0 && (
                             <small>{r.summary.inProgress} in progress</small>
                           )}
@@ -856,6 +1051,19 @@ export default function PlayerMetrics({
           profileHref={profileHref}
           metricText={(k, r) => format(k, r, value(k, r))}
           close={() => setPeek(null)}
+        />
+      )}
+      {dialog === 'review' && (
+        <MetricReview
+          rows={updating ? [] : rows}
+          season={season}
+          initial={trial ?? primary.find((n) => n === active.name) ?? 'Overview'}
+          close={() => open(null)}
+          preview={(name) => {
+            setTrial(name)
+            open(null)
+          }}
+          metricText={(k, r) => format(k, r, value(k, r))}
         />
       )}
       {dialog === 'edit' && <Editor prefs={prefs} commit={commit} close={() => open(null)} />}

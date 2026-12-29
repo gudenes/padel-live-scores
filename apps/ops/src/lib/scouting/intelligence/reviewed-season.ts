@@ -44,6 +44,7 @@ export async function reviewedSeasonRow(
   return {
     ...session, document, match_id: id, manual: false, source: 'video',
     date: match.date, tournament: match.tournament, round: match.round,
+    declinedAssists: published.declinedAssists,
     version: 'reviewed:' + published.digest,
   }
 }

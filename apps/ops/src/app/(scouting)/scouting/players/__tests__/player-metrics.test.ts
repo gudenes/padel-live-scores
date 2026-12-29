@@ -245,7 +245,7 @@ it('moves all rows of the existing table without sorting, remembers order and pi
   expect(headers().slice(0, 4)).toEqual([original[0], original[3], original[1], original[2]])
   expect(props.onSort).not.toHaveBeenCalled()
   click('Attack')
-  expect(headers()[1]).toBe(original[1])
+  expect(headers()[1]).toContain('Production')
   click('Overview')
   expect(headers()[1]).toBe(original[3])
   first.unmount()
@@ -625,4 +625,174 @@ it('explains colors on rate columns and keeps zero wins at zero width', () => {
   expect(screen.getByRole('tooltip').textContent).toContain('Within 5 pp of peers')
   click('About Smash efficiency')
   expect(screen.getByRole('tooltip').textContent).not.toContain('Within 5 pp of peers')
+})
+
+it('opens guide groups, shows an individual breakdown and keeps missing tracking separate from zero', () => {
+  const sample = {
+    ...rows[0],
+    summary: {
+      ...rows[0].summary,
+      guide: { points: 100, classified: 98, winners: 2, created: 4, production: 6, ue: 1 },
+    },
+  }
+  render(createElement(PlayerMetrics, { ...props, rows: [sample] }))
+  click('Guide')
+  const cell = screen.getByText('5')
+  fireEvent.focus(cell)
+  expect(screen.getByRole('tooltip').textContent).toContain('6 − 1')
+  expect(screen.getByRole('tooltip').textContent).toContain('98 / 100')
+  fireEvent.blur(cell)
+  click('Court position')
+  click('About Net time')
+  expect(screen.getByRole('tooltip').textContent).toContain('No eligible Barcelona tracking')
+})
+
+it('opens the guide from a local review link and shows all active definitions on demand', () => {
+  const original = location.href
+  try {
+    history.replaceState(null, '', '?metrics=guide')
+    render(createElement(PlayerMetrics, props))
+    expect(screen.getByRole('button', { name: 'Finishing' }).getAttribute('aria-pressed')).toBe('true')
+    click('All 44')
+    expect(screen.getAllByRole('columnheader')).toHaveLength(45)
+    click('About Target share')
+    expect(screen.getByRole('tooltip').textContent).toContain('Target unavailable')
+  } finally {
+    history.replaceState(null, '', original)
+  }
+})
+
+it('combines guide and legacy metrics in Filters, previews the count and applies without saving', async () => {
+  const navigate = vi.fn()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string) => ({
+      ok: true,
+      json: async () => (path.includes('countOnly=1') ? { count: 11 } : { views: [] }),
+    })),
+  )
+  render(
+    createElement(PlayerViews, {
+      years: ['2026'],
+      userId: 'viewer',
+      active: '',
+      activeId: '',
+      search: { q: '', year: '2026', filter: 'all', gender: '', sort: 'rank:asc' },
+      onNavigate: navigate,
+    }),
+  )
+  click('Filters')
+  await screen.findByRole('dialog', { name: 'Player filters' })
+  click('+ Add metric')
+  fireEvent.change(screen.getByLabelText('Search performance metrics'), { target: { value: 'scouted' } })
+  click('Choose Scouted')
+  fireEvent.change(screen.getByLabelText('Value'), { target: { value: '5' } })
+  click('+ Add metric')
+  fireEvent.change(screen.getByLabelText('Metric group'), { target: { value: 'Pressure' } })
+  expect(screen.getByRole('button', { name: 'Choose Breaks won' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Choose M44 · Clutch won' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Choose Scouted' })).toBeNull()
+  fireEvent.change(screen.getByLabelText('Search performance metrics'), { target: { value: 'M44' } })
+  click('Choose M44 · Clutch won')
+  fireEvent.change(screen.getByLabelText('Value (%)'), { target: { value: '50' } })
+  expect(await screen.findByText('11 matching players')).toBeTruthy()
+  click('Apply filters')
+  const params = navigate.mock.calls[0][0]
+  expect(JSON.parse(params.rules)).toEqual({
+    match: 'all',
+    rules: [
+      { field: 'scouted', operator: 'gte', value: '5' },
+      { field: 'M44', operator: 'gte', value: '50' },
+    ],
+  })
+  expect(params.page).toBeNull()
+  expect(params.savedView).toBeNull()
+})
+it('shows unique columns from applied filters without replacing the chosen table', () => {
+  const appliedRules = JSON.stringify({
+    match: 'all',
+    rules: [
+      { field: 'M44', operator: 'gte', value: '50' },
+      { field: 'M44', operator: 'lte', value: '75' },
+      { field: 'scouted', operator: 'gte', value: '5' },
+    ],
+  })
+  render(createElement(PlayerMetrics, { ...props, appliedRules }))
+  click('Filter metrics')
+  expect(screen.getAllByRole('columnheader')).toHaveLength(3)
+  expect(screen.getByRole('button', { name: 'About Clutch won' })).toBeTruthy()
+  click('Filter metrics')
+  expect(screen.getByRole('button', { name: 'Overview' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+it('removes just one applied rule and retains OR, without touching saved views', async () => {
+  const navigate = vi.fn()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({ ok: true, json: async () => ({ views: [] }) })),
+  )
+  const rules = [
+    { field: 'scouted', operator: 'gte', value: '5' },
+    { field: 'M44', operator: 'gte', value: '50' },
+  ]
+  render(
+    createElement(PlayerViews, {
+      years: ['2026'],
+      userId: 'viewer',
+      active: JSON.stringify({ match: 'any', rules }),
+      activeId: '',
+      search: { q: '', year: '2026', filter: 'all', gender: '', sort: 'rank:asc' },
+      onNavigate: navigate,
+    }),
+  )
+  click('Remove Clutch won ≥ 50%')
+  expect(navigate).toHaveBeenCalledWith({
+    rules: JSON.stringify({ match: 'any', rules: rules.slice(0, 1) }),
+    page: null,
+  })
+})
+
+it('compares previous and current columns and previews them without saving changes', async () => {
+  const sample = {
+    ...rows[0],
+    summary: {
+      ...rows[0].summary,
+      guide: { points: 100, classified: 98, winners: 2, created: 4, production: 6, ue: 1, errors: 3 },
+    },
+  }
+  render(createElement(PlayerMetrics, { ...props, rows: [sample] }))
+  click('Guide')
+  const saved = localStorage.getItem('padel.player-metrics.v1:viewer')
+  click('Compare metrics')
+  const modal = within(await screen.findByRole('dialog', { name: 'Compare metrics' }))
+  expect(modal.getByText('18 → 24 distinct metrics')).toBeTruthy()
+  expect(modal.getByText('6 repeated slots removed')).toBeTruthy()
+  expect(modal.getByText(/6 − 1 =/).textContent).toBe('6 − 1 = 5')
+  fireEvent.click(modal.getByRole('button', { name: 'All 44' }))
+  expect(modal.getByText('· 44 measures')).toBeTruthy()
+  fireEvent.click(modal.getByRole('button', { name: 'Pressure' }))
+  expect(modal.getByRole('table', { name: 'Pressure consolidation' })).toBeTruthy()
+  fireEvent.click(modal.getByRole('button', { name: 'Try Pressure columns' }))
+  expect(screen.getByRole('button', { name: 'About Clutch won' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'About Breaks won' })).toBeTruthy()
+  click('End preview')
+  expect(screen.getByRole('button', { name: 'Guide' }).getAttribute('aria-pressed')).toBe('true')
+  expect(localStorage.getItem('padel.player-metrics.v1:viewer')).toEqual(saved)
+})
+
+it('separates player and match metrics while retaining access to earlier assist definitions', () => {
+  render(createElement(PlayerMetrics, props))
+  click('Assists')
+  click('Metrics 6')
+  const drawer = within(screen.getByRole('dialog'))
+  fireEvent.click(drawer.getByRole('button', { name: 'Player' }))
+  expect(drawer.getByLabelText('Sequence / 100 shots')).toBeTruthy()
+  expect(drawer.queryByLabelText('Saved assists')).toBeNull()
+  expect(drawer.queryByLabelText('Breaks won')).toBeNull()
+  fireEvent.click(drawer.getByRole('button', { name: 'Match & pair' }))
+  expect(drawer.queryByLabelText('Sequence assists')).toBeNull()
+  expect(drawer.getByLabelText('Breaks won')).toBeTruthy()
+  fireEvent.click(drawer.getByRole('button', { name: 'Reference' }))
+  expect(drawer.getByLabelText('Saved assists')).toBeTruthy()
+  expect(drawer.getByLabelText(/M10.*Manual assists/)).toBeTruthy()
 })

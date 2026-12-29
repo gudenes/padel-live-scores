@@ -14,6 +14,9 @@ import {
   type MetricKey,
   type PlayerSummary,
 } from '@/lib/scouting/intelligence/player-metrics'
+import { winnerAssists } from '@/lib/scouting/intelligence/winner-assists'
+import { isGuide } from '@/lib/scouting/intelligence/guide-metrics'
+import { GuideContent as GuideExample } from './GuideCell'
 import type { Row } from './Intelligence'
 import css from './player-metrics.module.css'
 import tip from './metric-headers.module.css'
@@ -31,7 +34,7 @@ const definitions: Partial<Record<SortKey, string>> = {
   name: 'Select a player to preview their recent matches and performance. Click this heading to sort by name.',
   rank: 'Current world ranking, regardless of season.',
   smash: 'Direct smash winners divided by smash attempts.',
-  smashEffect: 'How often a smash wins the point directly or forces an opponent’s error.',
+  smashEffect: 'Direct winners plus attributed opponent errors, divided by recorded smash attempts.',
   winners: 'Individual winners per 100 recorded points.',
   unforced: 'Unforced errors per 100 recorded points.',
   winRate: 'Share of completed scouted matches won by the pair.',
@@ -40,6 +43,26 @@ const definitions: Partial<Record<SortKey, string>> = {
     'Winners minus unforced errors. A positive value means the player hit more winners than unforced errors.',
 }
 
+const context: Partial<Record<MetricKey, string>> = {
+  winners:
+    'Uses every recorded point, including points where this player did not touch the ball. M06 uses only their own shots.',
+  unforced:
+    'Counts the player’s unforced misses. See M08 for the split between forced and unforced errors per 100 own shots.',
+  createdRate: 'Counts an error under pressure by an opponent. M07 uses own shots as its denominator.',
+  assists: 'Uses stored assist credits. M10 reconstructs the team sequence before a winner or forcing shot.',
+  assistsRate: 'Uses saved credits per match point. M11 counts sequence assists per 100 own shots.',
+  rally:
+    'Only rallies with recorded touches qualify. M12 counts the valid serve once and checks the full sequence.',
+  impact:
+    'Pressure and assist weights affect this score. M02 is an unweighted count of production less unforced errors.',
+  balance: 'M02 adds forced errors drawn before deducting the player’s unforced errors.',
+  smash: 'Only direct winners qualify. M54 also credits a smash that immediately forces an error.',
+  smashEffect: 'The credited error may be unforced. M54 only credits forced errors and direct winners.',
+  winRate: 'Both partners receive the match result. In-progress matches do not enter this denominator.',
+  saved: 'Pair result when facing a break point. M44 also includes tie-break, set and match points.',
+  breaks:
+    'Pair result when returning on a break point. M44 counts overlapping pressure situations only once.',
+}
 function calculation(k: MetricKey, s: PlayerSummary) {
   const x = s.extra
   const ratio = (n: number | undefined, d: number, multiply = false) =>
@@ -47,6 +70,8 @@ function calculation(k: MetricKey, s: PlayerSummary) {
       ? n.toLocaleString('en') + ' ÷ ' + d.toLocaleString('en') + (multiply ? ' × 100' : '')
       : null
   switch (k) {
+    case 'impact':
+      return ratio(Number(s.impact.toFixed(2)), s.matches)
     case 'winners':
       return ratio(s.winners, s.points, true)
     case 'unforced':
@@ -101,6 +126,19 @@ function calculation(k: MetricKey, s: PlayerSummary) {
 function GuideContent({ column: k, rows, example }: Pick<Props, 'rows' | 'example'> & { column: SortKey }) {
   const metric = k === 'name' ? null : metrics[k]
   const sample = k === 'name' ? null : rows.find((row) => example(k, row) !== null)
+  if (isGuide(k)) return <GuideExample column={k} row={sample ?? rows[0]} header />
+  const comparison =
+    sample &&
+    [
+      'sequenceAssists',
+      'setupAssists',
+      'sequencePer100',
+      'setupPer100',
+      'setupShare',
+      'assistMatches',
+    ].includes(k)
+      ? winnerAssists((sample.summary as PlayerSummary).guide)
+      : null
   const formula = k !== 'name' && sample ? calculation(k, sample.summary) : null
   return (
     <>
@@ -113,12 +151,25 @@ function GuideContent({ column: k, rows, example }: Pick<Props, 'rows' | 'exampl
         )}
       </div>
       <p>{definitions[k] ?? metric?.help}</p>
+      {k !== 'name' && context[k] && <div className={tip.rule}>{context[k]}</div>}
       {k !== 'name' && hasRateBar(k) && (
         <div className={css.rateKey}>
           <span data-tone="better">Better</span>
           <span data-tone="close">Within {peerBandPoints} pp of peers</span>
           <span data-tone="worse">Worse</span>
         </div>
+      )}
+      {comparison && sample && (
+        <p className={tip.scope}>
+          {comparison.matches} of {sample.summary.matches} scouted matches ·{' '}
+          {comparison.shots.toLocaleString('en')} own shots
+          {comparison.sequence !== null && (
+            <>
+              {' '}
+              · {comparison.reviewed}/{comparison.sequence} reviewed
+            </>
+          )}
+        </p>
       )}
       {k !== 'name' && sample && (
         <div className={tip.example}>
@@ -128,6 +179,12 @@ function GuideContent({ column: k, rows, example }: Pick<Props, 'rows' | 'exampl
             <b>{example(k, sample)}</b>
           </div>
         </div>
+      )}
+      {sample && k !== 'name' && context[k] && (
+        <p className={tip.scope}>
+          {sample.summary.matches} scouted matches · {sample.summary.points.toLocaleString('en')} recorded
+          points
+        </p>
       )}
     </>
   )
@@ -288,7 +345,13 @@ export default function MetricHeaders({ keys, rows, sort, onSort, example }: Pro
             ref={panel}
             id={id}
             role="tooltip"
-            className={tip.card}
+            data-metric-pinned={guide.pinned || undefined}
+            className={
+              tip.card +
+              (isGuide(guide.column) || (guide.column !== 'name' && context[guide.column])
+                ? ' ' + tip.detail
+                : '')
+            }
             onMouseEnter={cancel}
             onMouseLeave={leave}
           >

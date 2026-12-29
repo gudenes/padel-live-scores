@@ -1,0 +1,78 @@
+.comparison {
+  background: var(--bg-card);
+  color: var(--text-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+  font-size: 13px;
+}
+.comparison summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  cursor: pointer;
+  padding: 13px 16px;
+  list-style: none;
+}
+.comparison summary::-webkit-details-marker {
+  display: none;
+}
+.comparison summary b,
+.comparison td b {
+  color: var(--lime-text);
+}
+.comparison summary span,
+.body p,
+.comparison td {
+  color: var(--text-2);
+}
+.comparison summary strong {
+  margin-left: auto;
+  font-weight: 550;
+}
+.comparison summary strong:after {
+  content: ' ＋';
+}
+.comparison[open] summary strong:after {
+  content: ' −';
+}
+.body {
+  padding: 0 16px 12px;
+}
+.body p {
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+.scroll {
+  overflow-x: auto;
+}
+.scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.scroll th,
+.scroll td {
+  padding: 9px 8px;
+  text-align: right;
+  white-space: nowrap;
+  border-top: 1px solid var(--border);
+}
+.scroll th {
+  font-weight: 550;
+}
+.scroll th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+@media (max-width: 600px) {
+  .comparison summary span {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .scroll th,
+  .scroll td {
+    font-size: 12px;
+  }
+}
