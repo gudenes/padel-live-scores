@@ -644,7 +644,8 @@ it('opens guide groups, shows an individual breakdown and keeps missing tracking
   fireEvent.blur(cell)
   click('Court position')
   click('About Net time')
-  expect(screen.getByRole('tooltip').textContent).toContain('No eligible Barcelona tracking')
+  expect(screen.getByRole('tooltip').textContent).toContain('No eligible tracking')
+  expect(screen.getByRole('tooltip').textContent).toContain('Pending validation')
 })
 
 it('opens the guide from a local review link and shows all active definitions on demand', () => {

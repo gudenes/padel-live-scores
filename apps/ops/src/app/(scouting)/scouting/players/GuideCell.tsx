@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { guide, guideDetails, tracking, type GuideKey } from '@/lib/scouting/intelligence/guide-metrics'
 import type { PlayerSummary } from '@/lib/scouting/intelligence/player-metrics'
 import type { Row } from './Intelligence'
+import { TrackingFlag } from './TrackingFlag'
 import tip from './metric-headers.module.css'
 
 export function GuideContent({
@@ -16,7 +17,7 @@ export function GuideContent({
   header?: boolean
 }) {
   const item = guide[column]
-  const { calc, breakdown, scope, empty, result } = guideDetails(
+  const { calc, breakdown, scope, empty, result, coverage } = guideDetails(
     column,
     (row?.summary as PlayerSummary | undefined)?.guide,
   )
@@ -27,7 +28,7 @@ export function GuideContent({
         <span className={tip.goal}>
           {column} ·{' '}
           {tracking(column)
-            ? process.env.NODE_ENV === 'production' ? 'Tracking unavailable' : 'Tracking pilot'
+            ? 'Tracking'
             : item.scope === 'clock'
               ? 'Timing pilot'
               : column === 'M21'
@@ -36,6 +37,7 @@ export function GuideContent({
         </span>
       </div>
       <p>{item.help}</p>
+      {coverage && <TrackingFlag coverage={coverage} dark />}
       <div className={tip.rule}>{item.rule}</div>
       {row && (
         <>
@@ -59,10 +61,12 @@ export function GuideContent({
               ))}
             </div>
           )}
-          <p className={tip.scope}>{result === '—' ? empty : scope}</p>
+          {(!coverage || (result !== '—' && item.scope !== 'paths')) && (
+            <p className={tip.scope}>{result === '—' ? empty : scope}</p>
+          )}
         </>
       )}
-      {!row && <p>{empty}</p>}
+      {!row && !coverage && <p>{empty}</p>}
     </>
   )
 }

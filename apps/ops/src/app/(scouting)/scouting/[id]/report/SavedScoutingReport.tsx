@@ -53,6 +53,7 @@ export default function SavedScoutingReport({
   manual = false,
   liveReview = false,
   context = emptyContext,
+  trackingFacts,
   initialReport,
   provisional,
   initialMethodology = DEFAULT_METHODOLOGY,
@@ -66,6 +67,7 @@ export default function SavedScoutingReport({
   manual?: boolean;
   liveReview?: boolean;
   context?: ReportContext;
+  trackingFacts?: import("@/lib/scouting/intelligence/guide-facts").Facts[];
   initialReport?: InitialReport;
   provisional?: ProvisionalDetails;
 }) {
@@ -309,6 +311,7 @@ export default function SavedScoutingReport({
       ) : report && data ? (
         <MatchInsightsView
           data={data}
+          trackingFacts={report.revision === initialReport?.session.revision ? trackingFacts : undefined}
           pregameMatchId={manual ? undefined : matchId}
           matchFinished={context.status === "finished" || data.finished}
           reviewContext={{matchId,manual,userId,reportRevision:!provisional&&report.source==="video"?report.revision:undefined, provisional}}

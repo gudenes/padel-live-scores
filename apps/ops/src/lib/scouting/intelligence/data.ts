@@ -1,5 +1,5 @@
 import 'server-only'
-import { pilotLookup } from './guide-pilot'
+import { trackingLookup } from './guide-pilot'
 import { pgPool } from '@/lib/db'
 import { convertSession, type Person, type Match, type SessionRow } from './model'
 import { cache, type Projections, type Snapshot } from './cache'
@@ -165,8 +165,9 @@ async function load(previous: Projections) {
     }
   }
   const projections: Projections = new Map()
-  const pilot = pilotLookup()
+  const tracking = await trackingLookup()
   let excluded = retryRelease ? 1 : 0
+  if (!tracking && process.env.NODE_ENV === 'production') retryRelease = true
   for (const row of rows) {
     try {
       const projection = previous.has(row.version)
@@ -184,7 +185,7 @@ async function load(previous: Projections) {
       })
       matches.push({
         ...projection,
-        guideTracking: pilot?.(projection,row.updated_at),
+        guideTracking: tracking?.(projection,row.updated_at),
         players,
         date: row.date,
         tournament: row.tournament || 'Private match',

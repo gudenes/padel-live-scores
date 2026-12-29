@@ -114,7 +114,7 @@ it('switches report subsections and marks only the selected section active', () 
         statistics: 'Performance',
         shots: 'Shot mix',
         direction: 'Shot direction',
-        movement: 'Movement & pace',
+        pace: 'Rally pace',
       },
       value,
       select,
@@ -125,6 +125,6 @@ it('switches report subsections and marks only the selected section active', () 
   expect(select).toHaveBeenCalledWith('direction')
   rerender(view('direction'))
   expect(screen.getByRole('button', { pressed: true }).textContent).toBe('Shot direction')
-  fireEvent.click(screen.getByRole('button', { name: 'Movement & pace' }))
-  expect(select).toHaveBeenLastCalledWith('movement')
+  fireEvent.click(screen.getByRole('button', { name: 'Rally pace' }))
+  expect(select).toHaveBeenLastCalledWith('pace')
 })

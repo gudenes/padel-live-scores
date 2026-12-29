@@ -21,7 +21,7 @@ import {
   presets,
   type MetricKey,
 } from '@/lib/scouting/intelligence/player-metrics'
-import { guideSets, isGuide, displayGuide, tracking, trackingNote } from '@/lib/scouting/intelligence/guide-metrics'
+import { trackingKeys, guideSets, isGuide, displayGuide, tracking, trackingNote } from '@/lib/scouting/intelligence/guide-metrics'
 import { GuideCell } from './GuideCell'
 import { parsePlayerRules } from '@/lib/scouting/intelligence/player-views'
 import { filterMetric } from '@/lib/scouting/intelligence/metric-filters'
@@ -39,7 +39,7 @@ import css from './player-metrics.module.css'
 
 type Selection = { name: string; keys: MetricKey[] }
 type Preferences = { active: Selection; saved: Selection[]; orders?: Record<string, MetricKey[]> }
-const guideViews: typeof guideSets = { ...guideSets, 'All 44': Object.values(guideSets).flat() }
+const guideViews: typeof guideSets = { ...guideSets, 'Tracking · 19': trackingKeys, 'All 44': Object.values(guideSets).flat() }
 const overview = { name: 'Overview', keys: presets.Overview }
 const defaults: Preferences = { active: overview, saved: [] }
 const standard = Object.entries(presets).map(([name, keys]) => ({ name, keys }))
@@ -610,12 +610,12 @@ export default function PlayerMetrics({
     if (typeof window === 'undefined') return initial
     const requested = new URLSearchParams(window.location.search).get('metrics')
     if (requested === 'assists') return { ...initial, active: { name: 'Assists', keys: presets.Assists } }
-    return requested === 'guide' || requested === 'all44'
+    return requested === 'guide' || requested === 'all44' || requested === 'tracking'
       ? {
           ...initial,
           active: {
             name: 'Guide',
-            keys: requested === 'all44' ? guideViews['All 44'] : guideViews.Finishing,
+            keys: requested === 'tracking' ? trackingKeys : requested === 'all44' ? guideViews['All 44'] : guideViews.Finishing,
           },
         }
       : initial

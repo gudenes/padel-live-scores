@@ -104,3 +104,30 @@ it('uses combined partner travel on wins and losses for M36', () => {
   expect(guideDetails('M36', pooled).breakdown).toContainEqual(['Pair travel', '80 m'])
   expect(guideValue('M36', { full: 4, fullW: 3, metres: 30 })).toBeNull()
 })
+
+it('uses the right tracking denominator for all 19 metrics without flagging other guide metrics', () => {
+  const f = {
+    pilotMatches: 1,
+    pilotPoints: 129,
+    pilotSeconds: 849.3,
+    obs: 767.071,
+    full: 35,
+    last: 114,
+    reply: 140,
+    replyOK: 112,
+    contact3S: 51,
+    thirdOnServe: 55,
+    smH: 6,
+    shot_smash_H: 7,
+  }
+  expect(guideKeys.filter((k) => guideDetails(k, f).coverage)).toHaveLength(19)
+  expect(guideDetails('M22', f).coverage).toContain('90.3%')
+  expect(guideDetails('M30', f).coverage).toContain('114 / 129')
+  expect(guideDetails('M35', f).coverage).toContain('35 / 129 complete rallies · 27.1%')
+  expect(guideDetails('M41', f).coverage).toContain('112 / 140')
+  expect(guideDetails('M52', f).coverage).toContain('51 / 55')
+  expect(guideDetails('M56', f).coverage).toContain('6 / 7')
+  expect(guideDetails('M22', {}).result).toBe('—')
+  expect(guideDetails('M32', f).empty).toBe('No eligible sample')
+  expect(guideDetails('M21', f).coverage).toBeUndefined()
+})
