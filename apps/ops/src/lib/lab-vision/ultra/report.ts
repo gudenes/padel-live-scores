@@ -86,16 +86,39 @@ export type Report = ReturnType<typeof readReport>
 type SavedTarget = Record<string, unknown> & { setup?: VideoSetup & { includeBallTracking?: boolean } }
 type VerifiedPredecessor = ReturnType<typeof checkTrackingTarget>
 
-// A directory entry may omit one trailing surname. Only the server-verified
-// previous analysis can enable this exception. Both tracking setups and
-// viewers must still agree exactly with the frozen names, IDs and order.
-function matchesRoster(report: Report, row: SavedTarget, previous: VerifiedPredecessor) {
+// The directory can alternate between these two spellings. Pin the exact
+// reviewed delivery and compare the entire ordered roster without rewriting it.
+const reviewedNames = [
+  {
+    matchId: 'ad17b4e4-bf48-45a4-a849-623fa184bd8f',
+    digest: 'c6a0666fc08da7290f4ca5b9db4988f3794e1db981b6b7bc0c3e3861060e53f8',
+    slot: 3, id: '3f700d1f-eb2b-41fb-a057-dd738bcd13fe',
+    full: 'Leandro Roman Augsburger', short: 'Leandro Augsburger',
+  },
+  {
+    matchId: 'c7bdf859-55b9-4db5-8979-81477e2caba0',
+    digest: 'ccaf0dfbd51b8e9d35e926f3ad8c451e4c3910bf810e0207a12070ca20930198',
+    slot: 2, id: 'b7166116-0e19-410a-9fc4-59a9581a5bec',
+    full: 'Jorge Nieto Ruiz', short: 'Jorge Nieto',
+  },
+]
+
+export function matchesRoster(report: Report, row: SavedTarget, previous?: VerifiedPredecessor) {
   const { players, evidence } = report
   if (same(players, row.players)) return true
-  if (
-    !previous || row.sole_predecessor !== true || !evidence?.delivery.local || !evidence.delivery.parent ||
-    report.file.includeBallTracking !== true || !fourPlayerIds(players.map(p => p.id))
-  ) return false
+  if (!evidence?.delivery.local || report.file.includeBallTracking !== true ||
+      !fourPlayerIds(players.map(p => p.id))) return false
+
+  if (evidence.chart?.officeReview) {
+    const rule = reviewedNames.find(r => r.matchId === report.matchId && r.digest === report.digest)
+    if (!rule || players[rule.slot].id !== rule.id || players[rule.slot].name !== rule.full) return false
+    return same(row.players, players.map((p, i) => i === rule.slot ? { ...p, name: rule.short } : p))
+  }
+
+  // A directory entry may omit one trailing surname. Only the server-verified
+  // previous analysis can enable this exception. Both tracking setups and
+  // viewers must still agree exactly with the frozen names, IDs and order.
+  if (!previous || row.sole_predecessor !== true || !evidence.delivery.parent) return false
 
   return players.some(({ name }, slot) => {
     const parts = name.split(' ')
