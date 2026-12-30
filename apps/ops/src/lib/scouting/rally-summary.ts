@@ -1,4 +1,5 @@
 import { guideFacts } from './intelligence/guide-facts'
+import { rallyLength } from './intelligence/rally-length'
 import { guideValue } from './intelligence/guide-metrics'
 import { shots, type Shot } from './shots'
 
@@ -62,6 +63,15 @@ export function rallySummary(points: Inputs[0], log: Inputs[1], rallies: Inputs[
       return { key, counts, total: counts.reduce((sum, n) => sum + n, 0) }
     })
     .filter((row) => row.total > 0)
+  // One representative per pair. These are point wins, including opponents’ errors.
+  const sides = [facts[0], facts[2]].map((f) => rallyLength(f)!)
+  const gaps = playerGaps.map((sample) => sample.summary())
+  const pairs = sides.map((_, side) => {
+    const partners = gaps.slice(side * 2, side * 2 + 2)
+    const count = partners.reduce((sum, p) => sum + p.count, 0)
+    const total = partners.reduce((sum, p) => sum + (p.mean ?? 0) * p.count, 0)
+    return { count, mean: count ? total / count : null }
+  })
   return {
     points: points.length,
     completePoints,
@@ -73,9 +83,15 @@ export function rallySummary(points: Inputs[0], log: Inputs[1], rallies: Inputs[
     seconds: all.seconds ?? 0,
     pace: guideValue('M17', all),
     length: guideValue('M12', all)!,
-    bands: Array.from({ length: 5 }, (_, i) => all['b' + i] ?? 0),
+    bands: sides[0].map((band) => band.total),
+    pairIntervals: pairs,
+    rallyWins: sides[0].map(({ total, tenths }, i) => ({
+      total,
+      tenths,
+      pairs: sides.map((side) => ({ won: side[i].won, winRate: side[i].winRate })),
+    })),
     players: facts.map((f, i) => ({
-      gaps: playerGaps[i].summary(),
+      gaps: gaps[i],
       own: f.own ?? 0,
       pairShots: f.pairShots ?? 0,
       share: guideValue('M19', f),
