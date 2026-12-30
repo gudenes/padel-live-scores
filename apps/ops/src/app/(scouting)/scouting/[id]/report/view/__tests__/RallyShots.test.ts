@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { matchRecap } from '@/lib/scouting/match-recap'
 import { rallySummary } from '@/lib/scouting/rally-summary'
@@ -193,6 +193,8 @@ it('uses the receiving player, counts distinct rallies and handles boundaries on
   expect(s.gaps.median).toBe(0.875)
   expect(s.players[1].gaps).toMatchObject({ count: 2, rallies: 1, mean: 1.25, median: 1.25 })
   expect(s.players[1].gaps.lengths[1]).toEqual({ count: 2, mean: 1.25 })
+  expect(s.pairIntervals).toEqual([{ count: 2, mean: 1.25 }, { count: 2, mean: 0.75 }])
+  expect(s.rallyWins[1].pairs).toEqual([{ won: 1, winRate: 100 }, { won: 0, winRate: 0 }])
   contacts[2].t = contacts[1].t
   expect(measure()).toBeNull()
 })
@@ -239,7 +241,7 @@ it('compares the selected shot mix against the same set on a stable percentage a
   ).toBeTruthy()
 })
 
-it('uses single totals without a pair split, including when a player is selected', () => {
+it('keeps distribution totals independent of the selected player', () => {
   render(createElement(RallyShots, { summary: sample([8, 14])!, players, scope: 'all', view: 'pace' }))
   expect(screen.getByRole('listitem', { name: '1–4 shots · 2 rallies · 100.0%' })).toBeTruthy()
   expect(screen.getByRole('listitem', { name: '1–1.25 s · 4 of 4 intervals · 100.0%' })).toBeTruthy()
@@ -303,4 +305,32 @@ it('uses the pre-point game score, adds the closing tiebreak point and scopes th
   expect(matchRecap({ ...input, partial: true })[0]).not.toContain('only break')
   expect(matchRecap({ ...input, finished: false })[0]).not.toContain('only break')
   expect(matchRecap({ ...input, points: [] })).toEqual([])
+})
+
+it('pools both partners’ incoming contacts and credits points won on errors by rally length', () => {
+  const point = {
+    id: 'one', before: { phase: 'playing' }, setPoint: { a: false, b: false },
+    matchPoint: { a: false, b: false }, server: 0, winner: 'b', player: 1, outcome: 'unforced',
+  } as TimelinePoint
+  const contacts = [0, 2, 1, 3, 0, 2, 1].map((player, i) => ({
+    player, shot: i === 0 ? ('serve' as const) : ('volley' as const), t: [0, 1, 1.5, 2.5, 4.5, 5.5, 6][i],
+  }))
+  const summary = rallySummary(
+    [point], [{ id: 'one', contacts, confidence: undefined, changes: undefined, lets: undefined }],
+    [{ id: 'one', observations: { version: 1, serve: contacts[0] } }], () => false,
+  )!
+  expect(summary.pairIntervals[0]).toEqual({ count: 3, mean: 1 })
+  expect(summary.rallyWins[1].pairs).toEqual([{ won: 0, winRate: 0 }, { won: 1, winRate: 100 }])
+  render(createElement(RallyShots, { summary, players, scope: '1', view: 'pace' }))
+  const band = screen.getByRole('group', { name: '5–9 shots' })
+  expect(within(band).getByText('1 rally · 100.0%')).toBeTruthy()
+  expect(within(band).getByText('100.0%').parentElement?.textContent).toContain('Lebron / Augsburger')
+  expect(within(band).getByText('0.0%').parentElement?.textContent).toContain('Tapia / Coello')
+  expect(screen.getByRole('group', { name: '20+ shots' }).textContent).not.toContain('0 won')
+  for (const [name, mean] of [['Tapia', '2.00 s'], ['Coello', '0.50 s']]) {
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(screen.getByText('Average interval').parentElement?.querySelector('strong')?.textContent).toBe(mean)
+    expect(screen.getByText(/Pair average/).textContent).toContain('1.00 s')
+    expect(within(band).getByText('100.0%').parentElement?.textContent).toContain('Lebron / Augsburger')
+  }
 })

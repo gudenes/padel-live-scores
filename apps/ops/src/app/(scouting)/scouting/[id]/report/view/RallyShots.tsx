@@ -65,7 +65,50 @@ const intervals = gapBounds
   .map((limit, i) => (i === 0 ? '< ' + limit : gapBounds[i - 1] + '–' + limit))
   .concat(gapBounds[gapBounds.length - 1] + '+')
 const seconds = (x: number | null) => (x === null ? '—' : x.toFixed(2) + ' s')
-function ContactTimes({ gaps, playerName }: { gaps: RallySummary['gaps']; playerName?: string }) {
+function PairWins({ summary, players, player }: { summary: RallySummary; players: Player[]; player: number }) {
+  const names = [0, 2].map((i) => players.slice(i, i + 2).map((p) => p.shortName).join(' / '))
+  const selected = Math.floor(player / 2)
+  return (
+    <section className={css.wins} aria-label="Pair win rate by rally length">
+      <div className={css.head}>
+        <h2>Pair win rate by rally length</h2>
+        <div className={css.pairs}>
+          {names.map((name, i) => (
+            <span key={i} data-selected={selected === i}>{name}</span>
+          ))}
+        </div>
+      </div>
+      <div className={css.winBands}>
+        {summary.rallyWins.map(({ total, tenths, pairs }, i) => (
+          <div className={css.winBand} key={bands[i]} role="group" aria-label={bands[i] + ' shots'}>
+            <div className={css.bandTitle}>
+              <b>{bands[i]} shots</b>
+              <small>{n(total)} {total === 1 ? 'rally' : 'rallies'} · {(tenths / 10).toFixed(1)}%</small>
+            </div>
+            <div className={css.result}>
+              {pairs.map(({ won, winRate }, side) => (
+                <div key={side} data-selected={selected === side}>
+                  <span className={css.srOnly}>{names[side]} </span>
+                  <b>{winRate === null ? '—' : winRate.toFixed(1) + '%'}</b>
+                  <small>{total ? n(won) + ' won' : 'No rallies'}</small>
+                </div>
+              ))}
+              <div className={css.split} aria-hidden="true">
+                {total > 0 && <span style={{ width: pairs[0].winRate + '%' }} />}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function ContactTimes({ gaps, playerName, pair }: {
+  gaps: RallySummary['gaps']
+  playerName?: string
+  pair?: RallySummary['pairIntervals'][number]
+}) {
   const [byLength, setByLength] = useState(false)
   const bars = byLength
     ? gaps.lengths.map(({ count, mean }, i) => ({
@@ -116,8 +159,8 @@ function ContactTimes({ gaps, playerName }: { gaps: RallySummary['gaps']; player
       </div>
       <div className={css.explain}>
         {playerName
-          ? 'From the opponent’s shot to ' + playerName + '’s next contact.'
-          : 'From one shot to the next within each rally.'}
+          ? 'From the opponent’s contact to ' + playerName + '’s next shot. The pair average includes both partners.'
+          : 'From one contact to the next in the same rally. Select a player to see only the shots they received.'}
       </div>
       {gaps.count === 0 ? (
         <p className="muted">No consecutive contacts for this selection.</p>
@@ -131,6 +174,11 @@ function ContactTimes({ gaps, playerName }: { gaps: RallySummary['gaps']; player
             <div>
               Median <b>{seconds(gaps.median)}</b>
             </div>
+            {pair && (
+              <div className={css.pairMean}>
+                Pair average <b>{seconds(pair.mean)}</b> · {n(pair.count)} intervals
+              </div>
+            )}
             <small>
               {n(gaps.count)} intervals · {n(gaps.rallies)} rallies
             </small>
@@ -411,7 +459,12 @@ export function RallyShots({
               }))}
             />
           </div>
-          <ContactTimes gaps={individual?.gaps ?? s.gaps} playerName={players[player]?.name} />
+          <ContactTimes
+            gaps={individual?.gaps ?? s.gaps}
+            playerName={players[player]?.name}
+            pair={s.pairIntervals[Math.floor(player / 2)]}
+          />
+          <PairWins summary={s} players={players} player={player} />
         </div>
       ) : (
         <ShotMix key={scope + '-' + player} summary={s} player={player} />
@@ -436,13 +489,21 @@ export function RallyShots({
             <p>
               <b>Time between contacts</b> uses consecutive shot timestamps in complete rallies. A serve
               starts the first interval. Time after the final contact and breaks between points are excluded.
-              Each interval counts once, attributed to the next hitter. An interval exactly on a boundary goes
+              Each interval belongs to the next hitter. If an opponent hits at 3.00 s and you hit at 3.80 s,
+              your interval is 0.80 s. Your partner gets a different set of incoming shots. The pair average
+              divides both partners’ total interval time by their combined number of intervals.
+              An interval exactly on a boundary goes
               in the higher band. Rally length groups intervals by the total shots in their rally.
             </p>
             <p>
               <b>M12 · Shots per rally</b> counts the valid serve once and excludes first faults.{' '}
               {n(s.contacts)} shots ÷ {n(s.complete)} complete rallies = {s.length.toFixed(2)}. Each bar
               counts all rallies in that shot range, regardless of which pair won the point.
+            </p>
+            <p>
+              <b>Pair win rate</b> divides points won by the pair by all complete rallies in that shot range.
+              Both partners share the result, including points won through opponent errors. Rally share uses
+              all complete rallies in the selected match or set.
             </p>
           </>
         ) : (
