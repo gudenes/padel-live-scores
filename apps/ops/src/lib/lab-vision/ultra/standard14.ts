@@ -66,7 +66,7 @@ export function evidence14(b: ReturnType<typeof open14>, analysis: ReturnType<ty
   const chart = JSON.parse(b.chart)
   if (chart.officeReview) {
     try { reviewedBatch(chart, analysis) }
-    catch { throw new ImportError('Verify the reviewed match version, recording gaps and approved evidence.') }
+    catch { throw new ImportError('Verify the office approval, reviewed evidence and a data quality score above 90.') }
   }
   const d: Delivery = chart.delivery
   requireField(
@@ -125,7 +125,7 @@ export async function archive14(
   requireField(!!prior === !!delivery.parent, 'Check the current Ultra research version before publishing.')
   let original
   if (chart.officeReview) {
-    reviewedBatch(chart)
+    reviewedBatch(chart, undefined, true)
     requireField(verifiedRecording?.sourceSHA256 === chart.source.sha256 &&
       verifiedRecording?.bytes === chart.videoSetup.size, 'The local recording does not match the reviewed video.')
   }

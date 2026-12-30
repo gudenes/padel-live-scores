@@ -1,10 +1,10 @@
-import { createPublicKey, verify } from 'node:crypto'
+import { officeKey as key } from './office-key'
+import { verify } from 'node:crypto'
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from '@aws-sdk/client-s3'
 import { videoStorage } from '@/lib/match-video-storage'
 import { reviewedReleases, type Release } from './reviewed-releases'
 
 // Offline operator approval only. The status publisher and browser have no signing key.
-const key = createPublicKey({ format: 'der', type:'spki', key: Buffer.from('MCowBQYDK2VwAyEAoBo+jWucMUudXITEO4Y23HL5s0pttNBUg1EVfxOHhwg=','base64') })
 const prefix = 'scouting-research/1.4/office-approved/v1/'
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 const hash = /^[a-f0-9]{64}$/
