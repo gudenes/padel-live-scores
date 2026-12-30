@@ -1,3 +1,4 @@
+import { reviewedBatch } from './reviewed-batch'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import { gunzipSync, gzipSync } from 'node:zlib'
@@ -63,6 +64,10 @@ export function open14(packet: unknown) {
 
 export function evidence14(b: ReturnType<typeof open14>, analysis: ReturnType<typeof compile>) {
   const chart = JSON.parse(b.chart)
+  if (chart.officeReview) {
+    try { reviewedBatch(chart, analysis) }
+    catch { throw new ImportError('Verify the reviewed match version, recording gaps and approved evidence.') }
+  }
   const d: Delivery = chart.delivery
   requireField(
     chart.version === '1.4' &&
@@ -84,7 +89,7 @@ export function evidence14(b: ReturnType<typeof open14>, analysis: ReturnType<ty
           incomplete?: boolean
           unresolved?: boolean
           contacts: { pending?: boolean; unresolved?: boolean }[]
-        }) => !p.incomplete && !p.unresolved && p.contacts.every((h) => !h.pending && !h.unresolved)
+        }) => (!p.incomplete || !!chart.officeReview) && !p.unresolved && p.contacts.every((h) => !h.pending && !h.unresolved)
       ),
     'A 1.4 first report requires a verified upload, complete coverage and cleared calls.'
   )
@@ -119,7 +124,28 @@ export async function archive14(
   const prior = await loadResearch(id)
   requireField(!!prior === !!delivery.parent, 'Check the current Ultra research version before publishing.')
   let original
-  if (prior) {
+  if (chart.officeReview) {
+    reviewedBatch(chart)
+    requireField(verifiedRecording?.sourceSHA256 === chart.source.sha256 &&
+      verifiedRecording?.bytes === chart.videoSetup.size, 'The local recording does not match the reviewed video.')
+  }
+  if (prior && chart.officeReview) {
+    const raw = JSON.stringify(prior.b)
+    const active = replayResearch(id, raw)
+    requireField(active.summary.digest === prior.s.digest && active.summary.digest === delivery.parent?.digest &&
+      active.summary.freeze === delivery.parent.freeze && active.c.source.sha256 === chart.source.sha256 &&
+      same(active.c.players, chart.players), 'The reviewed parent changed.')
+    requireField(!('revision' in active.c) && !('revision' in active.b) &&
+      !('postBenchmark' in active.c) && !('parentRunId' in active.c) && !('delivery' in active.c) &&
+      active.c.runId !== chart.runId, 'Expected the reviewed original version.')
+    const originalReplay = compile(active.c)
+    const analysis = pretty(originalReplay)
+    const admin = pretty({ revision: 0, writeId: active.c.runId, document: originalReplay.document })
+    const sums = JSON.parse(active.b.manifest).sums
+    requireField(sha(analysis) === sums['analysis.json'] && sha(admin) === sums['admin.json'],
+      'Unable to verify the original review.')
+    original = { research: raw, analysis, admin }
+  } else if (prior) {
     const raw = JSON.stringify(prior.b)
     const active = replayResearch(id, raw)
     const { c, b, summary } = active
