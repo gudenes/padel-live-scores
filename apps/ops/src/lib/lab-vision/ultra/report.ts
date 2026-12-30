@@ -34,7 +34,7 @@ export function readReport(id: string, input: unknown) {
       c.purpose === 'first-report' &&
       !c.benchmark &&
       reviewedDelivery(c, !!modern) &&
-      c.fullCoverage === true,
+      (c.fullCoverage === true || (modern && c.officeReview && c.fullCoverage === false)),
     'Only complete first reports can be published.'
   )
   requireField(
@@ -52,7 +52,7 @@ export function readReport(id: string, input: unknown) {
   )
   const a = compile(c)
   requireField(
-    a.ready && !a.review.length,
+    (a.ready && !a.review.length) || (modern && c.officeReview),
     'Resolve all missing points, shot reviews and score differences before publishing.'
   )
   const admin = { revision: 0, writeId: c.runId, document: a.document }

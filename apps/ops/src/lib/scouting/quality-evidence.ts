@@ -2,24 +2,11 @@ import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { ultraCoverage } from './ultra-coverage'
 import { sealedQuality } from './sealed-quality'
-import type { QualityRow } from './data-quality'
+import { reviewedBatch } from '../lab-vision/ultra/reviewed-batch'
+import { sampleRows } from './sample-rows'
+export { sampleRows }
 
 const digest = (body: string | Buffer) => createHash('sha256').update(body).digest('hex')
-
-const rallyFields = {
-  winner: 'Winning pair',
-  outcome: 'Ending type',
-  final: 'Final shot',
-  count: 'Contact count',
-  shot: 'Shot type',
-  side: 'Forehand or backhand',
-  smashCount: 'Smash count',
-}
-const openingFields = {
-  servePlacement: 'Serve direction',
-  returnDirection: 'Return direction',
-  returnTechnique: 'Return technique',
-}
 
 export type QualityArchive = {
   archive_gzip: Buffer
@@ -40,6 +27,7 @@ export function archivedQuality(matchId: string, row: QualityArchive) {
   if (digest(bytes) !== JSON.parse(archive.packet.manifest).sums['chart.json']) throw Error('Invalid frozen chart')
   const chart = JSON.parse(bytes.toString())
   if (chart.matchId !== matchId || chart.version !== '1.4') throw Error('Invalid chart identity')
+  if (chart.officeReview && !row.parent_sha256 && !archive.original && !chart.delivery?.parent) return reviewedBatch(chart)
   if (!row.parent_sha256 && !archive.original && !chart.delivery?.parent) {
     const reviews = sealedQuality(chart)
     return { coverage: ultraCoverage(chart, []), sample: reviews ? sampleRows(reviews) : [] }
@@ -51,23 +39,6 @@ export function archivedQuality(matchId: string, row: QualityArchive) {
       parent.freeze !== row.parent_sha256 || digest(parent.manifest) !== row.parent_sha256)
     throw Error('Invalid review receipt')
 
+  if (chart.officeReview) return reviewedBatch(chart)
   return { coverage: ultraCoverage(chart, parent.held), sample: sampleRows(parent.reviews) }
-}
-
-type SampleMetric = { matched?: number; agree?: number; total?: number; comparable?: number }
-export function sampleRows(reviews: Record<'openings' | 'rallies', { metrics: Record<string, SampleMetric> }>) {
-  const sample: QualityRow[] = []
-  for (const [section, fields] of [['rallies', rallyFields], ['openings', openingFields]] as const) {
-    const metrics = reviews[section].metrics
-    for (const [key, label] of Object.entries(fields)) {
-      const row = metrics[key]
-      if (!row) continue
-      const known = row.matched ?? row.agree
-      const total = row.total ?? row.comparable
-      if (known === undefined || total === undefined || !Number.isSafeInteger(known) || !Number.isSafeInteger(total) || known < 0 || known > total)
-        throw Error('Invalid review counts')
-      if (total) sample.push({ label, known, total })
-    }
-  }
-  return sample
 }

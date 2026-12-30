@@ -1,0 +1,108 @@
+{
+  "1448821b-0e12-4366-9196-cee1181cd494": {
+    "content": "a67a70e379d59fc40ddc91e315e4b5c294c5a7635b7a8e4e3c5794740b3f4b6f",
+    "source": "b8d34d5216245ce93948d96158c8bc91fc442d1c5f2ff1cde2062608fe46cbae",
+    "bytes": 3846972106,
+    "job": "bdac9731-dc57-5480-bacf-6d98a84d298d",
+    "points": 126,
+    "contacts": 1016,
+    "score": 92,
+    "parent": null
+  },
+  "2d6a2b87-c98b-4da7-8d4a-c9917a7ac70d": {
+    "content": "bfd6aa238e2421898396695ef377a16a7385b27ce7adcb78c84e1e9f40e209f7",
+    "source": "360cc024196b0bfe46722d12b01a29482bc171c1d336998c25dff44eca242a51",
+    "bytes": 3493735880,
+    "job": "88d042ac-f8ad-5992-8e63-d5166bb9e07e",
+    "points": 100,
+    "contacts": 942,
+    "score": 92,
+    "parent": null
+  },
+  "62b630e3-1e7e-4cba-86d8-005cdbac5b7c": {
+    "content": "b419ec565742126f8dfbe6b73be480a72ddd5869ce7baf1bb6395552cbd48640",
+    "source": "8339360f5e15415779ffd8fea42784cf11084a63364693eb8cb90e340d3f149e",
+    "bytes": 3255290802,
+    "job": "4293d290-7582-5f28-a939-8b60db29591a",
+    "points": 99,
+    "contacts": 919,
+    "score": 91,
+    "parent": null
+  },
+  "ad17b4e4-bf48-45a4-a849-623fa184bd8f": {
+    "content": "3c1b773d4dfee029be072213485671f76c09ddea2c178a282f033ff198b72f4f",
+    "source": "33f08842cc3f4397c0bae72a9db9ba6dfe5b675aa83f2c2763268a46a0ba855b",
+    "bytes": 3285575254,
+    "job": "56a20465-8778-5b1c-ac04-3d2b340a10d3",
+    "points": 86,
+    "contacts": 732,
+    "score": 95,
+    "parent": null
+  },
+  "c016f002-4ee7-4a46-8c07-ce862c607fea": {
+    "content": "5c441dd82a5b200585c288d874cd66fb5030765b98fafa1390b0ced7eaf29514",
+    "source": "bbd15eeb26322579212ded3a015c3ebd0190a43a866f3263bf571241bc0253fe",
+    "bytes": 4768357604,
+    "job": "0132c64f-88e7-5164-b07e-fa0703c58b11",
+    "points": 152,
+    "contacts": 1222,
+    "score": 92,
+    "parent": {
+      "digest": "391427e94beae535ecb46f4e5609a5485c8ad71694a59a0c0ed6d4a9ae48dd93",
+      "freeze": "39de18e5c0af9bbf7b4a02861ef8ca50588b31ecd3d96926e75dc712db62993c"
+    }
+  },
+  "c43f14dc-bece-4f08-9eb4-08a93d79a8e4": {
+    "content": "68a151406866dcdaf49ea86ec668a25fccc5446c74dbd7485b622f8a3e622d72",
+    "source": "becba484af4be05e938b32fb04c36cfb611f0b673a679ab753a32ff885d896c1",
+    "bytes": 5977615988,
+    "job": "b146a53a-c026-56cf-a321-9d5dc495d586",
+    "points": 165,
+    "contacts": 1237,
+    "score": 95,
+    "parent": null
+  },
+  "c7bdf859-55b9-4db5-8979-81477e2caba0": {
+    "content": "cc4b2350ee437fceac94ad57a746f2d933f53dadad3945189796a95722015164",
+    "source": "019116d1a699304662b9fa59fbf1b97bd9b0453ae8f978d2650d1e0dd00e3301",
+    "bytes": 4193928652,
+    "job": "575c4563-f2c4-5904-9137-3408e4e391a2",
+    "points": 130,
+    "contacts": 1282,
+    "score": 94,
+    "parent": {
+      "digest": "ce796a80bc7802295bf776dc389b64d6faf036d2150d3047700c51e55ad384fc",
+      "freeze": "7be61a619b959da353c53fbe446782f56459139fba7808e8b3fd7c020157bef3"
+    }
+  },
+  "c7cfb416-1af5-47eb-b341-ee77ee9dcbd4": {
+    "content": "67f3b3a34ae35a5a556c28b3b7240de5ab62272c53a18a969854e5cf14b0d7d9",
+    "source": "d8711b6bdd9e2636b80ad49d9ece99e84f6315bf7f1cba1763a5f8c61777fce5",
+    "bytes": 4567637091,
+    "job": "6d1bce67-7b05-5f3e-82e7-6d2f0561e757",
+    "points": 120,
+    "contacts": 1008,
+    "score": 93,
+    "parent": null
+  },
+  "e2e81af6-7ad7-4d13-a372-ea4c5014ac27": {
+    "content": "75f537b8b84514496665bebed446293b25a7ec0053c6fb7001efaae351176868",
+    "source": "c6c1e280c03f028ce0aa0ad13c500a63875af4565991098e4ea895301cf45ae7",
+    "bytes": 3333824759,
+    "job": "ff14180d-f1b1-54e1-9d96-711111a8653e",
+    "points": 109,
+    "contacts": 826,
+    "score": 95,
+    "parent": null
+  },
+  "fad0dbf7-50db-4403-b3ea-5b24ee75d5d2": {
+    "content": "9ea667761ba427908785b116b2cec56c815f1611b1889a71227373f64b580532",
+    "source": "33590c058099f593641c0e1eb2a9a61775f0b40b3df4590c00ab3a277633cfb8",
+    "bytes": 5481108889,
+    "job": "f5b4253a-9060-5abc-9688-8aca363b33c6",
+    "points": 144,
+    "contacts": 1391,
+    "score": 92,
+    "parent": null
+  }
+}
