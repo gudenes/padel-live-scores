@@ -6,7 +6,7 @@ import { projectReviewedSeason, reviewedSeasonRow } from './intelligence/reviewe
 import { convertSession, pairKey } from './intelligence/model'
 import { directory } from './intelligence/directory'
 import { directoryExtras } from './intelligence/directory-extras'
-import { qualitySummary } from './data-quality'
+import { originalReceiptQuality } from './data-quality'
 import { savedReport } from './saved-report'
 import { reportView } from './report-view'
 import { replayPoints } from './video-review'
@@ -29,7 +29,7 @@ export async function officeCheck(a: Approval, live: boolean) {
   if(!pub||pub.digest!==r.digest)return null
   const {session}=pub.initialReport, evidence=pub.details.evidence, c=evidence.coverage
   if(!c || c.total!==r.points || c.rows[1].known!==a.contacts || c.rows[3].known!==a.placements ||
-    !c.recording?.seconds || qualitySummary({points:c.total,rows:c.rows},evidence).score!==a.quality) return null
+    !c.recording?.seconds || originalReceiptQuality({points:c.total,rows:c.rows},evidence).score!==a.quality) return null
   const view=reportView(savedReport(session,'video'),{meta:{duration:null,round:m.round,category:null,
     tournament:m.tournament,scheduled_at:m.date},avatars:{},pbp:[],players:session.players})
   const pts=replayPoints(view.scopes.all.points,view.scopes.all.taps)

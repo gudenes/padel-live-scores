@@ -87,7 +87,7 @@ it('weights point, field and independent review rates equally without letting lo
   expect(summary.score).toBe(96)
   expect(summary.clean).toBe(100)
   expect(summary.fields).toBeCloseTo(99.14)
-  expect(summary.agreement).toBeCloseTo(90.21)
+  expect(summary.agreement).toBeCloseTo(91.13757)
   review.sample.push({ label: 'No eligible records', known: 0, total: 0 })
   expect(qualitySummary(coverage, review)).toEqual(summary)
   expect([0, 74.99, 75, 89.99, 90, 100].map(qualityBand)).toEqual(['low', 'low', 'fair', 'fair', 'high', 'high'])
@@ -153,7 +153,7 @@ it('scores a reviewed report with localized interruptions without rewriting its 
   const result = score(frozen)
   expect(result).toMatchObject({ score: 92, reason: null })
   expect(result.fields).toBeCloseTo(93.9337)
-  expect(result.agreement).toBeCloseTo(84.9025)
+  expect(result.agreement).toBeCloseTo(86.92869)
   expect(result.clean).toBeCloseTo(97.6744)
   expect(points[26].opening.servePlacement).toBe('wide')
   expect(score(ultraCoverage(chart, held)).score).toBeNull()
@@ -167,4 +167,19 @@ it('scores a reviewed report with localized interruptions without rewriting its 
   windows[1].checked = true
   points[0].end = -1
   expect(score(ultraCoverage(chart, held, decisions)).score).toBeNull()
+})
+
+it('keeps optional technique evidence without letting it decide publication', async () => {
+  const { originalReceiptQuality } = await import('../data-quality')
+  const { coverage, review } = qualityFixture()
+  const summary = qualitySummary(coverage, review)
+  expect(originalReceiptQuality(coverage, review).agreement).toBeCloseTo(90.21)
+  const technique = review.sample.find(row => row.label === 'Return technique')!
+  technique.known = 0
+  expect(qualitySummary(coverage, review)).toEqual(summary)
+  expect(review.sample).toContain(technique)
+  expect(qualitySummary(coverage, {...review, sample: review.sample.slice(0, -1)})).toEqual(summary)
+  review.sample.find(row => row.label === 'Return direction')!.known = 0
+  expect(qualitySummary(coverage, review).score).toBeLessThan(summary.score!)
+  expect(qualitySummary(coverage, { ...review, sample: [technique] }).score).toBeNull()
 })

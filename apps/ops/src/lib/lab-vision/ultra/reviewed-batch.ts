@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import { gunzipSync } from 'node:zlib'
-import { qualitySummary } from '@/lib/scouting/data-quality'
+import { originalReceiptQuality, qualitySummary } from '@/lib/scouting/data-quality'
 import { ultraCoverage } from '@/lib/scouting/ultra-coverage'
 import { sampleRows } from '@/lib/scouting/sample-rows'
 import { checkLineage, checkSignature, type SignedReview } from './reviewed-approval'
@@ -17,7 +17,7 @@ export type ReviewedChart = Omit<Base, 'points'> & {
   version: string
   purpose: string
   matchId: string
-  officeReview: { blind: string; reviewed: string; history: string; held: number[]; partial: number[]; obscured: number[] }
+  officeReview: { agreementPolicy?: 'core-v2'; blind: string; reviewed: string; history: string; held: number[]; partial: number[]; obscured: number[] }
   source: { sha256: string; duration: number; processedVideoId?: string }
   videoSetup: { size: number; includeBallTracking: boolean }
   delivery: { jobId: string; local?: unknown; parent?: {freeze: string; digest: string}; independent?: unknown; supplementalBall?: unknown }
@@ -53,7 +53,13 @@ export function reviewedBatch(c: ReviewedChart, replay?: ReturnType<typeof compi
     !!p.incomplete === partial.includes(i+1) && (!obscured.includes(i+1) || !p.opening?.servePlacement)))
   const coverage = ultraCoverage(c, held, {accepted: held, obscuredServes: obscured})
   const sample = sampleRows({openings: proof.openings, rallies: proof.rallies.events})
-  const grade = qualitySummary({points: coverage.total, rows: coverage.rows},
+  // The policy is part of the signed chart. Never reinterpret an old
+  // authorization under a new threshold calculation, or let a new one opt out.
+  const policy = c.officeReview.agreementPolicy
+  if (!pin && importing) check(policy === 'core-v2')
+  check(policy === undefined || policy === 'core-v2')
+  const gradeForRelease = policy === undefined ? originalReceiptQuality : qualitySummary
+  const grade = gradeForRelease({points: coverage.total, rows: coverage.rows},
     {source: 'ultra14', coverage, sample, video: true, tracking: true})
   const contacts = c.points.reduce((n, p) => n + p.contacts.length, 0)
   const located = c.fullCoverage

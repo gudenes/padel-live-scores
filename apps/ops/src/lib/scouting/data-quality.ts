@@ -35,14 +35,30 @@ function meanRate(rows: QualityRow[]) {
   return eligible.length ? eligible.reduce((sum, r) => sum + r.known / r.total, 0) * 100 / eligible.length : null
 }
 
-export function qualitySummary(coverage: { points: number; rows: QualityRow[] }, review?: ReviewEvidence | null) {
+// Technique is still validated and retained for analysis. A disagreement on
+// this optional description cannot override the recorded shot, side or flight.
+export function scoredAgreement(row: QualityRow) {
+  return row.label !== 'Return technique'
+}
+
+type CoverageInput = { points: number; rows: QualityRow[] }
+export function qualitySummary(coverage: CoverageInput, review?: ReviewEvidence | null) {
+  return calculateQuality(coverage, review, false)
+}
+
+// Only for matching receipts sealed under the earlier calculation.
+export function originalReceiptQuality(coverage: CoverageInput, review?: ReviewEvidence | null) {
+  return calculateQuality(coverage, review, true)
+}
+
+function calculateQuality(coverage: CoverageInput, review: ReviewEvidence | null | undefined, historical: boolean) {
   const frozen = review?.source === 'ultra14' ? review.coverage : undefined
   const fields = coverage.points ? meanRate(coverage.rows) : null
   const matched = frozen && frozen.total === coverage.points && frozen.total > 0
   const complete = matched ? frozen.review?.completePoints ?? frozen.unflagged : null
   const clean = complete === null ? null : 100 * complete / coverage.points
   const checks = matched ? review?.sample ?? [] : []
-  const agreement = meanRate(checks)
+  const agreement = meanRate(historical ? checks : checks.filter(scoredAgreement))
   const winners = checks.find(r => r.label === 'Winning pair')?.total
   const endings = checks.find(r => r.label === 'Ending type')?.total
   const reason = !matched ? 'No matching Ultra review for this revision.'
