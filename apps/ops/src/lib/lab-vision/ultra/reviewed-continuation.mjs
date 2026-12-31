@@ -1,6 +1,14 @@
-// These two blind freezes already contain the later, numbered observations.
+// These blind freezes already contain the later, numbered observations.
 // A replay can start on the first *visible* shot, never on a fabricated serve.
 const cases = [
+  {
+    id: 'ff4418e6-adac-48b4-bcbd-336771f16f7f',
+    blind: '2ddc002abf5b430368e138e9861d0a729a4ec266b2fae5bbf8ee9850a41fe5f6',
+    source: 'c8257c10e887d5cfbf668dc3bb4002679d6a2bf57ff1713d8e96d51ef0fe245d',
+    delivery: 'c8257c10e887d5cfbf668dc3bb4002679d6a2bf57ff1713d8e96d51ef0fe245d',
+    prefix: 33, total: 145, point: 34, start: 1365.93,
+    numbered: true,
+  },
   {
     "id": "4e53d443-0230-4039-9629-19e35de67ee0",
     "blind": "f55f1a80fe0df2da79ca2d17940c1d9b85b6580a333a4a158635babd34ed860f",
@@ -33,8 +41,24 @@ export function hiddenOpening(chart, p, n) {
     chart.purpose === 'first-report' && p.incomplete === true && p.reviewed === true &&
     !p.unresolved && !p.ending?.unresolved && p.ending?.checked === true &&
     Number.isInteger(p.server) && p.start === match.start && p.contacts?.length >= 2 &&
+    (!match.numbered || (p.contacts.length === 8 && p.contacts[0].shot === 'volley' &&
+      p.contacts[0].player === 2 && p.end === 1375.93 && p.observationNumber === n)) &&
     p.start === p.contacts[0].t && !p.opening && p.firstFault == null && !p.lets?.length &&
     Array.isArray(chart.officeReview.partial) && chart.officeReview.partial.includes(n) &&
     p.contacts.every(t => !['serve', 'return'].includes(t.shot) && t.returnType == null) &&
     typeof p.missingOpening === 'string' && p.missingOpening.trim().length >= 20
+}
+
+// México's archive numbers every observation individually, without a firstOrdinal.
+// Verify the original and the reviewed copy in place, without sorting or renumbering.
+export function matchesContinuationOrder(chart, tail) {
+  const match = continuation(chart)
+  if (!match || !Array.isArray(tail?.points) || tail.points.length !== match.total - match.prefix) return false
+  if (!match.numbered) return tail.firstOrdinal === match.point
+  if (Object.hasOwn(tail, 'firstOrdinal')) return false
+  for (let i = 0; i < tail.points.length; i++) {
+    const n = match.point + i
+    if (tail.points[i]?.observationNumber !== n || chart.points[n - 1]?.observationNumber !== n) return false
+  }
+  return true
 }

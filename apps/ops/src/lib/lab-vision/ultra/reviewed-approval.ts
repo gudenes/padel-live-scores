@@ -1,4 +1,4 @@
-import { continuation, hiddenOpening } from './reviewed-continuation.mjs'
+import { continuation, hiddenOpening, matchesContinuationOrder } from './reviewed-continuation.mjs'
 import { createHash, verify } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import { gunzipSync } from 'node:zlib'
@@ -68,14 +68,13 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
     if (extension && step === proof.chain[0]) {
       // The digest above authenticates the entire original, including every
       // numbered observation after native scoring stopped. No arbitrary append.
-      type Tail = { firstOrdinal: number; points: { server?: number; serviceTurn?: number; winner: string | null }[] }
+      type Tail = { firstOrdinal?: number; points: { server?: number; serviceTurn?: number; winner: string | null }[] }
       const london = extension.prefix === 47
       const stored = prior as ReviewedChart & { continuation?: Tail; separateObservations?: Tail }
       const tail = london ? stored.continuation : stored.separateObservations
       requireProof(prior.matchId === chart.matchId && prior.version === '1.4' &&
         prior.source.sha256 === extension.source && same(prior.players, chart.players) &&
-        prior.points.length === extension.prefix && tail?.firstOrdinal === extension.point &&
-        Array.isArray(tail.points) && tail.points.length + extension.prefix === extension.total &&
+        prior.points.length === extension.prefix && tail && matchesContinuationOrder(chart, tail) &&
         chart.source.sha256 === extension.delivery)
       const recorded: Tail['points'] = [...prior.points, ...tail.points]
       for (const [i, old] of recorded.entries()) {
