@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import ContextHint from '@/components/ContextHint'
 import { CaretDown, Info } from './Icons'
 import { Button } from '@/components/ui'
-import { qualityBand, qualityPercent, qualitySummary, scoutingCoverage, type QualityRow, type ReviewEvidence } from '@/lib/scouting/data-quality'
+import { qualityBand, qualityPercent, qualitySummary, scoredAgreement, scoutingCoverage, type QualityRow, type ReviewEvidence } from '@/lib/scouting/data-quality'
 import { minuteClock } from '@/lib/scouting/coverage-detail'
 import { shots, type Shot } from '@/lib/scouting/shots'
 import type { UltraVersion } from '@/lib/scouting/scout-version'
@@ -209,7 +209,9 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
   const version = review?.source === 'ultra14' ? '1.4' : ultraVersion
   const headline = (row: QualityRow) => row.label === 'Winning pair' || row.label === 'Ending type'
   const primary = review?.sample.filter(headline) ?? []
-  const more = review?.sample.filter(row => !headline(row)) ?? []
+  const scored = review?.sample.filter(scoredAgreement) ?? []
+  const more = scored.filter(row => !headline(row))
+  const optional = review?.sample.filter(row => !scoredAgreement(row)) ?? []
   const checked = review?.sample.find(row => row.label === 'Winning pair')?.total ?? 0
   const sampleShare = checked > 0 && checked <= coverage.points
     ? qualityPercent({ label: '', known: checked, total: coverage.points }) : undefined
@@ -289,12 +291,19 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
           <Factor label="Sample agreement" caption={checkedSummary} value={agreement}>
             {review?.sample.length ? (
               <>
-                <p>{sampleShare && <>The independent review checked {sampleShare} of points. </>}{bySegment && <>One rally per video segment with live play. </>}The average uses {review.sample.filter(row => row.total > 0).length} check categories. Accepted calls leave the original comparisons unchanged.</p>
+                <p>{sampleShare && <>The independent review checked {sampleShare} of points. </>}{bySegment && <>One rally per video segment with live play. </>}The average uses {scored.filter(row => row.total > 0).length} check categories. Accepted calls leave the original comparisons unchanged.</p>
                 <Measures sample selection={selection} rows={primary} />
                 {more.length > 0 && (
                   <details>
                     <summary>More agreement checks ({more.length})</summary>
                     <Measures sample rows={more} />
+                  </details>
+                )}
+                {optional.length > 0 && (
+                  <details>
+                    <summary>Optional observations · excluded from the score</summary>
+                    <p>The original return technique readings are preserved. A difference here needs no ruling.</p>
+                    <Measures sample rows={optional} />
                   </details>
                 )}
               </>
