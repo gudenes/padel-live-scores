@@ -20,6 +20,7 @@ const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const iso = (t) => new Date(t * 1000).toISOString()
 const time = (t) => Number.isFinite(t) && t >= 0
 import { inspect } from './tactical.mjs'
+import { hiddenOpening } from './reviewed-continuation.mjs'
 import { audit } from './consistency.mjs'
 // A confirmed same-pair change uses the manual scorer's server event. Only
 // accept it at the beginning of a two-serve turn, before the rally starts.
@@ -115,6 +116,8 @@ export function compile(input) {
       need = (ok, s) => requireThat(ok, 'Point ' + n + ' · ' + s)
     const c = p.contacts,
       df = p.outcome === 'double_fault'
+    const gap = hiddenOpening(input, p, n)
+    if (p.missingOpening !== undefined && input.officeReview) need(gap, 'Unverified opening gap')
     need(['low', 'medium', 'high'].includes(p.confidence), 'Set outcome confidence')
     need(
       time(p.start) && time(p.end) && p.start > previousEnd && p.end > p.start && p.end <= source.duration,
@@ -146,7 +149,7 @@ export function compile(input) {
       need(time(p.firstFault) && p.start <= p.firstFault && p.firstFault < p.end, 'First fault timing')
     need(
       Array.isArray(c) &&
-        (df ? c.length === 0 && p.firstFault != null : c.length > 0 && c[0].player === p.server),
+        (df ? c.length === 0 && p.firstFault != null : c.length > 0 && (gap || c[0].player === p.server)),
       'Serve or double fault'
     )
     need(['winner', 'unforced', 'forced', 'double_fault', 'net_post'].includes(p.outcome), 'Unresolved outcome')
@@ -187,7 +190,7 @@ export function compile(input) {
       need(valid(t.player) && (!i || team(t.player) !== team(c[i - 1].player)), 'Invalid contact order')
       need(
         Object.hasOwn(shots, t.shot) &&
-          (i === 0
+          (gap ? !['serve', 'return'].includes(t.shot) : i === 0
             ? t.shot === 'serve'
             : i === 1
             ? t.shot === 'return'
@@ -199,7 +202,7 @@ export function compile(input) {
         'Record confidence and side or null'
       )
       need(i !== 0 || t.t === p.start || p.firstFault != null || p.lets?.length, 'First serve timing')
-      need(t.returnType == null || (i === 1 && ['lob', 'low'].includes(t.returnType)), 'Return trajectory')
+      need(t.returnType == null || (!gap && i === 1 && ['lob', 'low'].includes(t.returnType)), 'Return trajectory')
       need(
         t.smashType == null || (t.shot === 'smash' && ['power', 'soft', 'x3'].includes(t.smashType)),
         'Smash subtype'
@@ -214,11 +217,11 @@ export function compile(input) {
       if (order && !same(order, t.order)) changes.push({ point: n, byTime: t.t, from: order, to: t.order })
       order = t.order
       ledger.push({ point: n, contact: i + 1, ...t })
-      if (i) {
+      if (i || gap) {
         const snap = snapshot(t.t)
         r.touches.push({ player: t.player, order: t.order, snapshot: snap })
         if (t.shot === 'smash') {
-          const a = { player: t.player, touchIndex: i - 1, snapshot: snap }
+          const a = { player: t.player, touchIndex: r.touches.length - 1, snapshot: snap }
           if (t.smashType) a.smashType = t.smashType
           r.attempts.push(a)
           attempts.push({
@@ -265,7 +268,7 @@ export function compile(input) {
     if (['1.3', '1.4'].includes(version)) {
       const opening = p.opening === undefined ? {} : validateOpening(p.opening, p.firstFault != null, df, !c[1])
       for (const [key, source] of [['returnSide', 'side'], ['returnType', 'returnType']]) {
-        const observed = c[1]?.[source]
+        const observed = gap ? undefined : c[1]?.[source]
         need(!opening[key] || opening[key] === observed, 'Use the return contact for ' + key)
         if (observed != null) opening[key] = observed
       }
@@ -331,15 +334,15 @@ export function compile(input) {
       if (p.lets?.length) obs.lets = p.lets
       if (c.length) {
         const first = c[0]
-        obs.serve = { player: first.player, t: first.t, order: first.order, confidence: first.confidence }
-        if (first.side) obs.serve.side = first.side
+        if (!gap) obs.serve = { player: first.player, t: first.t, order: first.order, confidence: first.confidence }
+        if (!gap && first.side) obs.serve.side = first.side
         obs.finalConfidence = last.confidence
         if (prev) {
           obs.previousConfidence = prev.confidence
           if (prev.side) obs.previousSide = prev.side
           if (prev.returnType) obs.previousReturnType = prev.returnType
         }
-        const earlier = c.slice(1, -2)
+        const earlier = c.slice(gap ? 0 : 1, -2)
         if (earlier.length)
           obs.taps = earlier.map((t, index) => ({
             index,

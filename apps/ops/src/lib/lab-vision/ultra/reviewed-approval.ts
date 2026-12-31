@@ -1,3 +1,4 @@
+import { continuation, hiddenOpening } from './reviewed-continuation.mjs'
 import { createHash, verify } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import { gunzipSync } from 'node:zlib'
@@ -52,12 +53,38 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
   const outcomes = (c: ReviewedChart) => c.points.map(p => [
     p.start, p.end, p.outcome, p.contacts.map(h => [h.player, h.t, h.shot, h.side ?? null]),
   ])
+  const extension = continuation(chart)
+  if (extension) {
+    requireProof(proof.chain.length === 2 && proof.chain[0].digest === extension.blind &&
+      !chart.delivery.parent && chart.officeReview.agreementPolicy === 'core-v2' &&
+      hiddenOpening(chart, chart.points[extension.point - 1], extension.point))
+  }
   for (const step of proof.chain) {
     requireProof(hash(step.manifest) === step.digest && remaining > 0)
     const raw = gunzipSync(Buffer.from(step.chart, 'base64'), { maxOutputLength: Math.min(12_000_000, remaining) })
     remaining -= raw.length
     requireProof(hash(raw) === JSON.parse(step.manifest).sums['chart.json'])
     const prior: ReviewedChart = JSON.parse(raw.toString())
+    if (extension && step === proof.chain[0]) {
+      // The digest above authenticates the entire original, including every
+      // numbered observation after native scoring stopped. No arbitrary append.
+      type Tail = { firstOrdinal: number; points: { server?: number; serviceTurn?: number; winner: string | null }[] }
+      const london = extension.prefix === 47
+      const stored = prior as ReviewedChart & { continuation?: Tail; separateObservations?: Tail }
+      const tail = london ? stored.continuation : stored.separateObservations
+      requireProof(prior.matchId === chart.matchId && prior.version === '1.4' &&
+        prior.source.sha256 === extension.source && same(prior.players, chart.players) &&
+        prior.points.length === extension.prefix && tail?.firstOrdinal === extension.point &&
+        Array.isArray(tail.points) && tail.points.length + extension.prefix === extension.total &&
+        chart.source.sha256 === extension.delivery)
+      const recorded: Tail['points'] = [...prior.points, ...tail.points]
+      for (const [i, old] of recorded.entries()) {
+        const point = chart.points[i]
+        requireProof(point.server === (old.server ?? old.serviceTurn) &&
+          (london && i === 100 ? old.winner === null && point.winner === 'a' : old.winner === point.winner))
+      }
+      continue
+    }
     requireProof(prior.matchId === chart.matchId && prior.version === '1.4' &&
       prior.source.sha256 === chart.source.sha256 && same(prior.players, chart.players) &&
       prior.points.length === chart.points.length && prior.points.every((p, i) =>

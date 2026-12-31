@@ -50,6 +50,7 @@ export const profile = {
 const validText = (x) => typeof x === 'string' && x.trim().length > 0
 const isObject = (x) => x && typeof x === 'object' && !Array.isArray(x)
 const code = (a, v) => a.includes(v)
+import { hiddenOpening } from './reviewed-continuation.mjs'
 export function inspect(chart) {
   assert(isDeepStrictEqual(chart.measurementProfile, profile), 'Use the locked 1.4 measurement profile')
   const contactRows = [],
@@ -70,7 +71,8 @@ export function inspect(chart) {
     const ids = h.map((x, j) => makeId(x.contactId, 'p' + point + '/c' + (j + 1)))
     const serverId = chart.players[p.server].id
     const source = chart.source.sha256
-    const attempts = [
+    const gap = hiddenOpening(chart, p, point)
+    const attempts = gap ? [] : [
       ...(p.lets ?? []).map((t) => [t, 'let']),
       ...(p.firstFault != null ? [[p.firstFault, 'fault']] : []),
       [h[0]?.t ?? p.end, h.length ? 'live' : 'double_fault'],
@@ -93,13 +95,13 @@ export function inspect(chart) {
       pointId,
       point,
       serverId,
-      firstLive: h[0]?.t ?? null,
+      firstLive: gap ? null : h[0]?.t ?? null,
       lastContact: h.at(-1)?.t ?? null,
       end: p.end,
       liveContacts: h.length,
       winner: p.winner,
       outcome: p.outcome,
-      firstAttempt: p.start,
+      firstAttempt: gap ? null : p.start,
       previousPoint: pointRows.at(-1)?.pointId ?? null,
     })
     for (const [j, x] of h.entries()) {
@@ -236,10 +238,10 @@ export function inspect(chart) {
         )
       }
       if (val('flight') != null) {
-        if (j === 1) assert.equal(val('flight'), x.returnType, loc + ' flight conflict')
+        if (!gap && j === 1) assert.equal(val('flight'), x.returnType, loc + ' flight conflict')
         if (x.shot === 'lob') assert.equal(val('flight'), 'lob', loc + ' lob conflict')
       }
-      if (j === 1)
+      if (!gap && j === 1)
         for (const [k, native] of [
           ['direction', 'returnDirection'],
           ['depth', 'returnDepth'],
