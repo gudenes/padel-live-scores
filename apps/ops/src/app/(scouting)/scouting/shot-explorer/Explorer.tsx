@@ -284,9 +284,11 @@ export default function Explorer({
         <h1>
           Shot Explorer<span>.</span>
         </h1>
-        <span role="status" className={pending ? s.loadingStatus : undefined}>
-          {pending ? 'Loading shots…' : count(clips.length) + ' shots · ' + points.length + ' points'}
-        </span>
+        {!pending && (
+          <span role="status">
+            {count(clips.length)} shots · {points.length} points
+          </span>
+        )}
         <div className={s.links} inert={pending}>
           {initialPlayer && (
             <Link {...button} href={'/scouting/shot-explorer?match=' + current.id}>

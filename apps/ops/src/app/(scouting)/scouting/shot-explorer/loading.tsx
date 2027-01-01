@@ -8,9 +8,6 @@ export default function Loading() {
         <h1>
           Shot Explorer<span>.</span>
         </h1>
-        <span className={s.loadingStatus} role="status">
-          Loading shots…
-        </span>
       </div>
       <ShotPlaceholders selector />
     </div>
