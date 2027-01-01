@@ -20,7 +20,8 @@ export function unknownServer(p: TimelinePoint, setup?: ServerSetup) {
 // A later chart with both exchanges restored can qualify normally.
 function interruptedSequence(id: string, hits: Contacts) {
   // México QF P48 resumes on slow-motion replay after a frozen picture.
-  if (id === '450e7a2e-94b8-8d4a-a87f-2cb20466a8cb')
+  // The frozen review and its signed delivery have separate run IDs.
+  if (id === '450e7a2e-94b8-8d4a-a87f-2cb20466a8cb' || id === 'a05aff11-55f9-87ee-a3a0-686aca669a6b')
     return hits.some((h, i) => h.t === 1905.39 && hits[i + 1]?.t === 1926.7)
   if (id !== 'c2f9a4f4-2e95-8726-a91e-ff39017fd05b') return false
   return hits.some((h, i) =>
