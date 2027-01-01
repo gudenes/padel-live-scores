@@ -72,10 +72,12 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
       type Tail = { firstOrdinal?: number; points: { server?: number; serviceTurn?: number; winner: string | null }[] }
       const london = extension.prefix === 47
       const stored = prior as ReviewedChart & {
+        laterObservations?: Tail
         continuation?: Tail; separateObservations?: Tail
         partialLedger?: { sha256: string; afterPoint: number; separatePoints: number; separateContacts: number }
       }
       let tail = london || extension.embedded ? stored.continuation : stored.separateObservations
+      if (extension.archive) tail = stored[extension.archive]
       if (extension.linked) {
         // The signed blind chart authenticates the manifest, which binds the separate observations.
         const link = stored.partialLedger

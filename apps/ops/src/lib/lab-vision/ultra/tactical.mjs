@@ -75,10 +75,10 @@ export function inspect(chart) {
     const breaks = reviewedBreaks(chart, p, point)
     assert(breaks, 'Invalid interruption')
     const hiddenFault = untimedFault(chart, p, point)
-    const attempts = gap ? (p.lets ?? []).map(t => [t, 'let']) : [
+    const attempts = [
       ...(p.lets ?? []).map((t) => [t, 'let']),
       ...(p.firstFault != null ? [[p.firstFault, 'fault']] : []),
-      [h[0]?.t ?? p.end, h.length ? 'live' : 'double_fault'],
+      ...(gap ? [] : [[h[0]?.t ?? p.end, h.length ? 'live' : 'double_fault']]),
     ].sort((a, b) => a[0] - b[0])
     for (const [k, [t, kind]] of attempts.entries()) {
       attemptRows.push({
@@ -104,7 +104,7 @@ export function inspect(chart) {
       liveContacts: h.length,
       winner: p.winner,
       outcome: p.outcome,
-      firstAttempt: gap || hiddenFault ? p.lets?.[0] ?? null : p.start,
+      firstAttempt: gap || hiddenFault ? p.lets?.[0] ?? p.firstFault ?? null : p.start,
       previousPoint: pointRows.at(-1)?.pointId ?? null,
     })
     for (const [j, x] of h.entries()) {
