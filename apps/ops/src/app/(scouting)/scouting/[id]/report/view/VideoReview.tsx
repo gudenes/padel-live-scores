@@ -15,7 +15,7 @@ import {sharedReportEvent} from '@/lib/posthog/shared-report';
 import {useEffect,useMemo,useState,useRef} from 'react';
 import type {ReportView} from '@/lib/scouting/report-view';
 import {parseTime,pointScore,replayPoints,timeLabel,videoSource,matchesRallyLength,replayRange} from '@/lib/scouting/video-review';
-import {pointPlaybackWindows,playbackSavings,type PlayWindow} from '@/lib/scouting/continuous-points';
+import {pointPlaybackWindows,playbackSavings,withPointReplay,type PlayWindow} from '@/lib/scouting/continuous-points';
 import ReplayPlayer from './ReplayPlayer';
 import VideoUploadWizard from './VideoUploadWizard';
 import {useAnalysisResult} from '@/lib/scouting/use-analysis-result';
@@ -37,6 +37,8 @@ type VideoReviewData = Pick<ReportView,'players'|'sets'|'meta'|'videoUrl'|'repla
  processedVideoId?:string|null;
  scopes:{all:Pick<ReportView['scopes'][string],'points'|'taps'>};
 };
+const noWindows: PlayWindow[] = [];
+
 export default function VideoReview({data,scope,readOnly=false,initialPointId,reviewContext,movementTime,sharedVideo}:{sharedVideo?:SharedVideoState;data:VideoReviewData;scope:string;readOnly?:boolean;initialPointId?:string|null;reviewContext?:ReviewContext;movementTime?:number|null;movementPlayer?:string|null}){
  const provisional=reviewContext?.provisional;
  const flag=(n:number)=>{
@@ -111,7 +113,7 @@ export default function VideoReview({data,scope,readOnly=false,initialPointId,re
  useEffect(()=>()=>{if(localFile)URL.revokeObjectURL(localFile.url)},[localFile]);
  const playbackReady=!!source&&source.kind!=='redbull';
 
- const [selected,setSelected]=useState(initialPoint?.id),[mode,setMode]=useState('continuous'),[command,setCommand]=useState({time:0,serial:initialPointId&&!readOnly?1:0,play:!readOnly}),[clock,setClock]=useState(0),[duration,setDuration]=useState(0),[jump,setJump]=useState('');
+ const [selected,setSelected]=useState(initialPoint?.id),[mode,setMode]=useState('continuous'),[command,setCommand]=useState<{time:number;serial:number;play:boolean;pointId?:string}>({time:0,serial:initialPointId&&!readOnly?1:0,play:!readOnly}),[clock,setClock]=useState(0),[duration,setDuration]=useState(0),[jump,setJump]=useState('');
  useEffect(()=>{if(readOnly||provisional){setUrl(data.videoUrl??'');return}try{const local=localStorage.getItem(key);const saved=local&&videoSource(local)?local:data.videoUrl;if(saved&&videoSource(saved)){setUrl(saved);setDraft(saved)}}catch{if(data.videoUrl){setUrl(data.videoUrl);setDraft(data.videoUrl)}}},[key,data.videoUrl,readOnly,provisional]);
  const courtPlayerScope=shotMapOpen&&!outcome.length;
  const filtered=all.filter(p=>(!sprintsOnly||analysisPlayback&&sprintPointIds.has(p.id))&&(scope==='all'||String(p.before.sets.length)===scope)&&(!outsideOnly||!!p.outsideRecoveryBy?.length&&(player==='all'||p.outsideRecoveryBy.includes(Number(player) as 0|1|2|3)))&&(p.outcome==='forced'?(outcome.includes('forced')&&(player==='all'||courtPlayerScope||outsideOnly||p.player===Number(player))||(!outcome.length||outcome.includes('created'))&&(player==='all'||courtPlayerScope||outsideOnly||p.forcedBy===Number(player))&&(!outcome.includes('created')||p.forcedBy!=null)):(!outcome.length||outcome.includes(p.outcome))&&(player==='all'||courtPlayerScope||outsideOnly||p.player===Number(player)))&&(!shot.length||!!p.shot&&shot.includes(p.shot))&&matchesRallyLength(p.touchCount,length)&&(!keyOnly||isClutchPoint(p))&&(phase==='all'||player!=='all'&&(Math.floor(p.server/2)===Math.floor(Number(player)/2))===(phase==='serve')));
@@ -135,13 +137,13 @@ export default function VideoReview({data,scope,readOnly=false,initialPointId,re
 
  const toggle=(values:string[],value:string)=>values.includes(value)?values.filter(v=>v!==value):[...values,value];
  const sets=[...new Set(all.map(p=>p.before.sets.length))];
- function seek(time:number,play=true){setClipEnd(null);if(readOnly)sharedReportEvent("shared_report_video_seek");setCommand(c=>({time:Math.max(0,time),serial:c.serial+1,play}));setClock(Math.max(0,time))}
- function choose(id:string){if(readOnly)sharedReportEvent("shared_report_replay_selected");const p=all.find(p=>p.id===id);setSelected(id);if(p?.start!==null&&p?.start!==undefined&&(!duration||p.start<duration))seek(Math.max(0,p.start-3))}
+ function seek(time:number,play=true,pointId?:string){setClipEnd(null);if(readOnly)sharedReportEvent("shared_report_video_seek");setCommand(c=>({time:Math.max(0,time),serial:c.serial+1,play,pointId}));setClock(Math.max(0,time))}
+ function choose(id:string){if(readOnly)sharedReportEvent("shared_report_replay_selected");const p=all.find(p=>p.id===id);setSelected(id);if(p?.start!==null&&p?.start!==undefined&&(!duration||p.start<duration))seek(Math.max(0,p.start-3),true,id)}
  useEffect(()=>{
   if(sourceChoice!=='auto'||!source||needsBroadcastAlignment)return;
   if(readOnly&&initialPointId&&activeSource==='uploaded')return;
   const time=Math.max(0,analysisPlayback&&movementTime!=null?movementTime:(all.find(p=>p.id===selected)?.start??0)-3);
-  setDuration(0);setClock(time);setMode('continuous');setCommand(c=>({time,serial:c.serial+1,play:false}));
+  setDuration(0);setClock(time);setMode('continuous');setCommand(c=>({time,serial:c.serial+1,play:false,pointId:movementTime==null?selected:undefined}));
  // Reset clocks when the ready hosted source replaces the broadcast.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[activeSource,source?.id]);
@@ -152,16 +154,20 @@ export default function VideoReview({data,scope,readOnly=false,initialPointId,re
   if(!readOnly||!initialPointId||activeSource!=='uploaded'||!hostedVideo||!published.loaded||published.videoId!==hostedVideo.id)return;
   const key=`${hostedVideo.id}:${initialPointId}`;if(initialSharedSeek.current===key)return;
   const point=all.find(p=>p.id===initialPointId);if(point?.start==null)return;
-  initialSharedSeek.current=key;const time=Math.max(0,point.start-3);setSelected(point.id);setDuration(0);setClock(time);setCommand(c=>({time,serial:c.serial+1,play:false}));
+  initialSharedSeek.current=key;const time=Math.max(0,point.start-3);setSelected(point.id);setDuration(0);setClock(time);setCommand(c=>({time,serial:c.serial+1,play:false,pointId:point.id}));
  },[readOnly,initialPointId,activeSource,hostedVideo?.id,published.loaded,published.videoId,all]);
  const range=replayRange(chosen?.start,chosen?.end,duration);
  const loop=mode==='loop'?range:null;
  const pointWindows=useMemo(()=>pointPlaybackWindows(all,duration),[all,duration]);
  const visionWindows=useMemo(()=>activityWindows.map(w=>({start:w.start+18881-videoStart,end:w.end+18881-videoStart})).filter(w=>w.end>0&&(duration<=0||w.start<duration)).map(w=>({start:Math.max(0,w.start),end:Math.min(duration>0?duration:Infinity,w.end)})),[activityWindows,videoStart,duration]);
  const detectedActivity=analysisPlayback?published.result?.manifest.activity:undefined;
- const activeWindows=detectedActivity?detectedActivity.windows:activeSource==='local'?visionWindows:[];
+ const activeWindows=detectedActivity?detectedActivity.windows:activeSource==='local'?visionWindows:noWindows;
  // A partial analysis must not skip unprocessed footage outside its source window.
- const skipWindows=detectedActivity? (published.result!.manifest.partial?[]:activeWindows):activeSource==='local'&&activityWindows.length?visionWindows:pointWindows;
+ const automaticWindows=detectedActivity? (published.result!.manifest.partial?noWindows:activeWindows):activeSource==='local'&&activityWindows.length?visionWindows:pointWindows;
+ // Bind the protected interval to the seek request. The highlighted point
+ // follows the video clock and may still belong to the previous seek.
+ const requested=command.pointId?all.find(p=>p.id===command.pointId):undefined;
+ const skipWindows=useMemo(()=>withPointReplay(automaticWindows,replayRange(requested?.start,requested?.end,duration)),[automaticWindows,requested?.start,requested?.end,duration]);
  const savings=useMemo(()=>playbackSavings(skipWindows,duration),[skipWindows,duration]);
  const shortDuration=(seconds:number)=>{const n=Math.round(seconds),h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return h?`${h}h ${m}m ${s}s`:`${m}m ${s}s`};
  function connect(e:React.FormEvent){e.preventDefault();if(readOnly)return;const s=videoSource(draft);if(!s){setError('Use a Red Bull TV page, YouTube link or direct HTTPS MP4 / WebM video link.');return}setSourceChoice('broadcast');setUrl(s.url);setDraft(s.url);setConnecting(false);setError('');setDuration(0);setMode('continuous');setCommand({time:0,serial:0,play:false});try{localStorage.setItem(key,s.url)}catch{}}

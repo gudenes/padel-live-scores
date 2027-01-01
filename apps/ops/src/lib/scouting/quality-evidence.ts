@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
+import { archivedReviewWindows, recordingCoverage } from './coverage-detail'
 import { ultraCoverage } from './ultra-coverage'
 import { sealedQuality } from './sealed-quality'
-import { reviewedBatch } from '../lab-vision/ultra/reviewed-batch'
+import { reviewedBatch, type ReviewedChart } from '../lab-vision/ultra/reviewed-batch'
 import { sampleRows } from './sample-rows'
 export { sampleRows }
 
@@ -13,6 +14,16 @@ export type QualityArchive = {
   archive_sha256: string
   freeze_sha256: string
   parent_sha256: string | null
+}
+
+// Validate the signed chart in full before adjusting the displayed minutes.
+function reviewedDisplay(chart: ReviewedChart, receipt: string) {
+  const result = reviewedBatch(chart)
+  const windows = archivedReviewWindows(receipt, chart.windows)
+  if (windows !== chart.windows) {
+    result.coverage.recording = recordingCoverage(windows, chart.source.duration, chart.fullCoverage)
+  }
+  return result
 }
 
 // The import freezes the reviewed parent inside its own immutable archive.
@@ -27,7 +38,7 @@ export function archivedQuality(matchId: string, row: QualityArchive) {
   if (digest(bytes) !== JSON.parse(archive.packet.manifest).sums['chart.json']) throw Error('Invalid frozen chart')
   const chart = JSON.parse(bytes.toString())
   if (chart.matchId !== matchId || chart.version !== '1.4') throw Error('Invalid chart identity')
-  if (chart.officeReview && !row.parent_sha256 && !archive.original && !chart.delivery?.parent) return reviewedBatch(chart)
+  if (chart.officeReview && !row.parent_sha256 && !archive.original && !chart.delivery?.parent) return reviewedDisplay(chart, row.freeze_sha256)
   if (!row.parent_sha256 && !archive.original && !chart.delivery?.parent) {
     const reviews = sealedQuality(chart)
     return { coverage: ultraCoverage(chart, []), sample: reviews ? sampleRows(reviews) : [] }
@@ -39,6 +50,6 @@ export function archivedQuality(matchId: string, row: QualityArchive) {
       parent.freeze !== row.parent_sha256 || digest(parent.manifest) !== row.parent_sha256)
     throw Error('Invalid review receipt')
 
-  if (chart.officeReview) return reviewedBatch(chart)
+  if (chart.officeReview) return reviewedDisplay(chart, row.freeze_sha256)
   return { coverage: ultraCoverage(chart, parent.held), sample: sampleRows(parent.reviews) }
 }
