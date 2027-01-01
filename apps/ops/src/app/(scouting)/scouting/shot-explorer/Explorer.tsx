@@ -42,6 +42,7 @@ type Props = {
   initialPlayer: string
   canCreate: boolean
   frames: boolean
+  automatic?: boolean
   picks: { number: number; title: string }[]
   available: boolean
 }
@@ -128,6 +129,7 @@ export default function Explorer({
   initialPlayer,
   canCreate,
   frames,
+  automatic,
   picks,
   available,
 }: Props) {
@@ -196,7 +198,8 @@ export default function Explorer({
         '&key=' +
         c.point.number +
         '-' +
-        (hero && covers.has(c.point.number) ? 'cover' : c.index)
+        (hero && (automatic || covers.has(c.point.number)) ? 'cover' : c.index) +
+        (automatic ? '&auto=1' : '')
       : undefined
   function still(c: Clip, hero = false) {
     const src = poster(c, hero)

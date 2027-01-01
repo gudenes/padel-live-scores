@@ -13,7 +13,13 @@ export async function GET(req: Request) {
   if (!videoUuid.test(video) || !Number.isSafeInteger(revision) || revision < 1 || !frameKey.test(key))
     return new Response(null, { status: 400 })
   try {
-    const { data, type } = await frame(video, revision, key)
+    const automatic = params.get('auto') === '1' && process.env.NODE_ENV === 'production'
+    const { data, type } = automatic
+      ? {
+          data: await (await import('../automatic')).automaticFrame(video, revision, key),
+          type: 'image/avif',
+        }
+      : await frame(video, revision, key)
     return new Response(new Uint8Array(data), {
       headers: {
         'Content-Type': type,

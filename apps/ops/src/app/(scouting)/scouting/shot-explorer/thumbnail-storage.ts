@@ -44,7 +44,7 @@ export function checkedImage(data: Buffer, digest: string) {
 
 // Cache immutable data only, never permissions. Share concurrent reads across
 // cards and evict failures immediately. A missing publication can appear later.
-function bounded<T>(capacity: number) {
+export function bounded<T>(capacity: number) {
   const values = new Map<string, Promise<T>>()
   return (key: string, read: () => Promise<T>) => {
     const hit = values.get(key)

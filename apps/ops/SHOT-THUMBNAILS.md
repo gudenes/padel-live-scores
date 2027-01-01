@@ -49,3 +49,21 @@ creating the immutable manifest. A report revision or replacement upload needs
 a fresh package. Production checks report access on each image request, caches
 validated data in a bounded server cache, and disables public and browser
 storage of the private images. Missing packages leave text and playback usable.
+
+## Automatic production frames
+
+The admin Railway service needs FFmpeg in its runtime image. Include
+`ffmpeg` in `RAILPACK_DEPLOY_APT_PACKAGES` on padelnachos-admin before building.
+A ready canonical recording linked to a report with timed contacts works
+without a batch publication. The first request for a visible card or cover
+seeks the private video at the indexed contact, then caches the AVIF in
+`shot-frames/auto-v1/<upload>/<revision>/`. The app limits concurrent
+decodes to two per process. Report access is checked on every request.
+Published manifests take precedence on page load. Invalid manifests fail
+closed. If a valid upload or revision changes, a new cache is used.
+
+To check existing reports and warm the first cover for each, run
+`npx tsx scripts/warm-shot-covers.ts --publish` with approved storage access.
+It writes missing automatic covers, reads them back and checks dimensions.
+It also checks an existing cover from each published package. Other images
+populate on demand. This operation does not edit reports or source videos.

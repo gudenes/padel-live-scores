@@ -97,6 +97,13 @@ export async function loadShots(entry: Entry) {
       })
     : null
   const canCreate = source?.bytes === record.bytes && source.points === timeline.length
-  const picks = await thumbnails
-  return { points, frames: picks !== null, canCreate, picks: picks ?? [], available }
+  const publication = await thumbnails
+  return {
+    points,
+    frames: publication !== null,
+    automatic: publication === 'automatic',
+    canCreate,
+    picks: Array.isArray(publication) ? publication : [],
+    available,
+  }
 }

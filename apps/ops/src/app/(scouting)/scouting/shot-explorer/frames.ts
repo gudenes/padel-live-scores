@@ -28,8 +28,14 @@ export async function thumbnailInfo(entry: Entry, firstKey: string) {
   const { video, revision } = entry
   if (process.env.NODE_ENV === 'production') {
     if (!videoStorageReady()) return null
-    const index = await remoteIndex(video, revision)
-    return index.picks
+    try {
+      return (await remoteIndex(video, revision)).picks
+    } catch (e) {
+      // Only a missing package selects automatic generation. Reject a corrupt index.
+      if ((e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404)
+        return 'automatic' as const
+      throw e
+    }
   }
   const index = await localIndex(video, revision)
   if (index) return index.picks
