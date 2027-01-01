@@ -2,6 +2,27 @@
 // A replay can start on the first *visible* shot, never on a fabricated serve.
 const cases = [
   {
+    id: 'dba737fa-3f6b-4b0f-b4f1-38061600e589',
+    blind: '88dfa827bbab0dd635ddf31e2f60410edab61281705702e949a927a66de041a0',
+    source: 'd3fa3b849decb6d0c925a9c4c1dd1508ab0bd58f394040cea714f3fc08cdceae',
+    delivery: 'd3fa3b849decb6d0c925a9c4c1dd1508ab0bd58f394040cea714f3fc08cdceae',
+    prefix: 65,
+    total: 130,
+    point: 66,
+    archive: 'laterObservations',
+    gaps: [
+      { n: 7, server: 3, player: 1, shot: 'return', start: 436.1667, count: 9, end: 445.4333 },
+      { n: 10, server: 3, player: 0, shot: 'return', start: 509, count: 3, end: 514.9333 },
+      { n: 26, server: 2, player: 1, shot: 'return', start: 1005.6667, count: 4, end: 1009.8 },
+      { n: 30, server: 0, player: 2, shot: 'return', start: 1093.5333, count: 5, end: 1098.4333 },
+      { n: 49, server: 3, player: 1, shot: 'return', start: 1823.4333, count: 9, end: 1835.6333, faultAt: 1813.2 },
+      { n: 59, server: 0, player: 2, shot: 'return', start: 2187.9333, count: 4, end: 2192.9333 },
+      { n: 66, server: 2, player: 1, shot: 'lob', start: 2361.8667, count: 6, end: 2369.5667 },
+      { n: 69, server: 1, player: 2, shot: 'return', start: 2548.4333, count: 5, end: 2554.1667 },
+      { n: 107, server: 0, player: 2, shot: 'return', start: 3879.0333, count: 8, end: 3888.6 },
+    ],
+  },
+  {
     id: '1e614ac6-d451-4223-8962-ad455069527c',
     blind: '8c11c88576c2c94b86984f90a323fa633494dea7115d86d7a2c84466451b89bf',
     source: 'b0bada0bc744b1524590967871bb7ed2913ada56cae37aada4a965212674a155',
@@ -172,6 +193,31 @@ export function reviewedBreaks(chart, p, n) {
 // The original is checked against its authenticated manifest by checkLineage.
 // No hidden prefix can shorten the visible rally, change the server or move the end.
 export function checkVisiblePrefix(chart, original) {
+  const extension = continuation(chart)
+  if (extension?.archive) {
+    const tail = original[extension.archive]
+    if (!matchesContinuationOrder(chart, tail) || original.points.length !== extension.prefix) return false
+    if (extension.archive === 'laterObservations') {
+      const prior = original.points[34], point = chart.points[34]
+      if (prior?.firstFault !== 1297.23 || prior.opening?.firstFaultReason !== 'net' ||
+          !untimedFault(chart, point, 35) || point.contacts.length !== 27 ||
+          point.outcome !== 'winner' || point.contacts.at(-1)?.player !== 2 ||
+          point.contacts.at(-1).shot !== 'smash' || point.contacts.at(-1).t !== 1332.8) return false
+    }
+    return extension.gaps.every(({ n, faultAt }) => {
+      const before = n <= extension.prefix ? original.points[n - 1] : tail.points[n - extension.prefix - 1]
+      const p = chart.points[n - 1]
+      if (!before?.contacts?.length || !hiddenOpening(chart, p, n) ||
+          before.winner !== p.winner || before.end !== p.end || (before.firstFault ?? undefined) !== faultAt) return false
+      // A boundary marker may be omitted only where the blind scout recorded no live impact.
+      const offset = n === extension.point ? 0 : 1
+      if (offset && (before.contacts[0].shot !== 'serve' || !before.contacts[0].liveTimeMissing)) return false
+      if (!offset && (!before.serviceTurnOnly || before.start != null)) return false
+      return before.contacts.length === p.contacts.length + offset &&
+        p.contacts.every((h, i) => h.t === before.contacts[i + offset].t &&
+          h.player === before.contacts[i + offset].player && h.shot === before.contacts[i + offset].shot)
+    })
+  }
   const match = visibleArchive(chart)
   if (!match) return true
   if (match.interruption) {
@@ -209,6 +255,11 @@ export function hiddenOpening(chart, p, n) {
   const reply = gap?.shot === 'return'
   if (p.opening && (!reply || !Object.keys(p.opening).every(k =>
     ['returnSide', 'returnType', 'returnDirection', 'returnTechnique'].includes(k)))) return false
+  const timing = gap?.faultAt !== undefined
+    ? p.firstFault === gap.faultAt && p.start === gap.faultAt && !p.lets?.length
+    : p.firstFault == null && (gap?.letAt !== undefined
+      ? p.start === gap.letAt && p.lets?.length === 1 && p.lets[0] === gap.letAt
+      : p.start === first.t && !p.lets?.length)
   return chart.source?.sha256 === match.delivery && chart.fullCoverage === false &&
     chart.purpose === 'first-report' && p.incomplete === true && p.reviewed === true &&
     !p.unresolved && !p.ending?.unresolved && p.ending?.checked === true &&
@@ -217,9 +268,7 @@ export function hiddenOpening(chart, p, n) {
       reply && p.outcome === 'unforced' && p.returnFailure === 'net' && p.assistBy == null)) &&
     (!match.numbered || (p.contacts.length === 8 && p.contacts[0].shot === 'volley' &&
       p.contacts[0].player === 2 && p.end === 1375.93 && p.observationNumber === n)) &&
-    p.firstFault == null && (gap?.letAt !== undefined
-      ? p.start === gap.letAt && p.lets?.length === 1 && p.lets[0] === gap.letAt
-      : p.start === first.t && !p.lets?.length) &&
+    timing &&
     Array.isArray(chart.officeReview.partial) && chart.officeReview.partial.includes(n) &&
     p.contacts.slice(reply ? 1 : 0).every(t => !['serve', 'return'].includes(t.shot) && t.returnType == null) &&
     typeof p.missingOpening === 'string' && p.missingOpening.trim().length >= 20
@@ -230,6 +279,10 @@ export function hiddenOpening(chart, p, n) {
 export function matchesContinuationOrder(chart, tail) {
   const match = continuation(chart)
   if (!match || !Array.isArray(tail?.points) || tail.points.length !== match.total - match.prefix) return false
+  if (match.archive) {
+    return tail.points.every((p, i) => p?.sequenceNumber === match.point + i &&
+      chart.points[match.prefix + i]?.sequenceNumber === match.point + i)
+  }
   if (match.linked) return tail.firstPoint === match.point && tail.lastPoint === match.total
   if (!match.numbered) return tail.firstOrdinal === match.point
   if (Object.hasOwn(tail, 'firstOrdinal')) return false
@@ -242,6 +295,16 @@ export function matchesContinuationOrder(chart, tail) {
 
 // A repeated diagonal establishes the second delivery, without timing the hidden fault.
 export function untimedFault(chart, p, n) {
+  // Brussels P35 has an upper bound from the net, not an observed first impact.
+  const brussels = n === 35 && chart.matchId === 'dba737fa-3f6b-4b0f-b4f1-38061600e589' && continuation(chart)
+  if (brussels) return chart.source?.sha256 === brussels.delivery && chart.purpose === 'first-report' &&
+    chart.fullCoverage === false && chart.officeReview.partial?.includes(35) === true &&
+    typeof p.hiddenFirstFault === 'string' && p.hiddenFirstFault.length >= 20 &&
+    p.firstFaultBound === 1297.23 && p.untimedFaultReason === 'net' &&
+    p.firstFault == null && !p.lets?.length && p.incomplete === true && p.server === 3 &&
+    p.start === 1304.1333 && p.contacts?.[0]?.player === 3 && p.contacts[0].shot === 'serve' &&
+    p.contacts[0].t === p.start && p.contacts[1]?.player === 0 && p.contacts[1].shot === 'return' &&
+    p.contacts[1].t === 1305.4 && p.contacts[1].returnType === 'lob' && p.end === 1333.7
   return !!p.hiddenFirstFault && visibleArchive(chart)?.id === '4884d02a-7881-43f9-b3c5-258eb41ff1b2' &&
     ((n === 21 && p.start === 1249.66 && p.server === 3) ||
      (n === 134 && p.start === 5290.52 && p.server === 0)) &&
