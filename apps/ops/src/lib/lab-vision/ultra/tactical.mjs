@@ -118,9 +118,9 @@ export function inspect(chart) {
           : k.startsWith('lob')
             ? isLob
             : k === 'depth'
-              ? j > 0 && !failed && v.destinationKind?.value === 'bounce'
+              ? (gap || j > 0) && !failed && v.destinationKind?.value === 'bounce'
               : k === 'flight' || k === 'direction'
-                ? j > 0
+                ? gap || j > 0
                 : true
       for (const [k, obs] of Object.entries(v)) {
         assert(Object.hasOwn(options, k) && isObject(obs), loc + ' unknown observation ' + k)
@@ -238,10 +238,10 @@ export function inspect(chart) {
         )
       }
       if (val('flight') != null) {
-        if (!gap && j === 1) assert.equal(val('flight'), x.returnType, loc + ' flight conflict')
+        if (x.shot === 'return') assert.equal(val('flight'), x.returnType, loc + ' flight conflict')
         if (x.shot === 'lob') assert.equal(val('flight'), 'lob', loc + ' lob conflict')
       }
-      if (!gap && j === 1)
+      if (x.shot === 'return')
         for (const [k, native] of [
           ['direction', 'returnDirection'],
           ['depth', 'returnDepth'],

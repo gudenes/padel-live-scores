@@ -79,3 +79,51 @@ it.each(examples)('preserves firstOrdinal on $label archives', ({ matchId, blind
   expect(matchesContinuationOrder(chart, { points, firstOrdinal: n })).toBe(true)
   expect(matchesContinuationOrder(chart, { points, firstOrdinal: n - 1 })).toBe(false)
 })
+
+const linked = {
+  version: '1.4', purpose: 'first-report', matchId: '1e614ac6-d451-4223-8962-ad455069527c',
+  fullCoverage: false, source: { sha256: 'b0bada0bc744b1524590967871bb7ed2913ada56cae37aada4a965212674a155' },
+  officeReview: { blind: '8c11c88576c2c94b86984f90a323fa633494dea7115d86d7a2c84466451b89bf', partial: [25, 70] },
+  points: Array(115),
+}
+const returnFirst = {
+  start: 925.066667, server: 1, reviewed: true, incomplete: true, ending: { checked: true },
+  missingOpening: 'Opening service missing before visible return',
+  opening: { returnSide: 'backhand' },
+  contacts: [{ player: 3, t: 925.066667, shot: 'return', returnType: 'low' }, { player: 1, t: 926, shot: 'volley' }],
+}
+it('requires the full linked range and a checked visible return without any serve measurement', () => {
+  const tail = { firstPoint: 25, lastPoint: 115, points: Array(91) }
+  expect(matchesContinuationOrder(linked, tail)).toBe(true)
+  for (const change of [{ firstPoint: 26 }, { lastPoint: 114 }, { points: Array(90) }])
+    expect(matchesContinuationOrder(linked, { ...tail, ...change })).toBe(false)
+  expect(hiddenOpening(linked, returnFirst, 25)).toBe(true)
+  const [first, last] = returnFirst.contacts
+  for (const change of [
+    { server: 0 }, { contacts: [{ ...first, player: 2 }, last] }, { contacts: [{ ...first, shot: 'serve' }, last] },
+    { opening: { servePlacement: 'wide' } }, { firstFault: 924 }, { contacts: [first, { ...last, shot: 'return' }] },
+    { contacts: [first, { ...last, returnType: 'low' }] }, { reviewed: false }, { incomplete: false },
+  ]) expect(hiddenOpening(linked, { ...returnFirst, ...change }, 25)).toBe(false)
+  expect(hiddenOpening(linked, returnFirst, 70)).toBe(false)
+})
+it('verifies both Miami resumption contacts and rejects invented returns and shifted times', () => {
+  const chart = { ...linked, matchId: '6c2ac81b-e7cf-4f18-b162-3b4680b2d907', points: Array(179),
+    source: { sha256: '35670c5955f8366314feaaeb2b8ac21ecc8926994a382e363e2af2d62baaf329' },
+    officeReview: { blind: 'ef70c436adf2f497b6647e22d758612fb741e93a8af35c261072a950aa27075f', partial: [81, 155] } }
+  expect(matchesContinuationOrder(chart, { firstOrdinal: 81, points: Array(99) })).toBe(true)
+  for (const [n, start, end, server, player, shot, length] of [
+    [81, 3187.08, 3195.52, 3, 3, 'volley', 8], [155, 5851.6, 5860.84, 1, 2, 'groundstroke', 7],
+  ] as const) {
+    const contacts = Array.from({ length }, (_, i) => ({ player, t: start + i, shot }))
+    const p = { ...returnFirst, opening: undefined, start, end, server, contacts }
+    expect(hiddenOpening(chart, p, n)).toBe(true)
+    for (const change of [{ start: start + .2 }, { contacts: contacts.slice(1) }, { server: 0 },
+      { opening: { returnSide: 'backhand' } }, { end: end - .1 }])
+      expect(hiddenOpening(chart, { ...p, ...change }, n)).toBe(false)
+  }
+})
+it('retains the independently observed service rotation across all Asunción cuts', () => {
+  expect(continuation(linked)?.gaps?.map(({ n, server }) => [n, server])).toEqual([
+    [25, 1], [39, 0], [51, 3], [54, 3], [60, 1], [68, 0], [70, 0], [73, 2], [79, 1], [109, 3],
+  ])
+})

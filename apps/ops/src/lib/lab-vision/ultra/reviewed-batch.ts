@@ -17,7 +17,7 @@ export type ReviewedChart = Omit<Base, 'points'> & {
   version: string
   purpose: string
   matchId: string
-  officeReview: { agreementPolicy?: 'core-v2'; blind: string; reviewed: string; history: string; held: number[]; partial: number[]; obscured: number[] }
+  officeReview: { externalLedger?: { manifest: string; chart: string }; agreementPolicy?: 'core-v2'; blind: string; reviewed: string; history: string; held: number[]; partial: number[]; obscured: number[] }
   source: { sha256: string; duration: number; processedVideoId?: string }
   videoSetup: { size: number; includeBallTracking: boolean }
   delivery: { jobId: string; local?: unknown; parent?: {freeze: string; digest: string}; independent?: unknown; supplementalBall?: unknown }

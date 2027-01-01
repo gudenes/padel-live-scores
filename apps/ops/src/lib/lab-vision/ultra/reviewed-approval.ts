@@ -57,7 +57,7 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
   if (extension) {
     requireProof(proof.chain.length === 2 && proof.chain[0].digest === extension.blind &&
       !chart.delivery.parent && chart.officeReview.agreementPolicy === 'core-v2' &&
-      hiddenOpening(chart, chart.points[extension.point - 1], extension.point))
+      (extension.gaps ?? [{ n: extension.point }]).every(({ n }) => hiddenOpening(chart, chart.points[n - 1], n)))
   }
   for (const step of proof.chain) {
     requireProof(hash(step.manifest) === step.digest && remaining > 0)
@@ -70,8 +70,26 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
       // numbered observation after native scoring stopped. No arbitrary append.
       type Tail = { firstOrdinal?: number; points: { server?: number; serviceTurn?: number; winner: string | null }[] }
       const london = extension.prefix === 47
-      const stored = prior as ReviewedChart & { continuation?: Tail; separateObservations?: Tail }
-      const tail = london ? stored.continuation : stored.separateObservations
+      const stored = prior as ReviewedChart & {
+        continuation?: Tail; separateObservations?: Tail
+        partialLedger?: { sha256: string; afterPoint: number; separatePoints: number; separateContacts: number }
+      }
+      let tail = london || extension.embedded ? stored.continuation : stored.separateObservations
+      if (extension.linked) {
+        // The signed blind chart authenticates the manifest, which binds the separate observations.
+        const link = stored.partialLedger
+        const archive = chart.officeReview.externalLedger
+        requireProof(link && archive && link.afterPoint === extension.prefix &&
+          link.separatePoints === extension.total - extension.prefix && hash(archive.manifest) === link.sha256 && remaining > 0)
+        const bytes = gunzipSync(Buffer.from(archive.chart, 'base64'), { maxOutputLength: Math.min(3_000_000, remaining) })
+        remaining -= bytes.length
+        requireProof(hash(bytes) === JSON.parse(archive.manifest).sums['observations-final.json'])
+        const ledger = JSON.parse(bytes.toString())
+        requireProof(ledger.matchId === chart.matchId && same(ledger.players, chart.players) &&
+          ledger.source.sha256 === extension.source && matchesContinuationOrder(chart, ledger) &&
+          ledger.points.reduce((sum: number, p: { contacts: unknown[] }) => sum + p.contacts.length, 0) === link.separateContacts)
+        tail = ledger
+      }
       requireProof(prior.matchId === chart.matchId && prior.version === '1.4' &&
         prior.source.sha256 === extension.source && same(prior.players, chart.players) &&
         prior.points.length === extension.prefix && tail && matchesContinuationOrder(chart, tail) &&
@@ -79,7 +97,7 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
       const recorded: Tail['points'] = [...prior.points, ...tail.points]
       for (const [i, old] of recorded.entries()) {
         const point = chart.points[i]
-        requireProof(point.server === (old.server ?? old.serviceTurn) &&
+        requireProof(point.server === (old.server ?? old.serviceTurn ?? extension.gaps?.find(g => g.n === i + 1)?.server) &&
           (london && i === 100 ? old.winner === null && point.winner === 'a' : old.winner === point.winner))
       }
       continue
