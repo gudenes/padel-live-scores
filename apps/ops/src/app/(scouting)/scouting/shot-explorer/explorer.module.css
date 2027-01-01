@@ -545,9 +545,30 @@
   }
 }
 
+/* Let the app shell account for the sidebar and header. Clip only the
+   temporary placeholders so the status stays centered on short screens. */
+.root:has(.placeholders) {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100%;
+  margin-block: 0;
+  overflow: clip;
+}
 .loadingStatus {
   position: absolute;
-  inset: 0;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  width: max-content;
+  max-width: 90%;
+  padding: 18px 26px;
+  border-radius: var(--r-xl);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+  pointer-events: none;
   display: grid;
   place-content: center;
   justify-items: center;
