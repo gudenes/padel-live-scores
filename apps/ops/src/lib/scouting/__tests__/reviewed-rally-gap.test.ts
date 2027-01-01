@@ -51,10 +51,13 @@ it('rejects either remaining cut and permits a continuous revision', () => {
   }
 })
 
-it('does not use the gap between live action and the México replay as a response time', () => {
-  const times = [...clock]
-  times[0] = 1905.39
-  times[1] = 1926.7
-  const { point, log, rally } = sample('450e7a2e-94b8-8d4a-a87f-2cb20466a8cb', times)
-  expect(rallySummary([point], [log], [rally], () => false)).toBeFalsy()
-})
+it.each(['450e7a2e-94b8-8d4a-a87f-2cb20466a8cb', 'a05aff11-55f9-87ee-a3a0-686aca669a6b'])(
+  'excludes the México cut from both review and signed report for %s', (id) => {
+    const times = clock.map((t, i) => i < 7 ? 1899.39 + i : 1926.7 + (i - 7))
+    const { point, log, rally } = sample(id, times)
+    expect(rallySummary([point], [log], [rally], () => false)).toBeFalsy()
+    for (const restored of [sample(id), sample('another-match', times)]) {
+      expect(rallySummary([restored.point], [restored.log], [restored.rally], () => false)?.complete).toBe(1)
+    }
+  },
+)
