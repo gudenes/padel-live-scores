@@ -5,7 +5,7 @@ import { scoutingDocument } from '../../../../../../../extensions/scouting-video
 import { catalog, type Rally, type Entry } from './catalog'
 import { videoStorageReady } from '@/lib/match-video-storage'
 import { access } from 'node:fs/promises'
-import { hasFrames, featuredShots, reelSource } from './frames'
+import { thumbnailInfo, reelSource } from './frames'
 import type { SourceKey } from './reel-storage'
 
 // Use the same clock as Video Review. Only an exact processed upload is
@@ -78,7 +78,10 @@ export async function loadShots(entry: Entry) {
   if (!record) return null
   const { timeline, document, duration_seconds } = record
   const points = catalog(timeline, document.rallies as Rally[], Number(duration_seconds))
-  const frames = await hasFrames(entry)
+  const first = points[0]
+  const thumbnails = first
+    ? thumbnailInfo(entry, first.number + '-' + first.items[0].index).catch(() => null)
+    : null
   const local = process.env.NODE_ENV === 'development' && !videoStorageReady()
   const available =
     !local ||
@@ -94,5 +97,13 @@ export async function loadShots(entry: Entry) {
       })
     : null
   const canCreate = source?.bytes === record.bytes && source.points === timeline.length
-  return { points, frames, canCreate, picks: frames ? await featuredShots(entry) : [], available }
+  const publication = await thumbnails
+  return {
+    points,
+    frames: publication !== null,
+    automatic: publication === 'automatic',
+    canCreate,
+    picks: Array.isArray(publication) ? publication : [],
+    available,
+  }
 }

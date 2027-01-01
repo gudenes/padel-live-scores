@@ -32,6 +32,13 @@ export const outcomes: Record<string, string> = {
   live: 'In play',
 }
 
+function pressureLabel(p: TimelinePoint) {
+  if (p.matchPoint?.a || p.matchPoint?.b) return 'Match point'
+  if (p.setPoint?.a || p.setPoint?.b) return 'Set point'
+  if (p.star) return 'Star point'
+  if (p.breakPoint) return p.breakConverted ? 'Break converted' : 'Break point saved'
+}
+
 // The saved report's contact log reconciles a final tap with the scorer's
 // classification. Never transfer its result to a previous, timed shot.
 export function catalog(timeline: TimelinePoint[], source: Rally[], duration: number) {
@@ -62,8 +69,20 @@ export function catalog(timeline: TimelinePoint[], source: Rally[], duration: nu
         },
       ]
     })
+    const pressure = pressureLabel(point)
     return items.length
-      ? [{ id, start, end, number: point.number, set: point.before.sets.length, items }]
+      ? [
+          {
+            id,
+            start,
+            end,
+            number: point.number,
+            set: point.before.sets.length,
+            items,
+            ...(pressure && { pressure }),
+            ...(point.smashRecovery && { recovery: true }),
+          },
+        ]
       : []
   })
 }

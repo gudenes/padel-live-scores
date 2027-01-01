@@ -40,7 +40,6 @@ export default async function Page({
       content = (
         <Explorer
           key={[current.video, current.revision, player].join(':')}
-          user={user.id}
           current={current}
           entries={entries}
           initialPlayer={player ?? ''}

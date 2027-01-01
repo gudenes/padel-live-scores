@@ -29,10 +29,20 @@ it('rejects invalid keys and video identifiers before touching the filesystem', 
   expect(frame).not.toHaveBeenCalled()
 })
 it('binds stills to a video, report revision and contact with no public caching', async () => {
-  frame.mockResolvedValueOnce(new Uint8Array([0xff, 0xd8])).mockRejectedValueOnce(new Error())
+  frame
+    .mockResolvedValueOnce({ data: new Uint8Array([0xff, 0xd8]), type: 'image/jpeg' })
+    .mockRejectedValueOnce(new Error())
   const result = await request()
   expect(frame).toHaveBeenCalledWith(video, 1, '59-6')
   expect(result.headers.get('Cache-Control')).toContain('no-store')
   expect(result.headers.get('Content-Type')).toBe('image/jpeg')
   expect((await request('59-cover')).status).toBe(404)
+})
+
+it('serves optimized thumbnails privately', async () => {
+  frame.mockResolvedValueOnce({ data: Buffer.from('avif'), type: 'image/avif' })
+  const result = await request()
+  expect(result.headers.get('Content-Type')).toBe('image/avif')
+  expect(result.headers.get('Cache-Control')).toContain('private')
+  expect(await result.text()).toBe('avif')
 })

@@ -12,8 +12,7 @@
 .shelf header,
 .modal header,
 .modes,
-.modal footer,
-.move {
+.modal footer {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -39,13 +38,84 @@
   font-size: 13px;
 }
 .links,
-.modes > button:last-child,
+.modes > button:not([aria-pressed]),
 .modal footer a {
   margin-left: auto;
 }
 .links {
   flex-wrap: wrap;
   gap: 4px;
+}
+.tools,
+.switcher,
+.lengths {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tools {
+  align-items: flex-start;
+  gap: 12px;
+}
+.switcher {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  padding: 4px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.switcher button {
+  position: relative;
+}
+.switcher .indicator {
+  display: none;
+  position: absolute;
+  grid-area: 1 / 1 / 2 / 2;
+  place-self: stretch;
+  inset: 0;
+  pointer-events: none;
+}
+.modeIcon {
+  display: grid;
+}
+.modeIcon svg {
+  grid-area: 1 / 1;
+  height: 16px;
+  width: 16px;
+  stroke: currentColor;
+}
+.gear {
+  opacity: 0;
+}
+.lengths {
+  min-height: 40px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.lengths > span {
+  color: var(--text-3);
+  font-size: 13px;
+  margin-right: 6px;
+}
+.shotTools {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 800px) {
+  .tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .lengths {
+    margin: 0;
+    justify-content: space-between;
+  }
+  .lengths > span {
+    display: none;
+  }
 }
 .shelf {
   margin: 23px 0;
@@ -72,7 +142,8 @@
   margin-left: 5px;
   vertical-align: middle;
 }
-.shelf header button[aria-label] {
+.shelf header button[aria-label],
+.rail .arrow {
   padding: 0;
   min-width: 30px;
   font-size: 21px;
@@ -96,6 +167,7 @@
   width: min(42%, 520px);
   aspect-ratio: 16/8.5;
   transition:
+    translate 0.26s ease-out,
     transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1),
     filter 0.3s;
   z-index: 2;
@@ -113,6 +185,32 @@
 }
 .deck article[data-position='1'] {
   transform: translateX(84%) scale(0.88) rotateY(-12deg) rotate(2deg);
+}
+.deck[role='group'] {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+.deck article {
+  translate: var(--pull, 0) 0;
+}
+.deck[data-dragging] article {
+  transition: none;
+}
+.position {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+.position span {
+  width: 6px;
+  height: 6px;
+  border-radius: 6px;
+  background: var(--border-strong);
+}
+.position span[data-active='true'] {
+  width: 18px;
+  background: var(--lime-deep);
 }
 .deck article:hover {
   filter: brightness(1);
@@ -165,7 +263,9 @@
   background: linear-gradient(transparent 48%, #010714d9);
 }
 .still img {
-  transition: transform 0.35s ease;
+  transition:
+    opacity 0.18s ease-out,
+    transform 0.35s ease;
 }
 .tile:hover img,
 .hero:hover img {
@@ -174,7 +274,6 @@
 .tag,
 .heroTitle,
 .caption,
-.root .add,
 .play {
   position: absolute;
   color: white;
@@ -230,37 +329,68 @@
 .tile:focus-visible .play {
   opacity: 1;
 }
-.root .add {
-  right: 9px;
-  top: 9px;
-  min-width: 30px;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  font-size: 20px;
-  line-height: 1;
-  border-radius: 50%;
-  background: #030919aa;
-  border: 1px solid #fff6;
-  backdrop-filter: blur(8px);
-}
-.root .add:hover,
-.root .add[aria-pressed='true'] {
-  background: var(--lime);
-  color: #172007;
-}
 .row,
 .grid {
   display: grid;
   gap: 12px;
 }
 .row {
-  overflow: auto;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  user-select: none;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(206px, calc(20% - 12px));
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
+  grid-auto-columns: minmax(206px, calc(18.75% - 12px));
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2px;
+  scrollbar-width: none;
   padding: 3px 2px 6px;
+}
+.rail {
+  position: relative;
+}
+.rail .arrow {
+  position: absolute;
+  top: calc(50% - 26px);
+  transform: translateY(-50%);
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+}
+.arrow[data-direction='-1'] {
+  left: -6px;
+}
+.arrow[data-direction='1'] {
+  right: -6px;
+}
+.rail .arrow:disabled {
+  visibility: hidden;
+}
+.rail[data-next='true'] .row:not(:has(:focus-visible)) {
+  mask-image: linear-gradient(to left, transparent, black 48px);
+}
+.row[data-dragging] {
+  scroll-snap-type: none;
+}
+.row[data-dragging] .play {
+  opacity: 0;
+}
+@media (pointer: fine) {
+  .rail:is([data-prev='true'], [data-next='true']) .tile,
+  .deck:has(+ .position) .hero {
+    cursor: grab;
+  }
+  .content [data-dragging],
+  .content [data-dragging] button {
+    cursor: grabbing;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .row:not([data-dragging]) {
+    scroll-behavior: smooth;
+  }
+  .position span {
+    transition: width 0.24s ease;
+  }
 }
 .grid {
   grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr));
@@ -306,9 +436,6 @@
   font-size: 12px;
   text-transform: capitalize;
 }
-.move {
-  justify-content: center;
-}
 .empty {
   padding: 60px 10px;
   text-align: center;
@@ -327,7 +454,7 @@
   border-radius: 20px;
   box-shadow: 0 24px 80px #0005;
   padding: 0;
-  animation: appear 0.23s ease;
+  transform-origin: top left;
 }
 .modal > div {
   padding: 20px;
@@ -335,6 +462,30 @@
 .modal::backdrop {
   background: #050a12aa;
   backdrop-filter: blur(8px);
+}
+@keyframes dimLibrary {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes revealLibrary {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .modal::backdrop {
+    animation: dimLibrary 270ms ease-out both;
+  }
+  .modal[data-closing]::backdrop {
+    animation: revealLibrary 250ms ease-in both;
+  }
+}
+.modal[data-closing] > div {
+  pointer-events: none;
 }
 .modal p {
   margin: 4px 0 12px;
@@ -452,7 +603,6 @@
   }
 }
 
-.content[inert],
 .links[inert] {
   opacity: 0.42;
 }
@@ -463,5 +613,205 @@
   }
   .content {
     animation: appear 0.32s ease-out;
+  }
+  /* A persistent copy of the primary surface can reverse mid-slide.
+     The actual controls keep their focus, labels and hit areas. */
+  .switcher .indicator {
+    display: inline-flex;
+    transition: translate 340ms cubic-bezier(0.25, 0.85, 0.3, 1.08);
+  }
+  .switcher[data-view='moments'] .indicator {
+    translate: calc(100% + 4px) 0;
+  }
+  .content[data-shift='shots'] {
+    --turn: -180deg;
+    --enter: -20px;
+  }
+  .content[data-shift='moments'] {
+    --turn: 180deg;
+    --enter: 20px;
+  }
+  .content[data-shift] .switcher button[aria-pressed='true'] {
+    animation: slideUnder 340ms;
+  }
+  .content[data-shift] [aria-pressed='true'] .modeIcon svg:first-child {
+    animation: engage 520ms ease-out;
+  }
+  .content[data-shift] .gear {
+    animation: shiftGear 520ms cubic-bezier(0.25, 0.65, 0.25, 1);
+  }
+  .content[data-shift] .library {
+    animation: slideLibrary 380ms cubic-bezier(0.18, 0.75, 0.22, 1);
+  }
+}
+@keyframes slideUnder {
+  from,
+  to {
+    background-color: transparent;
+    border-color: transparent;
+  }
+}
+@keyframes shiftGear {
+  from {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  15%,
+  65% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--turn)) scale(1.12);
+  }
+}
+@keyframes engage {
+  from,
+  60% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  85% {
+    opacity: 1;
+    transform: scale(1.09);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes slideLibrary {
+  from {
+    opacity: 0;
+    transform: translateX(var(--enter));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Let the app shell account for the sidebar and header. Clip only the
+   temporary placeholders so the status stays centered on short screens. */
+:global(main.main):has(.placeholders) {
+  container-type: size;
+}
+.root:has(.placeholders) {
+  position: relative;
+  width: 100%;
+  height: 100cqh;
+  margin-block: 0;
+  overflow: clip;
+}
+.loadingStatus {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  width: max-content;
+  max-width: 90%;
+  padding: 18px 26px;
+  border-radius: var(--r-xl);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+  pointer-events: none;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--text-1);
+  font-size: clamp(14px, 1.3vw, 18px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.loadingStatus svg {
+  width: clamp(44px, 5vw, 68px);
+  aspect-ratio: 1;
+}
+.placeholders {
+  --skeleton: color-mix(in srgb, var(--text-1) 9%, var(--bg-app));
+}
+.placeholders .deck article:not([data-position='0']) {
+  filter: none;
+  opacity: 0.65;
+}
+.placeholders .deck {
+  margin-bottom: 8px;
+}
+.placeholders .row {
+  overflow: hidden;
+}
+.selectorPlaceholder,
+.toolbarPlaceholder,
+.headingPlaceholder,
+.titlePlaceholder,
+.detailPlaceholder {
+  border-radius: 7px;
+  background: var(--skeleton);
+}
+.selectorPlaceholder {
+  height: 93px;
+  border-radius: 12px;
+  margin: 14px 0 11px;
+  background: var(--bg-surface);
+}
+.toolbarPlaceholder {
+  height: 40px;
+  border-radius: 10px;
+}
+.headingPlaceholder {
+  height: 20px;
+  width: min(45%, 180px);
+  margin: 28px 0 18px;
+}
+.titlePlaceholder {
+  width: 62%;
+  height: 14px;
+  margin: 12px 0 7px;
+}
+.detailPlaceholder {
+  width: 80%;
+  height: 10px;
+}
+.placeholders .shimmer,
+.still[data-pending] {
+  background: linear-gradient(
+    105deg,
+    var(--skeleton, var(--bg-hover)) 35%,
+    var(--border-strong) 50%,
+    var(--skeleton, var(--bg-hover)) 65%
+  );
+  background-size: 300% 100%;
+}
+.still[data-pending] img {
+  opacity: 0;
+}
+@keyframes thumbnailSweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes loaderTurn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loadingStatus svg {
+    animation: loaderTurn 1.15s linear infinite;
+  }
+  .placeholders .shimmer,
+  .still[data-pending] {
+    animation: thumbnailSweep 1.65s ease-in-out infinite;
+  }
+}
+@media (max-width: 720px) {
+  .selectorPlaceholder {
+    height: 129px;
   }
 }
