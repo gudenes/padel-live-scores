@@ -62,12 +62,73 @@ const cases = [
   }
 ]
 
+// Same-length reviewed charts. These two freezes contain placeholders for
+// hidden contacts, not appended observations. Keep ordinary lineage checks.
+const visible = [
+  {
+    id: 'bc096b8b-9080-43b4-9c72-2787ea1a279f',
+    blind: '7c164a3968e30849cb50e25bf03d629ab2626d954561ff47741f3a55f1289061',
+    delivery: '07fd1d6a413fba41b7c9344a7e5242328cbee5678be5fdbe65e68ce56a621dd7',
+    total: 81,
+    gaps: [
+      { n: 20, server: 1, player: 2, shot: 'return', start: 851.08, count: 4, end: 856.84 },
+      { n: 30, server: 0, player: 0, shot: 'volley', start: 1211.04, count: 2, end: 1213.04 },
+      { n: 33, server: 3, player: 1, shot: 'return', start: 1367.12, count: 2, end: 1368.08 },
+      { n: 44, server: 1, player: 2, shot: 'return', start: 1751.72, count: 11, end: 1765.8 },
+      { n: 56, server: 0, player: 2, shot: 'return', start: 2169.04, count: 6, end: 2174.88 },
+      { n: 59, server: 3, player: 1, shot: 'return', start: 2330.44, count: 13, end: 2342.84 },
+      { n: 71, server: 2, player: 1, shot: 'return', start: 2716.52, count: 10, end: 2725.16 },
+    ],
+  },
+  {
+    id: '4884d02a-7881-43f9-b3c5-258eb41ff1b2',
+    blind: '59b68d74745208e67f3a15418a2b3e26c3658d9a97709a0113cc8dd855e4c519',
+    delivery: '353b01369dee70731f820f8b5c12dc28a4432874634db5f053e93a9d5c4b02f3',
+    total: 208,
+    gaps: [
+      { n: 10, server: 0, player: 2, shot: 'return', start: 540.5, count: 8, end: 548.39 },
+      { n: 22, server: 3, player: 1, shot: 'return', start: 1281.2, count: 6, end: 1288.43 },
+      { n: 32, server: 2, player: 1, shot: 'return', start: 1649.15, count: 4, end: 1652.59 },
+      { n: 42, server: 3, player: 1, shot: 'return', start: 1984.06, count: 8, end: 1994.39 },
+      { n: 47, server: 0, player: 1, shot: 'volley', start: 2201.65, count: 8, end: 2211.93 },
+      { n: 70, server: 3, player: 0, shot: 'return', start: 3002.14, count: 6, end: 3007.77 },
+      { n: 71, server: 0, player: 2, shot: 'return', start: 3028.44, count: 6, end: 3034.39 },
+      { n: 86, server: 3, player: 1, shot: 'return', start: 3613.72, count: 8, end: 3624.23 },
+      { n: 103, server: 0, player: 2, shot: 'return', start: 4157.62, count: 2, end: 4160.49 },
+      { n: 137, server: 2, player: 1, shot: 'return', start: 5397.1, count: 8, end: 5407.18 },
+      { n: 147, server: 1, player: 2, shot: 'return', start: 5743.36, count: 8, end: 5754.55 },
+      { n: 151, server: 3, player: 1, shot: 'return', start: 5893.19, count: 5, end: 5898.24, letAt: 5882.46 },
+      { n: 200, server: 1, player: 2, shot: 'return', start: 7959.9, count: 5, end: 7967.55 },
+    ],
+  },
+]
+function visibleArchive(chart) {
+  return visible.find(c => chart.version === '1.4' && chart.matchId === c.id &&
+    chart.officeReview?.blind === c.blind && chart.points.length === c.total)
+}
+
+// The original is checked against its authenticated manifest by checkLineage.
+// No hidden prefix can shorten the visible rally, change the server or move the end.
+export function checkVisiblePrefix(chart, original) {
+  const match = visibleArchive(chart)
+  if (!match) return true
+  if (match.total === 208 && ![21, 134].every(n => untimedFault(chart, chart.points[n - 1], n) &&
+    original.points[n - 1]?.firstFault != null && original.points[n - 1]?.contacts[0]?.t === chart.points[n - 1].start)) return false
+  return chart.officeReview.agreementPolicy === 'core-v2' && match.gaps.every(({ n, shot }) => {
+    const p = chart.points[n - 1], before = original.points[n - 1]
+    const skip = shot === 'return' ? 1 : 2
+    return hiddenOpening(chart, p, n) && before?.contacts?.[0]?.shot === 'serve' &&
+      before.contacts[1]?.shot === 'return' && before.contacts.length === p.contacts.length + skip &&
+      before.end === p.end && before.contacts.slice(skip).every((h, i) => h.t === p.contacts[i].t)
+  })
+}
+
 export function continuation(chart) {
   return cases.find(c => chart.version === '1.4' && chart.matchId === c.id &&
     chart.officeReview?.blind === c.blind && chart.points.length === c.total)
 }
 export function hiddenOpening(chart, p, n) {
-  const match = continuation(chart)
+  const match = continuation(chart) ?? visibleArchive(chart)
   const gap = match?.gaps?.find(g => g.n === n)
   if (!match || (match.gaps ? !gap : match.point !== n)) return false
   const first = p.contacts?.[0]
@@ -79,10 +140,12 @@ export function hiddenOpening(chart, p, n) {
   return chart.source?.sha256 === match.delivery && chart.fullCoverage === false &&
     chart.purpose === 'first-report' && p.incomplete === true && p.reviewed === true &&
     !p.unresolved && !p.ending?.unresolved && p.ending?.checked === true &&
-    Number.isInteger(p.server) && p.start === (gap?.start ?? match.start) && p.contacts?.length >= 2 &&
+    Number.isInteger(p.server) && first.t === (gap?.start ?? match.start) && p.contacts?.length >= 2 &&
     (!match.numbered || (p.contacts.length === 8 && p.contacts[0].shot === 'volley' &&
       p.contacts[0].player === 2 && p.end === 1375.93 && p.observationNumber === n)) &&
-    p.start === p.contacts[0].t && p.firstFault == null && !p.lets?.length &&
+    p.firstFault == null && (gap?.letAt !== undefined
+      ? p.start === gap.letAt && p.lets?.length === 1 && p.lets[0] === gap.letAt
+      : p.start === first.t && !p.lets?.length) &&
     Array.isArray(chart.officeReview.partial) && chart.officeReview.partial.includes(n) &&
     p.contacts.slice(reply ? 1 : 0).every(t => !['serve', 'return'].includes(t.shot) && t.returnType == null) &&
     typeof p.missingOpening === 'string' && p.missingOpening.trim().length >= 20
@@ -101,4 +164,14 @@ export function matchesContinuationOrder(chart, tail) {
     if (tail.points[i]?.observationNumber !== n || chart.points[n - 1]?.observationNumber !== n) return false
   }
   return true
+}
+
+// A repeated diagonal establishes the second delivery, without timing the hidden fault.
+export function untimedFault(chart, p, n) {
+  return !!p.hiddenFirstFault && visibleArchive(chart)?.id === '4884d02a-7881-43f9-b3c5-258eb41ff1b2' &&
+    ((n === 21 && p.start === 1249.66 && p.server === 3) ||
+     (n === 134 && p.start === 5290.52 && p.server === 0)) &&
+    chart.source?.sha256 === visibleArchive(chart).delivery &&
+    p.incomplete === true && !p.lets?.length && p.firstFault == null &&
+    p.contacts[0]?.shot === 'serve' && p.contacts[0].t === p.start
 }
