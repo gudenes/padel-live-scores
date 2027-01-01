@@ -50,7 +50,7 @@ export const profile = {
 const validText = (x) => typeof x === 'string' && x.trim().length > 0
 const isObject = (x) => x && typeof x === 'object' && !Array.isArray(x)
 const code = (a, v) => a.includes(v)
-import { hiddenOpening } from './reviewed-continuation.mjs'
+import { hiddenOpening, untimedFault } from './reviewed-continuation.mjs'
 export function inspect(chart) {
   assert(isDeepStrictEqual(chart.measurementProfile, profile), 'Use the locked 1.4 measurement profile')
   const contactRows = [],
@@ -72,7 +72,8 @@ export function inspect(chart) {
     const serverId = chart.players[p.server].id
     const source = chart.source.sha256
     const gap = hiddenOpening(chart, p, point)
-    const attempts = gap ? [] : [
+    const hiddenFault = untimedFault(chart, p, point)
+    const attempts = gap ? (p.lets ?? []).map(t => [t, 'let']) : [
       ...(p.lets ?? []).map((t) => [t, 'let']),
       ...(p.firstFault != null ? [[p.firstFault, 'fault']] : []),
       [h[0]?.t ?? p.end, h.length ? 'live' : 'double_fault'],
@@ -87,7 +88,7 @@ export function inspect(chart) {
         kind,
         timeKind: kind === 'double_fault' ? 'point_end' : 'chart_event',
         t,
-        number: kind === 'double_fault' || (p.firstFault != null && t > p.firstFault) ? 2 : 1,
+        number: hiddenFault || kind === 'double_fault' || (p.firstFault != null && t > p.firstFault) ? 2 : 1,
         contactId: kind === 'live' ? ids[0] : null,
       })
     }
@@ -101,7 +102,7 @@ export function inspect(chart) {
       liveContacts: h.length,
       winner: p.winner,
       outcome: p.outcome,
-      firstAttempt: gap ? null : p.start,
+      firstAttempt: gap || hiddenFault ? p.lets?.[0] ?? null : p.start,
       previousPoint: pointRows.at(-1)?.pointId ?? null,
     })
     for (const [j, x] of h.entries()) {

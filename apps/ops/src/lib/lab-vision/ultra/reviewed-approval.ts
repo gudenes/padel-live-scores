@@ -1,4 +1,4 @@
-import { continuation, hiddenOpening, matchesContinuationOrder } from './reviewed-continuation.mjs'
+import { checkVisiblePrefix, continuation, hiddenOpening, matchesContinuationOrder } from './reviewed-continuation.mjs'
 import { createHash, verify } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import { gunzipSync } from 'node:zlib'
@@ -65,6 +65,7 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
     remaining -= raw.length
     requireProof(hash(raw) === JSON.parse(step.manifest).sums['chart.json'])
     const prior: ReviewedChart = JSON.parse(raw.toString())
+    if (step === proof.chain[0]) requireProof(checkVisiblePrefix(chart, prior))
     if (extension && step === proof.chain[0]) {
       // The digest above authenticates the entire original, including every
       // numbered observation after native scoring stopped. No arbitrary append.
