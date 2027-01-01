@@ -20,7 +20,7 @@ const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const iso = (t) => new Date(t * 1000).toISOString()
 const time = (t) => Number.isFinite(t) && t >= 0
 import { inspect } from './tactical.mjs'
-import { hiddenOpening } from './reviewed-continuation.mjs'
+import { hiddenOpening, reviewedBreaks } from './reviewed-continuation.mjs'
 import { audit } from './consistency.mjs'
 // A confirmed same-pair change uses the manual scorer's server event. Only
 // accept it at the beginning of a two-serve turn, before the rally starts.
@@ -117,6 +117,8 @@ export function compile(input) {
     const c = p.contacts,
       df = p.outcome === 'double_fault'
     const gap = hiddenOpening(input, p, n)
+    const breaks = reviewedBreaks(input, p, n)
+    need(breaks, 'Unverified exchange gap')
     const replyIndex = gap ? (c[0]?.shot === 'return' ? 0 : -1) : 1
     if (p.missingOpening !== undefined && input.officeReview) need(gap, 'Unverified opening gap')
     need(['low', 'medium', 'high'].includes(p.confidence), 'Set outcome confidence')
@@ -188,7 +190,7 @@ export function compile(input) {
           (!i || c[i - 1].t < t.t),
         'Contact times'
       )
-      need(valid(t.player) && (!i || team(t.player) !== team(c[i - 1].player)), 'Invalid contact order')
+      need(valid(t.player) && (!i || breaks.includes(i) || team(t.player) !== team(c[i - 1].player)), 'Invalid contact order')
       need(
         Object.hasOwn(shots, t.shot) &&
           (!gap && i === 0
@@ -238,7 +240,7 @@ export function compile(input) {
       if (t.confidence === 'low' && !p.reviewed) review.push([n, i + 1, 'low confidence'])
     }
     const last = c.at(-1),
-      prev = c.at(-2),
+      prev = breaks.includes(c.length - 1) ? undefined : c.at(-2),
       player = df ? p.server : last.player
     const point = { player, outcome: p.outcome }
     const post = p.outcome === 'net_post'
@@ -267,7 +269,7 @@ export function compile(input) {
     }
     if (p.opening !== undefined) need(['1.3', '1.4'].includes(version), 'Opening fields require Ultra 1.3')
     if (['1.3', '1.4'].includes(version)) {
-      const opening = p.opening === undefined ? {} : validateOpening(p.opening, p.firstFault != null, df, !c[1])
+      const opening = p.opening === undefined ? {} : validateOpening(p.opening, p.firstFault != null, df, !c[1] && !(gap && replyIndex === 0))
       for (const [key, source] of [['returnSide', 'side'], ['returnType', 'returnType']]) {
         const observed = c[replyIndex]?.[source]
         need(!opening[key] || opening[key] === observed, 'Use the return contact for ' + key)
@@ -343,7 +345,7 @@ export function compile(input) {
           if (prev.side) obs.previousSide = prev.side
           if (prev.returnType) obs.previousReturnType = prev.returnType
         }
-        const earlier = c.slice(gap ? 0 : 1, -2)
+        const earlier = c.slice(gap ? 0 : 1, prev ? -2 : -1)
         if (earlier.length)
           obs.taps = earlier.map((t, index) => ({
             index,
