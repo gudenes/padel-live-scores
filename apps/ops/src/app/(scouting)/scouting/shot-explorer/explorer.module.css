@@ -407,7 +407,7 @@
   border-radius: 20px;
   box-shadow: 0 24px 80px #0005;
   padding: 0;
-  animation: appear 0.23s ease;
+  transform-origin: top left;
 }
 .modal > div {
   padding: 20px;
@@ -415,6 +415,30 @@
 .modal::backdrop {
   background: #050a12aa;
   backdrop-filter: blur(8px);
+}
+@keyframes dimLibrary {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes revealLibrary {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .modal::backdrop {
+    animation: dimLibrary 270ms ease-out both;
+  }
+  .modal[data-closing]::backdrop {
+    animation: revealLibrary 250ms ease-in both;
+  }
+}
+.modal[data-closing] > div {
+  pointer-events: none;
 }
 .modal p {
   margin: 4px 0 12px;

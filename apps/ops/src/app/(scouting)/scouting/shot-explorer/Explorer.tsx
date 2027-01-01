@@ -17,7 +17,7 @@ import {
   type Clip,
   type Point,
 } from './catalog'
-import Viewer from './Viewer'
+import Viewer, { type PlayerSelection } from './Viewer'
 import dynamic from 'next/dynamic'
 import type { Selection } from './ReelEditor'
 const ReelEditor = dynamic(() => import('./ReelEditor'), { ssr: false })
@@ -132,7 +132,7 @@ export default function Explorer({
   const [temporary, setTemporary] = useState(false)
   const [editor, setEditor] = useState<Selection | null>(null)
   const create = canCreate ? (clip: Clip, mode: string) => setEditor({ clip, mode }) : undefined
-  const [viewer, setViewer] = useState<{ list: Clip[]; index: number; auto: boolean } | null>(null)
+  const [viewer, setViewer] = useState<PlayerSelection | null>(null)
   const storage = ['shot-reel', user, current.video, current.revision].join(':')
   const clips = useMemo(() => flatten(points, current.players), [points, current])
   const byKey = useMemo(() => new Map(clips.map((c) => [c.key, c])), [clips])
@@ -191,7 +191,11 @@ export default function Explorer({
   const highlights = curated.length
     ? curated
     : [...winners].sort((a, b) => b.point.items.length - a.point.items.length).slice(0, 7)
-  const open = (list: Clip[], index = 0, auto = false) => setViewer({ list, index, auto })
+  function open(list: Clip[], index = 0, auto = false, trigger?: HTMLButtonElement) {
+    const source = trigger?.querySelector<HTMLElement>('.' + s.still) ?? undefined
+    const poster = source?.querySelector('img')?.currentSrc
+    setViewer({ list, index, auto, source, poster })
+  }
   const [featured, setFeatured] = useState(0)
   const feature = highlights[featured]
   const step = (direction: number) =>
@@ -232,7 +236,11 @@ export default function Explorer({
   function tile(c: Clip, index: number, list: Clip[]) {
     return (
       <article className={s.card} key={c.key}>
-        <button {...button} className={'ui-btn ' + s.tile} onClick={() => open(list, index)}>
+        <button
+          {...button}
+          className={'ui-btn ' + s.tile}
+          onClick={(e) => open(list, index, false, e.currentTarget)}
+        >
           <span className={s.image}>
             {still(c)}
             <span className={s.play}>▶</span>
@@ -389,7 +397,9 @@ export default function Explorer({
                         <button
                           {...button}
                           className={'ui-btn ' + s.hero}
-                          onClick={() => (offset ? setFeatured(i) : open(highlights, i))}
+                          onClick={(e) =>
+                            offset ? setFeatured(i) : open(highlights, i, false, e.currentTarget)
+                          }
                         >
                           {still(c, true)}
                           <span className={s.tag}>

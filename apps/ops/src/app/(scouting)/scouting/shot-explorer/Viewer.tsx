@@ -1,16 +1,22 @@
 'use client'
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { labels, outcomes, range, type Clip } from './catalog'
+import { animatePlayer } from './playerMotion'
 import s from './explorer.module.css'
 
-type Props = {
-  create?: (c: Clip, mode: string) => void
-  video: string
-  report: string
+export type PlayerSelection = {
+  source?: HTMLElement
+  poster?: string
   list: Clip[]
   index: number
   auto: boolean
+}
+
+type Props = PlayerSelection & {
+  create?: (c: Clip, mode: string) => void
+  video: string
+  report: string
   all: Map<string, Clip>
   saved: string[]
   save: (clip: Clip) => void
@@ -18,7 +24,20 @@ type Props = {
 }
 const modes = ['Shot', 'Build-up', 'Full rally']
 const button = { className: 'ui-btn', 'data-size': 'sm', 'data-variant': 'ghost' } as const
-export default function Viewer({ create, video, report, list, index, auto, all, saved, save, close }: Props) {
+export default function Viewer({
+  source,
+  poster,
+  create,
+  video,
+  report,
+  list,
+  index,
+  auto,
+  all,
+  saved,
+  save,
+  close,
+}: Props) {
   const [position, setPosition] = useState(index)
   const [selected, setSelected] = useState<Clip | null>(null)
   const [mode, setMode] = useState(modes[0])
@@ -33,15 +52,43 @@ export default function Viewer({ create, video, report, list, index, auto, all, 
     setSelected(null)
     setPosition(next)
   }
-  useEffect(() => {
+  const motion = useRef<Animation | null>(null)
+  useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
-    return () => el.close()
-  }, [])
+    const opening = animatePlayer(el, source)
+    motion.current = opening
+    // Release the clip once open so the shadow and focus outlines are visible.
+    if (opening) opening.onfinish = () => opening.cancel()
+    return () => {
+      motion.current?.cancel()
+      el.close()
+      source?.closest('button')?.focus({ preventScroll: true })
+    }
+  }, [source])
+  function dismiss() {
+    const el = dialog.current
+    if (!el || el.hasAttribute('data-closing')) return
+    el.dataset.closing = ''
+    media.current?.pause()
+    const opening = motion.current
+    if (opening?.playState === 'running') {
+      // A quick Escape should retrace only the part already played.
+      opening.onfinish = close
+      opening.reverse()
+      return
+    }
+    opening?.cancel()
+    const closing = animatePlayer(el, source, true)
+    motion.current = closing
+    if (closing) closing.onfinish = close
+    else close()
+  }
   useEffect(() => {
     const el = media.current
     if (!el) return
     const play = () => {
+      if (dialog.current?.hasAttribute('data-closing')) return
       if (el.duration < to) {
         setFailed(true)
         return
@@ -66,13 +113,16 @@ export default function Viewer({ create, video, report, list, index, auto, all, 
     <dialog
       className={s.modal}
       ref={dialog}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault()
+        dismiss()
+      }}
       aria-label="Shot player"
       onClick={(e) => {
-        if (e.target === e.currentTarget) close()
+        if (e.target === e.currentTarget) dismiss()
       }}
       onKeyDown={(e) => {
-        if (e.target === media.current) return
+        if (e.target === media.current || e.currentTarget.hasAttribute('data-closing')) return
         if (e.key === 'ArrowRight') go(position + 1)
         if (e.key === 'ArrowLeft') go(position - 1)
         if (e.key.toLowerCase() === 's' && !e.metaKey && !e.ctrlKey) save(current)
@@ -83,7 +133,7 @@ export default function Viewer({ create, video, report, list, index, auto, all, 
           <h2>
             {current.name} · {labels[current.shot] ?? current.shot}
           </h2>
-          <button {...button} aria-label="Close shot player" onClick={close}>
+          <button {...button} aria-label="Close shot player" onClick={dismiss}>
             ✕
           </button>
         </header>
@@ -130,6 +180,7 @@ export default function Viewer({ create, video, report, list, index, auto, all, 
           </p>
         ) : (
           <video
+            poster={current === list[index] ? poster : undefined}
             src={video}
             ref={media}
             muted
