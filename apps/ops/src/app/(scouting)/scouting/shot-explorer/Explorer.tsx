@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from 'react'
 import MatchSelector from './MatchSelector'
+import { HighlightDeck, ShotRail } from './ShotRail'
 import ShotPlaceholders from './ShotPlaceholders'
 import ShotFilters from './ShotFilters'
 import {
@@ -62,6 +63,7 @@ function Still({ src, label, hero }: { src?: string; label: string; hero: boolea
       {(!src || state === 'error') && <span aria-hidden>{label}</span>}
       {src && near && state !== 'error' && (
         <Image
+          draggable={false}
           unoptimized
           width={hero ? 960 : 320}
           height={hero ? 540 : 180}
@@ -85,11 +87,10 @@ function Shelf({
 }: {
   name: string
   items: Clip[]
-  render: (c: Clip) => React.ReactNode
+  render: (c: Clip, index: number) => React.ReactNode
   play: () => void
   expand: () => void
 }) {
-  const row = useRef<HTMLDivElement>(null)
   if (!items.length) return null
   return (
     <section className={s.shelf}>
@@ -103,22 +104,8 @@ function Shelf({
         <button {...button} onClick={expand}>
           See all
         </button>
-        {[-1, 1].map((dir) => (
-          <button
-            {...button}
-            key={dir}
-            aria-label={(dir === 1 ? 'Next ' : 'Previous ') + name}
-            onClick={() =>
-              row.current?.scrollBy({ left: dir * row.current.clientWidth * 0.85, behavior: 'smooth' })
-            }
-          >
-            {dir === 1 ? '›' : '‹'}
-          </button>
-        ))}
       </header>
-      <div ref={row} className={s.row}>
-        {items.slice(0, 20).map(render)}
-      </div>
+      <ShotRail name={name} total={items.length} render={(limit) => items.slice(0, limit).map(render)} />
     </section>
   )
 }
@@ -207,6 +194,8 @@ export default function Explorer({
   const open = (list: Clip[], index = 0, auto = false) => setViewer({ list, index, auto })
   const [featured, setFeatured] = useState(0)
   const feature = highlights[featured]
+  const step = (direction: number) =>
+    setFeatured((i) => (i + direction + highlights.length) % highlights.length)
   const video = '/api/internal/match-video/' + current.id + '/playback?kind=canonical&video=' + current.video
   const report = '/scouting/' + current.id + '/report'
   const poster = (c: Clip, hero: boolean) =>
@@ -283,7 +272,7 @@ export default function Explorer({
       <Shelf
         name={name}
         items={items}
-        render={(c) => tile(c, items.indexOf(c), items)}
+        render={(c, i) => tile(c, i, items)}
         play={() => open(items, 0, true)}
         expand={() => update(patch)}
       />
@@ -376,18 +365,19 @@ export default function Explorer({
                   <button {...button} onClick={() => open(highlights, featured, true)}>
                     ▶ Play all
                   </button>
-                  {[-1, 1].map((dir) => (
-                    <button
-                      {...button}
-                      key={dir}
-                      aria-label={dir === 1 ? 'Next highlight' : 'Previous highlight'}
-                      onClick={() => setFeatured((featured + dir + highlights.length) % highlights.length)}
-                    >
-                      {dir === 1 ? '›' : '‹'}
-                    </button>
-                  ))}
+                  {highlights.length > 1 &&
+                    [-1, 1].map((dir) => (
+                      <button
+                        {...button}
+                        key={dir}
+                        aria-label={dir === 1 ? 'Next highlight' : 'Previous highlight'}
+                        onClick={() => step(dir)}
+                      >
+                        {dir === 1 ? '›' : '‹'}
+                      </button>
+                    ))}
                 </header>
-                <div className={s.deck}>
+                <HighlightDeck index={featured} total={highlights.length} step={step}>
                   {[-1, 0, 1].map((offset) => {
                     const i = (featured + offset + highlights.length) % highlights.length,
                       c = highlights[i]
@@ -417,7 +407,7 @@ export default function Explorer({
                       </article>
                     )
                   })}
-                </div>
+                </HighlightDeck>
               </section>
             )}
             {shelf('Unforced errors', { outcome: 'unforced' })}

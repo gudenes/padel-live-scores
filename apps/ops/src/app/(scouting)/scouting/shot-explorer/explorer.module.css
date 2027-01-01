@@ -72,7 +72,8 @@
   margin-left: 5px;
   vertical-align: middle;
 }
-.shelf header button[aria-label] {
+.shelf header button[aria-label],
+.rail .arrow {
   padding: 0;
   min-width: 30px;
   font-size: 21px;
@@ -96,6 +97,7 @@
   width: min(42%, 520px);
   aspect-ratio: 16/8.5;
   transition:
+    translate 0.26s ease-out,
     transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1),
     filter 0.3s;
   z-index: 2;
@@ -113,6 +115,32 @@
 }
 .deck article[data-position='1'] {
   transform: translateX(84%) scale(0.88) rotateY(-12deg) rotate(2deg);
+}
+.deck[role='group'] {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+.deck article {
+  translate: var(--pull, 0) 0;
+}
+.deck[data-dragging] article {
+  transition: none;
+}
+.position {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+.position span {
+  width: 6px;
+  height: 6px;
+  border-radius: 6px;
+  background: var(--border-strong);
+}
+.position span[data-active='true'] {
+  width: 18px;
+  background: var(--lime-deep);
 }
 .deck article:hover {
   filter: brightness(1);
@@ -257,12 +285,62 @@
   gap: 12px;
 }
 .row {
-  overflow: auto;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  user-select: none;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(206px, calc(20% - 12px));
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
+  grid-auto-columns: minmax(206px, calc(18.75% - 12px));
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2px;
+  scrollbar-width: none;
   padding: 3px 2px 6px;
+}
+.rail {
+  position: relative;
+}
+.rail .arrow {
+  position: absolute;
+  top: calc(50% - 26px);
+  transform: translateY(-50%);
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+}
+.arrow[data-direction='-1'] {
+  left: -6px;
+}
+.arrow[data-direction='1'] {
+  right: -6px;
+}
+.rail .arrow:disabled {
+  visibility: hidden;
+}
+.rail[data-next='true'] .row:not(:has(:focus-visible)) {
+  mask-image: linear-gradient(to left, transparent, black 48px);
+}
+.row[data-dragging] {
+  scroll-snap-type: none;
+}
+.row[data-dragging] .play {
+  opacity: 0;
+}
+@media (pointer: fine) {
+  .rail:is([data-prev='true'], [data-next='true']) .tile,
+  .deck:has(+ .position) .hero {
+    cursor: grab;
+  }
+  .content [data-dragging],
+  .content [data-dragging] button {
+    cursor: grabbing;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .row:not([data-dragging]) {
+    scroll-behavior: smooth;
+  }
+  .position span {
+    transition: width 0.24s ease;
+  }
 }
 .grid {
   grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr));
