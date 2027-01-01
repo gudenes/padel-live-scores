@@ -104,13 +104,17 @@ function refresh(): Promise<Snapshot> {
   return cache.pending
 }
 
+// Some finished matches have a recorded start but no scheduled time.
+// Keep season membership identical for the directory, history and both scout sources.
+const officialDateSQL = "coalesce(m.scheduled_at, case when m.status = 'finished' then m.started_at end)::text"
+
 // A revision and its roster determine the scoring projection. Exclude the
 // large document from the database response when we already have that version.
 // The new map drops deleted sessions and respects video-over-admin precedence.
 const sessionsSQL = `with sessions as (
-select v.match_id,v.document,v.players,v.revision,v.updated_at,v.write_id::text as write_id,'video' as source,false as manual,m.scheduled_at::text as date,t.name as tournament,m.round,null::jsonb as roster from operator_video_scouting_sessions v join matches m on m.id=v.match_id left join tournaments t on t.id=m.tournament_id
+select v.match_id,v.document,v.players,v.revision,v.updated_at,v.write_id::text as write_id,'video' as source,false as manual,${officialDateSQL} as date,t.name as tournament,m.round,null::jsonb as roster from operator_video_scouting_sessions v join matches m on m.id=v.match_id left join tournaments t on t.id=m.tournament_id
  union all select v.match_id,v.document,v.players,v.revision,v.updated_at,null::text,'video',true,m.match_date::text,m.tournament_label,null,m.players from operator_manual_video_scouting_sessions v join operator_manual_scouting_matches m on m.id=v.match_id
- union all select v.match_id,v.document,v.players,v.revision,v.updated_at,null::text,'admin',false,m.scheduled_at::text,t.name,m.round,null from operator_scouting_sessions v join matches m on m.id=v.match_id left join tournaments t on t.id=m.tournament_id where not exists(select 1 from operator_video_scouting_sessions x where x.match_id=v.match_id)
+ union all select v.match_id,v.document,v.players,v.revision,v.updated_at,null::text,'admin',false,${officialDateSQL},t.name,m.round,null from operator_scouting_sessions v join matches m on m.id=v.match_id left join tournaments t on t.id=m.tournament_id where not exists(select 1 from operator_video_scouting_sessions x where x.match_id=v.match_id)
 ), keyed as (
  select *, jsonb_build_array($2::text, source, manual, match_id, revision, updated_at, write_id, players, roster)::text as version
  from sessions
@@ -131,7 +135,7 @@ async function load(previous: Projections) {
     DEFAULT_METHODOLOGY,
   ])
   const official =
-    await db.query<HistoryMatch>(`select m.id,false as manual,m.scheduled_at::text as date,coalesce(t.name,'Tournament match') as tournament,m.tournament_id as "tournamentId",t.country as "tournamentCountry",
+    await db.query<HistoryMatch>(`select m.id,false as manual,${officialDateSQL} as date,coalesce(t.name,'Tournament match') as tournament,m.tournament_id as "tournamentId",t.country as "tournamentCountry",
  t.starts_at::date::text as "tournamentStart",t.ends_at::date::text as "tournamentEnd",t.level,m.round,m.status,m.duration,m.court,m.winner_pair as winner,
  array[m.pair1_player1_id,m.pair1_player2_id,m.pair2_player1_id,m.pair2_player2_id] as "playerIds",
  array[m.pair1_player1_name,m.pair1_player2_name,m.pair2_player1_name,m.pair2_player2_name] as names,
