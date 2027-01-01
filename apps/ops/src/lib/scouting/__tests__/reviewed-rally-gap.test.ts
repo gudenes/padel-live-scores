@@ -50,3 +50,11 @@ it('rejects either remaining cut and permits a continuous revision', () => {
     expect(!!rallySummary([point], [log], [rally], () => false)).toBe(complete)
   }
 })
+
+it('does not use the gap between live action and the México replay as a response time', () => {
+  const times = [...clock]
+  times[0] = 1905.39
+  times[1] = 1926.7
+  const { point, log, rally } = sample('450e7a2e-94b8-8d4a-a87f-2cb20466a8cb', times)
+  expect(rallySummary([point], [log], [rally], () => false)).toBeFalsy()
+})

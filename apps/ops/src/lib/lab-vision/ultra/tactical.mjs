@@ -50,7 +50,7 @@ export const profile = {
 const validText = (x) => typeof x === 'string' && x.trim().length > 0
 const isObject = (x) => x && typeof x === 'object' && !Array.isArray(x)
 const code = (a, v) => a.includes(v)
-import { hiddenOpening, untimedFault, reviewedBreaks } from './reviewed-continuation.mjs'
+import { hiddenOpening, untimedFault, reviewedBreaks, replayObservation } from './reviewed-continuation.mjs'
 export function inspect(chart) {
   assert(isDeepStrictEqual(chart.measurementProfile, profile), 'Use the locked 1.4 measurement profile')
   const contactRows = [],
@@ -318,7 +318,8 @@ export function inspect(chart) {
         projectedOpponentId: val('projectedLane')?.startsWith('slot_')
           ? chart.players[Number(val('projectedLane').at(-1))].id
           : null,
-        replyTime: reply?.t ?? null,
+        ...(replayObservation(chart, point, j) ? { replayOnly: true, liveTime: null } : {}),
+        replyTime: replayObservation(chart, point, j) ? null : reply?.t ?? null,
         immediateError: nextError ? p.outcome : null,
         directForcedCredit: credit,
         winner: win,
