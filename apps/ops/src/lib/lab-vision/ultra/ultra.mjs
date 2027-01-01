@@ -117,6 +117,7 @@ export function compile(input) {
     const c = p.contacts,
       df = p.outcome === 'double_fault'
     const gap = hiddenOpening(input, p, n)
+    const replyIndex = gap ? (c[0]?.shot === 'return' ? 0 : -1) : 1
     if (p.missingOpening !== undefined && input.officeReview) need(gap, 'Unverified opening gap')
     need(['low', 'medium', 'high'].includes(p.confidence), 'Set outcome confidence')
     need(
@@ -190,9 +191,9 @@ export function compile(input) {
       need(valid(t.player) && (!i || team(t.player) !== team(c[i - 1].player)), 'Invalid contact order')
       need(
         Object.hasOwn(shots, t.shot) &&
-          (gap ? !['serve', 'return'].includes(t.shot) : i === 0
+          (!gap && i === 0
             ? t.shot === 'serve'
-            : i === 1
+            : i === replyIndex
             ? t.shot === 'return'
             : !['serve', 'return'].includes(t.shot)),
         'Shot key or serve/return sequence'
@@ -202,7 +203,7 @@ export function compile(input) {
         'Record confidence and side or null'
       )
       need(i !== 0 || t.t === p.start || p.firstFault != null || p.lets?.length, 'First serve timing')
-      need(t.returnType == null || (!gap && i === 1 && ['lob', 'low'].includes(t.returnType)), 'Return trajectory')
+      need(t.returnType == null || (i === replyIndex && ['lob', 'low'].includes(t.returnType)), 'Return trajectory')
       need(
         t.smashType == null || (t.shot === 'smash' && ['power', 'soft', 'x3'].includes(t.smashType)),
         'Smash subtype'
@@ -268,7 +269,7 @@ export function compile(input) {
     if (['1.3', '1.4'].includes(version)) {
       const opening = p.opening === undefined ? {} : validateOpening(p.opening, p.firstFault != null, df, !c[1])
       for (const [key, source] of [['returnSide', 'side'], ['returnType', 'returnType']]) {
-        const observed = gap ? undefined : c[1]?.[source]
+        const observed = c[replyIndex]?.[source]
         need(!opening[key] || opening[key] === observed, 'Use the return contact for ' + key)
         if (observed != null) opening[key] = observed
       }

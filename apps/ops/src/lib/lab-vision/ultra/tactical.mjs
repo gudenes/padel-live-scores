@@ -238,10 +238,10 @@ export function inspect(chart) {
         )
       }
       if (val('flight') != null) {
-        if (!gap && j === 1) assert.equal(val('flight'), x.returnType, loc + ' flight conflict')
+        if (x.shot === 'return') assert.equal(val('flight'), x.returnType, loc + ' flight conflict')
         if (x.shot === 'lob') assert.equal(val('flight'), 'lob', loc + ' lob conflict')
       }
-      if (!gap && j === 1)
+      if (x.shot === 'return')
         for (const [k, native] of [
           ['direction', 'returnDirection'],
           ['depth', 'returnDepth'],
