@@ -118,9 +118,9 @@ export function inspect(chart) {
           : k.startsWith('lob')
             ? isLob
             : k === 'depth'
-              ? j > 0 && !failed && v.destinationKind?.value === 'bounce'
+              ? (gap || j > 0) && !failed && v.destinationKind?.value === 'bounce'
               : k === 'flight' || k === 'direction'
-                ? j > 0
+                ? gap || j > 0
                 : true
       for (const [k, obs] of Object.entries(v)) {
         assert(Object.hasOwn(options, k) && isObject(obs), loc + ' unknown observation ' + k)
