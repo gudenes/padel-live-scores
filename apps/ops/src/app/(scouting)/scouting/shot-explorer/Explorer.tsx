@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from 'react'
 import MatchSelector from './MatchSelector'
+import ShotPlaceholders from './ShotPlaceholders'
 import ShotFilters from './ShotFilters'
 import {
   flatten,
@@ -40,6 +41,7 @@ const count = (n: number) => n.toLocaleString('en-US')
 function Still({ src, label, hero }: { src?: string; label: string; hero: boolean }) {
   const box = useRef<HTMLSpanElement>(null)
   const [near, setNear] = useState(hero)
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   useEffect(() => {
     if (!src || near || !box.current) return
     if (typeof IntersectionObserver === 'undefined') {
@@ -56,20 +58,18 @@ function Still({ src, label, hero }: { src?: string; label: string; hero: boolea
     return () => observer.disconnect()
   }, [src, near])
   return (
-    <span ref={box} className={s.still}>
-      <span aria-hidden>{label}</span>
-      {src && near && (
+    <span ref={box} className={s.still} data-pending={src && state === 'loading' ? '' : undefined}>
+      {(!src || state === 'error') && <span aria-hidden>{label}</span>}
+      {src && near && state !== 'error' && (
         <Image
-          key={src}
           unoptimized
           width={hero ? 960 : 320}
           height={hero ? 540 : 180}
           alt=""
           src={src}
           loading={hero ? 'eager' : 'lazy'}
-          onError={(e) => {
-            e.currentTarget.hidden = true
-          }}
+          onLoad={() => setState('ready')}
+          onError={() => setState('error')}
         />
       )}
     </span>
@@ -221,7 +221,8 @@ export default function Explorer({
         (hero && covers.has(c.point.number) ? 'cover' : c.index)
       : undefined
   function still(c: Clip, hero = false) {
-    return <Still src={poster(c, hero)} label={labels[c.shot] ?? c.shot} hero={hero} />
+    const src = poster(c, hero)
+    return <Still key={src} src={src} label={labels[c.shot] ?? c.shot} hero={hero} />
   }
   function saveButton(c: Clip) {
     const added = saved.includes(c.key)
@@ -288,13 +289,13 @@ export default function Explorer({
       />
     )
   }
-  return (
+  const heading = (
     <>
       <div className={s.top}>
         <h1>
           Shot Explorer<span>.</span>
         </h1>
-        <span role="status">
+        <span role="status" className={pending ? s.loadingStatus : undefined}>
           {pending ? 'Loading shots…' : count(clips.length) + ' shots · ' + points.length + ' points'}
         </span>
         <div className={s.links} inert={pending}>
@@ -332,7 +333,20 @@ export default function Explorer({
           })
         }}
       />
-      <div className={s.content} inert={pending}>
+    </>
+  )
+  if (pending) {
+    return (
+      <>
+        {heading}
+        <ShotPlaceholders />
+      </>
+    )
+  }
+  return (
+    <>
+      {heading}
+      <div className={s.content}>
         {!available && (
           <p role="status">Shot data only on this device. The recording is unavailable locally.</p>
         )}

@@ -165,7 +165,9 @@
   background: linear-gradient(transparent 48%, #010714d9);
 }
 .still img {
-  transition: transform 0.35s ease;
+  transition:
+    opacity 0.18s ease-out,
+    transform 0.35s ease;
 }
 .tile:hover img,
 .hero:hover img {
@@ -452,7 +454,6 @@
   }
 }
 
-.content[inert],
 .links[inert] {
   opacity: 0.42;
 }
@@ -463,5 +464,91 @@
   }
   .content {
     animation: appear 0.32s ease-out;
+  }
+}
+
+.top .loadingStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+}
+.loadingStatus::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--lime-deep);
+  border-right-color: var(--lime-deep);
+}
+.placeholders .row {
+  overflow: hidden;
+}
+.selectorPlaceholder,
+.toolbarPlaceholder,
+.headingPlaceholder,
+.titlePlaceholder,
+.detailPlaceholder {
+  border-radius: 7px;
+  background: var(--bg-hover);
+}
+.selectorPlaceholder {
+  height: 93px;
+  border-radius: 12px;
+  margin: 14px 0 11px;
+  background: var(--bg-surface);
+}
+.toolbarPlaceholder {
+  height: 40px;
+  border-radius: 10px;
+}
+.headingPlaceholder {
+  height: 20px;
+  width: min(45%, 180px);
+  margin: 28px 0 18px;
+}
+.titlePlaceholder {
+  width: 62%;
+  height: 14px;
+  margin: 12px 0 7px;
+}
+.detailPlaceholder {
+  width: 80%;
+  height: 10px;
+}
+.placeholders .shimmer,
+.still[data-pending] {
+  background: linear-gradient(105deg, var(--bg-hover) 35%, var(--border-strong) 50%, var(--bg-hover) 65%);
+  background-size: 300% 100%;
+}
+.still[data-pending] img {
+  opacity: 0;
+}
+@keyframes thumbnailSweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes loaderTurn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loadingStatus::before {
+    animation: loaderTurn 0.8s linear infinite;
+  }
+  .placeholders .shimmer,
+  .still[data-pending] {
+    animation: thumbnailSweep 1.65s ease-in-out infinite;
+  }
+}
+@media (max-width: 720px) {
+  .selectorPlaceholder {
+    height: 129px;
   }
 }
