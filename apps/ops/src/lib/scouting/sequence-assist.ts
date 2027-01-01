@@ -14,6 +14,22 @@ export function unknownServer(p: TimelinePoint, setup?: ServerSetup) {
   )
 }
 
+// Bordeaux QF P72 has two broadcast cuts that still alternate teams. The
+// immutable saved rally predates gap annotations in the native contact log.
+// Match the run-specific ID and the actual cuts, not an elapsed-time threshold.
+// A later chart with both exchanges restored can qualify normally.
+function interruptedSequence(id: string, hits: Contacts) {
+  // México QF P48 resumes on slow-motion replay after a frozen picture.
+  // The frozen review and its signed delivery have separate run IDs.
+  if (id === '450e7a2e-94b8-8d4a-a87f-2cb20466a8cb' || id === 'a05aff11-55f9-87ee-a3a0-686aca669a6b')
+    return hits.some((h, i) => h.t === 1905.39 && hits[i + 1]?.t === 1926.7)
+  if (id !== 'c2f9a4f4-2e95-8726-a91e-ff39017fd05b') return false
+  return hits.some((h, i) =>
+    (h.t === 3032.02 && hits[i + 1]?.t === 3034.17) ||
+    (h.t === 3035.8 && hits[i + 1]?.t === 3042.06)
+  )
+}
+
 // M10 and v2.0 use the same validated chain. A forced error ends one shot after the finish.
 export function sequenceAssist(
   p: TimelinePoint,
@@ -29,6 +45,7 @@ export function sequenceAssist(
   const valid =
     classified &&
     !unknown &&
+    !interruptedSequence(p.id, hits) &&
     !!r?.observations?.serve &&
     hits[0]?.shot === 'serve' &&
     hits[0].player === p.server &&

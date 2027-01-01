@@ -2,6 +2,27 @@
 // A replay can start on the first *visible* shot, never on a fabricated serve.
 const cases = [
   {
+    id: 'dba737fa-3f6b-4b0f-b4f1-38061600e589',
+    blind: '88dfa827bbab0dd635ddf31e2f60410edab61281705702e949a927a66de041a0',
+    source: 'd3fa3b849decb6d0c925a9c4c1dd1508ab0bd58f394040cea714f3fc08cdceae',
+    delivery: 'd3fa3b849decb6d0c925a9c4c1dd1508ab0bd58f394040cea714f3fc08cdceae',
+    prefix: 65,
+    total: 130,
+    point: 66,
+    archive: 'laterObservations',
+    gaps: [
+      { n: 7, server: 3, player: 1, shot: 'return', start: 436.1667, count: 9, end: 445.4333 },
+      { n: 10, server: 3, player: 0, shot: 'return', start: 509, count: 3, end: 514.9333 },
+      { n: 26, server: 2, player: 1, shot: 'return', start: 1005.6667, count: 4, end: 1009.8 },
+      { n: 30, server: 0, player: 2, shot: 'return', start: 1093.5333, count: 5, end: 1098.4333 },
+      { n: 49, server: 3, player: 1, shot: 'return', start: 1823.4333, count: 9, end: 1835.6333, faultAt: 1813.2 },
+      { n: 59, server: 0, player: 2, shot: 'return', start: 2187.9333, count: 4, end: 2192.9333 },
+      { n: 66, server: 2, player: 1, shot: 'lob', start: 2361.8667, count: 6, end: 2369.5667 },
+      { n: 69, server: 1, player: 2, shot: 'return', start: 2548.4333, count: 5, end: 2554.1667 },
+      { n: 107, server: 0, player: 2, shot: 'return', start: 3879.0333, count: 8, end: 3888.6 },
+    ],
+  },
+  {
     id: '1e614ac6-d451-4223-8962-ad455069527c',
     blind: '8c11c88576c2c94b86984f90a323fa633494dea7115d86d7a2c84466451b89bf',
     source: 'b0bada0bc744b1524590967871bb7ed2913ada56cae37aada4a965212674a155',
@@ -62,9 +83,88 @@ const cases = [
   }
 ]
 
-// Same-length reviewed charts. These two freezes contain placeholders for
+// Same-length reviewed charts. These freezes contain placeholders for
 // hidden contacts, not appended observations. Keep ordinary lineage checks.
+const mexicoFinish = [[1899.8, 3, 'serve'], [1900.8, 0, 'return'], [1901.69, 3, 'volley'], [1902.6, 0, 'groundstroke'], [1903.9, 3, 'groundstroke'], [1904.8, 1, 'volley'], [1905.39, 3, 'volley'], [1926.7, 0, 'smash'], [1929.3, 2, 'wall'], [1932.5, 1, 'volley']]
 const visible = [
+  {
+    id: 'fae145a3-b7c1-4f77-acbc-74b690da12ab',
+    blind: '11128c5ed6ca5f14eccabf00284bcd8d5d7492ee484125b3a65c3757c419b2ca',
+    delivery: '798890910a16526deba11ef2227dc421c67dfdb666c4c167a2515c3ab296efcb',
+    total: 100,
+    gaps: [
+      { n: 42, server: 0, player: 2, shot: 'return', start: 1731.71, count: 6, end: 1744.14, skip: 1 },
+      { n: 43, server: 0, player: 3, shot: 'return', start: 1756.12, count: 4, end: 1761.07, skip: 1 },
+      { n: 59, server: 1, player: 3, shot: 'return', start: 2265.74, count: 6, end: 2274.58, skip: 1 },
+      { n: 66, server: 3, player: 0, shot: 'return', start: 2586.45, count: 2, end: 2588.78, skip: 1 },
+    ],
+    replay: { n: 48, from: 7, hits: mexicoFinish },
+    interruption: {
+      n: 48, server: 3, end: 1934.6, outcome: 'forced', omitted: [],
+      breaks: [{ after: 1905.39, before: 1926.7 }],
+      hits: mexicoFinish,
+    },
+  },
+  {
+    id: 'bdf928e1-36d2-4864-9ea5-18fe2eb1a143',
+    blind: 'c1bdf36b02e4a2bd9237efb466f048da63674e53eb65e3724efc7867997df1be',
+    delivery: 'd5aab9117e5eb62180ec44040439727051fea4e3f0295e363ac63ff08b4c1b9f',
+    total: 213,
+    gaps: [
+      { n: 23, server: 1, player: 2, shot: 'return', start: 1101.24, count: 4, end: 1104.16, skip: 1 },
+      { n: 51, server: 1, player: 2, shot: 'lob', start: 2006.92, count: 6, end: 2012.72, skip: 3 },
+      { n: 65, server: 0, player: 3, shot: 'return', start: 2406.4, count: 3, end: 2409.44, skip: 1 },
+      { n: 99, server: 3, player: 0, shot: 'wall', start: 3724.76, count: 5, end: 3730.12, skip: 1 },
+      { n: 100, server: 3, player: 0, shot: 'return', start: 3731.52, count: 3, end: 3735.12, skip: 1, timing: [[0, 3731.4, 3731.52]] },
+      { n: 142, server: 1, player: 3, shot: 'return', start: 5157.04, count: 4, end: 5160.68, skip: 1, timing: [[0, 5157, 5157.04]] },
+      { n: 144, server: 1, player: 3, shot: 'return', start: 5216.8, count: 4, end: 5224.16, skip: 1, timing: [[0, 5216.88, 5216.8], [3, 5221.8, 5221.88]] },
+      { n: 208, server: 2, player: 1, shot: 'return', start: 7456.8, count: 6, end: 7463.56, skip: 1, timing: [[0, 7456.76, 7456.8]] },
+      { n: 213, server: 2, player: 0, shot: 'return', start: 7609.72, count: 3, end: 7613.24, skip: 1, timing: [[0, 7609.68, 7609.72]] },
+    ],
+    replay: { n: 99, from: 0, hits: [[3724.76, 0, 'wall'], [3725.56, 3, 'volley'], [3726.44, 1, 'lob'], [3727.52, 2, 'smash'], [3729.8, 1, 'smash']] },
+  },
+  {
+    id: '7cab8ada-7da1-47e9-9884-79de7cd3008b',
+    blind: 'cb6fce918f2f39259dba02d0896cb276a5c519ebdb7225da902bd659482b08cf',
+    delivery: 'ed7a869ef4b0f34c586e2622999965345aa9bf234e589e96425765dec60a35d4',
+    total: 108,
+    gaps: [
+      { n: 24, server: 3, player: 0, shot: 'return', start: 833.46, count: 11, end: 845.38 },
+      { n: 32, server: 0, player: 3, shot: 'return', start: 1134.81, count: 5, end: 1139.98 },
+      { n: 33, server: 0, player: 2, shot: 'return', start: 1156.69, count: 6, end: 1162.95 },
+      { n: 36, server: 2, player: 1, shot: 'return', start: 1218.59, count: 3, end: 1220.55 },
+      { n: 38, server: 2, player: 1, shot: 'return', start: 1267.52, count: 2, end: 1270.79 },
+      { n: 72, server: 0, player: 3, shot: 'return', start: 2472.53, count: 2, end: 2475.42 },
+      { n: 97, server: 0, player: 2, shot: 'return', start: 3351.83, count: 1, end: 3352.65 },
+    ],
+    interruption: {
+      n: 13, server: 2, end: 561.85, outcome: 'unforced',
+      omitted: [558.97],
+      breaks: [{ after: 558.43, before: 559.8 }],
+      hits: [[553.9, 2, 'serve'], [554.9, 0, 'return'], [555.57, 3, 'volley'], [557.13, 1, 'groundstroke'], [557.72, 3, 'volley'], [558.43, 1, 'groundstroke'], [559.8, 0, 'lob']],
+    },
+  },
+  {
+    id: '01fe2102-d989-4d52-8520-17744ba1c75b',
+    blind: 'e70e7db00a913e207f2ef0e03aec739ee5ed738a8c38679bbe28cdca2d1a6585',
+    delivery: '3b52936bb6bc80371d2d6f7be2722bfa0a4c76802444403beeb61d671af28ee1',
+    total: 163,
+    gaps: [
+      { n: 9, server: 2, player: 2, shot: 'bandeja', start: 532.19, count: 14, end: 552.37 },
+      { n: 23, server: 0, player: 2, shot: 'return', start: 1048.95, count: 3, end: 1051.9 },
+      { n: 70, server: 0, player: 3, shot: 'return', start: 2834.81, count: 12, end: 2846.42 },
+      { n: 112, server: 3, player: 1, shot: 'return', start: 4487.62, count: 9, end: 4500.41 },
+      { n: 119, server: 0, player: 2, shot: 'return', start: 4779.72, count: 9, end: 4790.43 },
+      { n: 152, server: 1, player: 2, shot: 'return', start: 6167.67, count: 7, end: 6175.45 },
+      { n: 162, server: 0, player: 3, shot: 'return', start: 6489.32, count: 16, end: 6513.31 },
+    ],
+    interruption: {
+      n: 72, server: 2, end: 3055.65, outcome: 'forced',
+      omitted: [3032.77, 3033.75],
+      breaks: [{ after: 3032.02, before: 3034.17 }, { after: 3035.8, before: 3042.06 }],
+      hits: [[3027.13, 2, 'serve'], [3028.26, 1, 'return'], [3029.61, 2, 'groundstroke'], [3030.83, 0, 'groundstroke'], [3032.02, 2, 'half_volley'], [3034.17, 1, 'block'], [3034.91, 2, 'volley'], [3035.8, 0, 'groundstroke'], [3042.06, 2, 'vibora'], [3043.91, 0, 'lob'], [3046.34, 2, 'bandeja'], [3047.62, 0, 'lob'], [3050.9, 3, 'bajada'], [3051.36, 1, 'block'], [3052.55, 3, 'groundstroke'], [3053.38, 1, 'volley'], [3054.66, 3, 'wall']],
+    },
+  },
   {
     id: 'bc096b8b-9080-43b4-9c72-2787ea1a279f',
     blind: '7c164a3968e30849cb50e25bf03d629ab2626d954561ff47741f3a55f1289061',
@@ -107,19 +207,99 @@ function visibleArchive(chart) {
     chart.officeReview?.blind === c.blind && chart.points.length === c.total)
 }
 
+// A broadcast replay can establish an outcome, but it cannot supply live timing.
+function replayMatches(match, chart, p, n) {
+  const rule = match?.replay
+  if (!rule || rule.n !== n) return true
+  return chart.officeReview.agreementPolicy === 'core-v2' &&
+    chart.officeReview.held?.includes(n) && p?.contacts?.length === rule.hits.length &&
+    p.reason?.startsWith(n === 48 ? 'Live feed freezes' : 'Replay only.') &&
+    rule.hits.every(([t, player, shot], i) => {
+      const h = p.contacts[i]
+      return h?.t === t && h.player === player && h.shot === shot &&
+        (i < rule.from ? !h.replayOnly && !h.liveTimeMissing : h.replayOnly === true && h.liveTimeMissing === true)
+    })
+}
+
+export function replayObservation(chart, point, index) {
+  const match = visibleArchive(chart)
+  return match?.replay?.n === point && chart.source?.sha256 === match.delivery && index >= match.replay.from
+}
+
+// A missing exchange is a break in the shot sequence, never a new contact.
+// Require the full visible sequence on both sides, down to the player and clock.
+export function reviewedBreaks(chart, p, n) {
+  const match = visibleArchive(chart)
+  if (!replayMatches(match, chart, p, n)) return null
+  const rule = match?.interruption
+  if (!rule || rule.n !== n) return p.missingExchanges === undefined ? [] : null
+  if (chart.source?.sha256 !== match.delivery || chart.fullCoverage !== false ||
+      chart.purpose !== 'first-report' || chart.officeReview.agreementPolicy !== 'core-v2' ||
+      !chart.officeReview.partial?.includes(n) || !chart.officeReview.held?.includes(n) ||
+      p.reviewed !== true || p.incomplete !== true || p.unresolved || p.ending?.checked !== true || p.ending.unresolved ||
+      p.outcome !== rule.outcome || p.end !== rule.end || p.server !== rule.server ||
+      p.assistBy != null || !Array.isArray(p.contacts) || p.contacts.length !== rule.hits.length ||
+      !rule.hits.every(([t, player, shot], i) => p.contacts[i]?.t === t &&
+        p.contacts[i].player === player && p.contacts[i].shot === shot) ||
+      !Array.isArray(p.missingExchanges) || p.missingExchanges.length !== rule.breaks.length ||
+      !rule.breaks.every(({after, before}, i) => p.missingExchanges[i]?.after === after &&
+        p.missingExchanges[i]?.before === before)) return null
+  return rule.breaks.map(b => rule.hits.findIndex(([t]) => t === b.before))
+}
+
 // The original is checked against its authenticated manifest by checkLineage.
 // No hidden prefix can shorten the visible rally, change the server or move the end.
 export function checkVisiblePrefix(chart, original) {
+  const extension = continuation(chart)
+  if (extension?.archive) {
+    const tail = original[extension.archive]
+    if (!matchesContinuationOrder(chart, tail) || original.points.length !== extension.prefix) return false
+    if (extension.archive === 'laterObservations') {
+      const prior = original.points[34], point = chart.points[34]
+      if (prior?.firstFault !== 1297.23 || prior.opening?.firstFaultReason !== 'net' ||
+          !untimedFault(chart, point, 35) || point.contacts.length !== 27 ||
+          point.outcome !== 'winner' || point.contacts.at(-1)?.player !== 2 ||
+          point.contacts.at(-1).shot !== 'smash' || point.contacts.at(-1).t !== 1332.8) return false
+    }
+    return extension.gaps.every(({ n, faultAt }) => {
+      const before = n <= extension.prefix ? original.points[n - 1] : tail.points[n - extension.prefix - 1]
+      const p = chart.points[n - 1]
+      if (!before?.contacts?.length || !hiddenOpening(chart, p, n) ||
+          before.winner !== p.winner || before.end !== p.end || (before.firstFault ?? undefined) !== faultAt) return false
+      // A boundary marker may be omitted only where the blind scout recorded no live impact.
+      const offset = n === extension.point ? 0 : 1
+      if (offset && (before.contacts[0].shot !== 'serve' || !before.contacts[0].liveTimeMissing)) return false
+      if (!offset && (!before.serviceTurnOnly || before.start != null)) return false
+      return before.contacts.length === p.contacts.length + offset &&
+        p.contacts.every((h, i) => h.t === before.contacts[i + offset].t &&
+          h.player === before.contacts[i + offset].player && h.shot === before.contacts[i + offset].shot)
+    })
+  }
   const match = visibleArchive(chart)
   if (!match) return true
+  if (match.interruption) {
+    const {n, omitted, hits} = match.interruption
+    const before = original.points[n - 1], p = chart.points[n - 1]
+    if (!p || !reviewedBreaks(chart, p, n) || before?.start !== p.start || before.end !== p.end ||
+        before.server !== p.server || before.winner !== p.winner || before.outcome !== p.outcome ||
+        before.contacts.length !== omitted.length + hits.length ||
+        !omitted.every(t => before.contacts.some(h => h.t === t)) ||
+        !before.contacts.filter(h => !omitted.includes(h.t)).every((h, i) =>
+          h.t === hits[i]?.[0] && h.player === hits[i][1] && h.shot === hits[i][2])) return false
+  }
   if (match.total === 208 && ![21, 134].every(n => untimedFault(chart, chart.points[n - 1], n) &&
     original.points[n - 1]?.firstFault != null && original.points[n - 1]?.contacts[0]?.t === chart.points[n - 1].start)) return false
-  return chart.officeReview.agreementPolicy === 'core-v2' && match.gaps.every(({ n, shot }) => {
+  return chart.officeReview.agreementPolicy === 'core-v2' && match.gaps.every(({ n, shot, skip: observedOffset, timing }) => {
     const p = chart.points[n - 1], before = original.points[n - 1]
-    const skip = shot === 'return' ? 1 : 2
+    const skip = observedOffset ?? (shot === 'return' ? 1 : 2)
+    if (match.replay && (!replayMatches(match, chart, p, n) || before?.server !== p?.server ||
+        before?.winner !== p?.winner || !chart.officeReview.held?.includes(n))) return false
     return hiddenOpening(chart, p, n) && before?.contacts?.[0]?.shot === 'serve' &&
       before.contacts[1]?.shot === 'return' && before.contacts.length === p.contacts.length + skip &&
-      before.end === p.end && before.contacts.slice(skip).every((h, i) => h.t === p.contacts[i].t)
+      before.end === p.end && before.contacts.slice(skip).every((h, i) => {
+        const correction = timing?.find(([index]) => index === i)
+        return correction ? h.t === correction[1] && p.contacts[i].t === correction[2] : h.t === p.contacts[i].t
+      })
   })
 }
 
@@ -131,21 +311,27 @@ export function hiddenOpening(chart, p, n) {
   const match = continuation(chart) ?? visibleArchive(chart)
   const gap = match?.gaps?.find(g => g.n === n)
   if (!match || (match.gaps ? !gap : match.point !== n)) return false
+  if (!replayMatches(match, chart, p, n)) return false
   const first = p.contacts?.[0]
   if (!first || (gap && (gap.server !== p.server || gap.player !== first.player || gap.shot !== first.shot ||
     (gap.count && (p.contacts.length !== gap.count || p.end !== gap.end))))) return false
   const reply = gap?.shot === 'return'
   if (p.opening && (!reply || !Object.keys(p.opening).every(k =>
     ['returnSide', 'returnType', 'returnDirection', 'returnTechnique'].includes(k)))) return false
+  const timing = gap?.faultAt !== undefined
+    ? p.firstFault === gap.faultAt && p.start === gap.faultAt && !p.lets?.length
+    : p.firstFault == null && (gap?.letAt !== undefined
+      ? p.start === gap.letAt && p.lets?.length === 1 && p.lets[0] === gap.letAt
+      : p.start === first.t && !p.lets?.length)
   return chart.source?.sha256 === match.delivery && chart.fullCoverage === false &&
     chart.purpose === 'first-report' && p.incomplete === true && p.reviewed === true &&
     !p.unresolved && !p.ending?.unresolved && p.ending?.checked === true &&
-    Number.isInteger(p.server) && first.t === (gap?.start ?? match.start) && p.contacts?.length >= 2 &&
+    Number.isInteger(p.server) && first.t === (gap?.start ?? match.start) &&
+    (p.contacts?.length >= 2 || (match.interruption != null && gap?.count === 1 &&
+      reply && p.outcome === 'unforced' && p.returnFailure === 'net' && p.assistBy == null)) &&
     (!match.numbered || (p.contacts.length === 8 && p.contacts[0].shot === 'volley' &&
       p.contacts[0].player === 2 && p.end === 1375.93 && p.observationNumber === n)) &&
-    p.firstFault == null && (gap?.letAt !== undefined
-      ? p.start === gap.letAt && p.lets?.length === 1 && p.lets[0] === gap.letAt
-      : p.start === first.t && !p.lets?.length) &&
+    timing &&
     Array.isArray(chart.officeReview.partial) && chart.officeReview.partial.includes(n) &&
     p.contacts.slice(reply ? 1 : 0).every(t => !['serve', 'return'].includes(t.shot) && t.returnType == null) &&
     typeof p.missingOpening === 'string' && p.missingOpening.trim().length >= 20
@@ -156,6 +342,10 @@ export function hiddenOpening(chart, p, n) {
 export function matchesContinuationOrder(chart, tail) {
   const match = continuation(chart)
   if (!match || !Array.isArray(tail?.points) || tail.points.length !== match.total - match.prefix) return false
+  if (match.archive) {
+    return tail.points.every((p, i) => p?.sequenceNumber === match.point + i &&
+      chart.points[match.prefix + i]?.sequenceNumber === match.point + i)
+  }
   if (match.linked) return tail.firstPoint === match.point && tail.lastPoint === match.total
   if (!match.numbered) return tail.firstOrdinal === match.point
   if (Object.hasOwn(tail, 'firstOrdinal')) return false
@@ -168,6 +358,16 @@ export function matchesContinuationOrder(chart, tail) {
 
 // A repeated diagonal establishes the second delivery, without timing the hidden fault.
 export function untimedFault(chart, p, n) {
+  // Brussels P35 has an upper bound from the net, not an observed first impact.
+  const brussels = n === 35 && chart.matchId === 'dba737fa-3f6b-4b0f-b4f1-38061600e589' && continuation(chart)
+  if (brussels) return chart.source?.sha256 === brussels.delivery && chart.purpose === 'first-report' &&
+    chart.fullCoverage === false && chart.officeReview.partial?.includes(35) === true &&
+    typeof p.hiddenFirstFault === 'string' && p.hiddenFirstFault.length >= 20 &&
+    p.firstFaultBound === 1297.23 && p.untimedFaultReason === 'net' &&
+    p.firstFault == null && !p.lets?.length && p.incomplete === true && p.server === 3 &&
+    p.start === 1304.1333 && p.contacts?.[0]?.player === 3 && p.contacts[0].shot === 'serve' &&
+    p.contacts[0].t === p.start && p.contacts[1]?.player === 0 && p.contacts[1].shot === 'return' &&
+    p.contacts[1].t === 1305.4 && p.contacts[1].returnType === 'lob' && p.end === 1333.7
   return !!p.hiddenFirstFault && visibleArchive(chart)?.id === '4884d02a-7881-43f9-b3c5-258eb41ff1b2' &&
     ((n === 21 && p.start === 1249.66 && p.server === 3) ||
      (n === 134 && p.start === 5290.52 && p.server === 0)) &&

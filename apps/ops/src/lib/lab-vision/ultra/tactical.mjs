@@ -50,7 +50,7 @@ export const profile = {
 const validText = (x) => typeof x === 'string' && x.trim().length > 0
 const isObject = (x) => x && typeof x === 'object' && !Array.isArray(x)
 const code = (a, v) => a.includes(v)
-import { hiddenOpening, untimedFault } from './reviewed-continuation.mjs'
+import { hiddenOpening, untimedFault, reviewedBreaks, replayObservation } from './reviewed-continuation.mjs'
 export function inspect(chart) {
   assert(isDeepStrictEqual(chart.measurementProfile, profile), 'Use the locked 1.4 measurement profile')
   const contactRows = [],
@@ -72,11 +72,13 @@ export function inspect(chart) {
     const serverId = chart.players[p.server].id
     const source = chart.source.sha256
     const gap = hiddenOpening(chart, p, point)
+    const breaks = reviewedBreaks(chart, p, point)
+    assert(breaks, 'Invalid interruption')
     const hiddenFault = untimedFault(chart, p, point)
-    const attempts = gap ? (p.lets ?? []).map(t => [t, 'let']) : [
+    const attempts = [
       ...(p.lets ?? []).map((t) => [t, 'let']),
       ...(p.firstFault != null ? [[p.firstFault, 'fault']] : []),
-      [h[0]?.t ?? p.end, h.length ? 'live' : 'double_fault'],
+      ...(gap ? [] : [[h[0]?.t ?? p.end, h.length ? 'live' : 'double_fault']]),
     ].sort((a, b) => a[0] - b[0])
     for (const [k, [t, kind]] of attempts.entries()) {
       attemptRows.push({
@@ -102,14 +104,14 @@ export function inspect(chart) {
       liveContacts: h.length,
       winner: p.winner,
       outcome: p.outcome,
-      firstAttempt: gap || hiddenFault ? p.lets?.[0] ?? null : p.start,
+      firstAttempt: gap || hiddenFault ? p.lets?.[0] ?? p.firstFault ?? null : p.start,
       previousPoint: pointRows.at(-1)?.pointId ?? null,
     })
     for (const [j, x] of h.entries()) {
       const loc = 'Point ' + point + ' contact ' + (j + 1),
         v = x.research ?? {},
         last = j === h.length - 1,
-        reply = h[j + 1]
+        reply = breaks.includes(j + 1) ? undefined : h[j + 1]
       assert(isObject(v), loc + ' research object')
       const failed = last && ['forced', 'unforced'].includes(p.outcome)
       const isLob = x.shot === 'lob' || x.returnType === 'lob' || v.flight?.value === 'lob'
@@ -294,7 +296,7 @@ export function inspect(chart) {
         else m.supported++
       }
       const win = last && p.outcome === 'winner',
-        nextError = j === h.length - 2 && ['forced', 'unforced'].includes(p.outcome)
+        nextError = !!reply && j === h.length - 2 && ['forced', 'unforced'].includes(p.outcome)
       const credit = nextError && p.outcome === 'forced' && p.forcedBy === x.player
       contactRows.push({
         pointId,
@@ -311,12 +313,13 @@ export function inspect(chart) {
         shot: x.shot,
         side: x.side,
         confidence: x.confidence,
-        nextId: ids[j + 1] ?? null,
+        nextId: reply ? ids[j + 1] : null,
         replyPlayer: reply ? chart.players[reply.player].id : null,
         projectedOpponentId: val('projectedLane')?.startsWith('slot_')
           ? chart.players[Number(val('projectedLane').at(-1))].id
           : null,
-        replyTime: reply?.t ?? null,
+        ...(replayObservation(chart, point, j) ? { replayOnly: true, liveTime: null } : {}),
+        replyTime: replayObservation(chart, point, j) ? null : reply?.t ?? null,
         immediateError: nextError ? p.outcome : null,
         directForcedCredit: credit,
         winner: win,
