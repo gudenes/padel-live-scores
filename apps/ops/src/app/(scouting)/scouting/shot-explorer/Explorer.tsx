@@ -33,6 +33,8 @@ import type { Selection } from './ReelEditor'
 const ReelEditor = dynamic(() => import('./ReelEditor'), { ssr: false })
 import s from './explorer.module.css'
 
+type LibraryView = 'shots' | 'moments'
+
 type Props = {
   entries: Entry[]
   current: Entry
@@ -137,7 +139,10 @@ export default function Explorer({
   const moments = view === 'moments' || (view !== 'shots' && !initialPlayer)
   const [length, setLength] = useState<Length>('All')
   const [category, setCategory] = useState<keyof ReturnType<typeof momentGroups> | null>(null)
-  function switchView(next: 'shots' | 'moments') {
+  const mode: LibraryView = moments ? 'moments' : 'shots'
+  const [shift, setShift] = useState<LibraryView | null>(null)
+  function switchView(next: LibraryView) {
+    setShift(next)
     const url = new URL(window.location.href)
     url.searchParams.set('view', next)
     window.history.replaceState(null, '', url)
@@ -300,15 +305,16 @@ export default function Explorer({
   return (
     <>
       {heading}
-      <div className={s.content}>
+      <div className={s.content} data-shift={shift === mode ? mode : undefined}>
         {!available && (
           <p role="status">Shot data only on this device. The recording is unavailable locally.</p>
         )}
 
         <div className={s.tools}>
-          <div className={s.switcher} role="group" aria-label="Library view">
+          <div className={s.switcher} role="group" aria-label="Library view" data-view={mode}>
+            <span {...button} className={'ui-btn ' + s.indicator} data-variant="primary" aria-hidden="true" />
             {(['shots', 'moments'] as const).map((id) => {
-              const active = id === (moments ? 'moments' : 'shots')
+              const active = id === mode
               return (
                 <button
                   key={id}
@@ -319,7 +325,19 @@ export default function Explorer({
                     if (!active) switchView(id)
                   }}
                 >
-                  <Icon id={id === 'shots' ? 'odds' : 'film'} />
+                  <span className={s.modeIcon} aria-hidden="true">
+                    <Icon id={id === 'shots' ? 'odds' : 'film'} />
+                    {active && (
+                      <svg className={s.gear} viewBox="0 0 24 24" fill="none" strokeWidth="2">
+                        <circle cx="12" cy="12" r="7.5" strokeWidth="3" />
+                        <circle cx="12" cy="12" r="2" />
+                        <path
+                          strokeWidth="3"
+                          d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"
+                        />
+                      </svg>
+                    )}
+                  </span>
                   {id === 'shots' ? 'Shots' : 'Moments'}
                 </button>
               )
@@ -349,7 +367,7 @@ export default function Explorer({
             </div>
           )}
         </div>
-        <div key={moments ? 'moments' : 'shots'} className={s.library}>
+        <div key={mode} className={s.library}>
           {browse ? (
             <>
               {moments && feature && (
