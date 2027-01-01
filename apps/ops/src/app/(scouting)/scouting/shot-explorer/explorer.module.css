@@ -12,8 +12,7 @@
 .shelf header,
 .modal header,
 .modes,
-.modal footer,
-.move {
+.modal footer {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -39,13 +38,66 @@
   font-size: 13px;
 }
 .links,
-.modes > button:last-child,
+.modes > button:not([aria-pressed]),
 .modal footer a {
   margin-left: auto;
 }
 .links {
   flex-wrap: wrap;
   gap: 4px;
+}
+.tools,
+.switcher,
+.lengths {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tools {
+  align-items: flex-start;
+  gap: 12px;
+}
+.switcher {
+  padding: 4px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.switcher svg {
+  height: 16px;
+  width: 16px;
+  stroke: currentColor;
+}
+.lengths {
+  min-height: 40px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.lengths > span {
+  color: var(--text-3);
+  font-size: 13px;
+  margin-right: 6px;
+}
+.shotTools {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 800px) {
+  .tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .switcher button {
+    flex: 1;
+  }
+  .lengths {
+    margin: 0;
+    justify-content: space-between;
+  }
+  .lengths > span {
+    display: none;
+  }
 }
 .shelf {
   margin: 23px 0;
@@ -204,7 +256,6 @@
 .tag,
 .heroTitle,
 .caption,
-.root .add,
 .play {
   position: absolute;
   color: white;
@@ -259,25 +310,6 @@
 .tile:hover .play,
 .tile:focus-visible .play {
   opacity: 1;
-}
-.root .add {
-  right: 9px;
-  top: 9px;
-  min-width: 30px;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  font-size: 20px;
-  line-height: 1;
-  border-radius: 50%;
-  background: #030919aa;
-  border: 1px solid #fff6;
-  backdrop-filter: blur(8px);
-}
-.root .add:hover,
-.root .add[aria-pressed='true'] {
-  background: var(--lime);
-  color: #172007;
 }
 .row,
 .grid {
@@ -385,9 +417,6 @@
 .tile small {
   font-size: 12px;
   text-transform: capitalize;
-}
-.move {
-  justify-content: center;
 }
 .empty {
   padding: 60px 10px;
@@ -564,7 +593,8 @@
   .links {
     transition: opacity 0.17s ease;
   }
-  .content {
+  .content,
+  .library {
     animation: appear 0.32s ease-out;
   }
 }

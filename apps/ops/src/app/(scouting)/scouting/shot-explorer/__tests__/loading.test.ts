@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { createElement, useState } from 'react'
-import { cleanup, render, screen, fireEvent, act } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, act, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Entry, Point } from '../catalog'
 import Explorer from '../Explorer'
 import Loading from '../loading'
 
 const router = vi.hoisted(() => ({ push: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => router }))
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(location.search),
+}))
 vi.mock('next/image', () => ({
   default: ({ src, alt, onLoad, onError }: React.ImgHTMLAttributes<HTMLImageElement>) =>
     createElement('img', { src, alt, onLoad, onError }),
@@ -44,7 +47,6 @@ function explorer(current = entries[0], frames = true) {
     entries,
     frames,
     points,
-    user: 'test',
     available: true,
     canCreate: false,
     initialPlayer: '',
@@ -54,6 +56,7 @@ function explorer(current = entries[0], frames = true) {
 afterEach(() => {
   cleanup()
   router.push.mockReset()
+  history.replaceState(null, '', '/')
 })
 it('announces the initial load without rendering fake shot controls', () => {
   const { container } = render(createElement(Loading))
@@ -75,10 +78,10 @@ it('replaces pending images with decoded frames or the shot label', () => {
   expect(next.src).toContain('video-Quarterfinal')
   fireEvent.error(next)
   expect(container.querySelector('img')).toBeNull()
-  expect(screen.getByText('Lob')).toBeTruthy()
+  expect(within(screen.getByRole('group', { name: 'Match highlights' })).getByText('Lob')).toBeTruthy()
   rerender(explorer(entries[0], false))
   expect(container.querySelector('[data-pending]')).toBeNull()
-  expect(screen.getByText('Lob')).toBeTruthy()
+  expect(within(screen.getByRole('group', { name: 'Match highlights' })).getByText('Lob')).toBeTruthy()
 })
 it('removes old shots as soon as the user requests the other match', async () => {
   let finish!: () => void
@@ -95,6 +98,7 @@ it('removes old shots as soon as the user requests the other match', async () =>
   expect(container.querySelector('img')?.src).toContain('video-Final')
   fireEvent.click(screen.getByRole('button', { name: /Match Final/ }))
   fireEvent.click(screen.getByRole('option', { name: /Quarterfinal/ }))
+  expect(router.push).toHaveBeenCalledWith('/scouting/shot-explorer?match=Quarterfinal&view=moments')
   const status = screen.getByRole('status')
   expect(status.textContent).toBe('Loading match library…')
   expect(status.closest('article')).toBeNull()
@@ -103,4 +107,25 @@ it('removes old shots as soon as the user requests the other match', async () =>
   expect(screen.getByRole('button', { name: /Match Quarterfinal/ }).hasAttribute('disabled')).toBe(true)
   unmount()
   await act(async () => finish())
+})
+
+it('keeps shot search separate from rally duration and switches without fetching a match', () => {
+  const { rerender } = render(explorer())
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  expect(screen.queryByRole('button', { name: /my reel/i })).toBeNull()
+  click('30s+')
+  expect(screen.getByText('No rallies match this duration.')).toBeTruthy()
+  click('Shots')
+  rerender(explorer())
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Tapia' } })
+  expect(screen.getByRole('heading', { name: 'Results 1' })).toBeTruthy()
+  click('Moments')
+  rerender(explorer())
+  expect(screen.getByText('No rallies match this duration.')).toBeTruthy()
+  click('Under 15s')
+  expect(screen.getByRole('heading', { name: 'Rallies 1' })).toBeTruthy()
+  click('Shots')
+  rerender(explorer())
+  expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('Tapia')
+  expect(router.push).not.toHaveBeenCalled()
 })

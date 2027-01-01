@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TimelinePoint } from '@/lib/scouting/tracking'
 import { scouterRouteAllowed } from '@/lib/scouting-permissions'
+import { momentCaption, momentGroups, durationGroup, runtime } from '../moments'
 import { catalog, flatten, matchesTerms, searchTerms, range, type Rally } from '../catalog'
 
 const point = {
@@ -71,5 +72,43 @@ describe('Shot Explorer', () => {
       expect(scouterRouteAllowed(path, 'POST', viewer)).toBe(false)
       expect(scouterRouteAllowed(path + '/admin', 'GET', viewer)).toBe(false)
     }
+  })
+})
+
+describe('Match moments', () => {
+  it('prioritizes match point over set and break, and keeps only one clip per rally in a shelf', () => {
+    const pressure = {
+      ...point,
+      matchPoint: { a: true, b: false },
+      setPoint: { a: true, b: false },
+      breakPoint: 'a' as const,
+      smashRecovery: true,
+    }
+    const clips = flatten(
+      catalog([pressure], [rally], 20),
+      ['A', 'B', 'C'].map((name) => ({ name, id: name })),
+    )
+    const groups = momentGroups(clips)
+    expect(groups['All rallies']).toEqual([clips[2]])
+    expect(groups['Pressure points'].map((c) => c.point.pressure)).toEqual(['Match point'])
+    expect(groups['Smash recoveries']).toEqual([clips[2]])
+    expect(groups['Winning finishes']).toHaveLength(0)
+    expect(range(groups['Pressure points'][0], 'Full rally')).toEqual([10, 18])
+  })
+
+  it('ranks long rallies by shot count and keeps duration labels and filters consistent', () => {
+    const c = read()[2]
+    const clips = [11, 12, 25].map((n, i) => ({
+      ...c,
+      point: { ...c.point, id: String(n), items: Array(n).fill(c.point.items[2]), end: 10 + [14, 15, 78][i] },
+    }))
+    expect(momentGroups(clips)['Long rallies']).toEqual([clips[2], clips[1]])
+    expect(clips.map(durationGroup)).toEqual(['Under 15s', '15–29s', '30s+'])
+    expect(momentCaption(clips[2])).toEqual({ title: '25-shot rally', detail: 'Tapia · Unforced error' })
+    expect(momentCaption(clips[2], 'Championship point')).toEqual({
+      title: 'Championship point',
+      detail: '25 shots · Tapia',
+    })
+    expect(clips.map(runtime)).toEqual(['0:14', '0:15', '1:18'])
   })
 })

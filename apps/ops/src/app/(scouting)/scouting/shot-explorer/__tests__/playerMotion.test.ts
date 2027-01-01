@@ -95,8 +95,6 @@ it('reverses an opening animation on early Escape and ignores repeated dismissal
       auto: false,
       video: '',
       report: '/report',
-      save: vi.fn(),
-      saved: [],
       close,
     }),
   )
