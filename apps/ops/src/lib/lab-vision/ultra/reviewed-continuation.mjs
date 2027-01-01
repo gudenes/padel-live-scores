@@ -62,9 +62,51 @@ const cases = [
   }
 ]
 
-// Same-length reviewed charts. These two freezes contain placeholders for
+// Same-length reviewed charts. These freezes contain placeholders for
 // hidden contacts, not appended observations. Keep ordinary lineage checks.
 const visible = [
+  {
+    id: '7cab8ada-7da1-47e9-9884-79de7cd3008b',
+    blind: 'cb6fce918f2f39259dba02d0896cb276a5c519ebdb7225da902bd659482b08cf',
+    delivery: 'ed7a869ef4b0f34c586e2622999965345aa9bf234e589e96425765dec60a35d4',
+    total: 108,
+    gaps: [
+      { n: 24, server: 3, player: 0, shot: 'return', start: 833.46, count: 11, end: 845.38 },
+      { n: 32, server: 0, player: 3, shot: 'return', start: 1134.81, count: 5, end: 1139.98 },
+      { n: 33, server: 0, player: 2, shot: 'return', start: 1156.69, count: 6, end: 1162.95 },
+      { n: 36, server: 2, player: 1, shot: 'return', start: 1218.59, count: 3, end: 1220.55 },
+      { n: 38, server: 2, player: 1, shot: 'return', start: 1267.52, count: 2, end: 1270.79 },
+      { n: 72, server: 0, player: 3, shot: 'return', start: 2472.53, count: 2, end: 2475.42 },
+      { n: 97, server: 0, player: 2, shot: 'return', start: 3351.83, count: 1, end: 3352.65 },
+    ],
+    interruption: {
+      n: 13, server: 2, end: 561.85, outcome: 'unforced',
+      omitted: [558.97],
+      breaks: [{ after: 558.43, before: 559.8 }],
+      hits: [[553.9, 2, 'serve'], [554.9, 0, 'return'], [555.57, 3, 'volley'], [557.13, 1, 'groundstroke'], [557.72, 3, 'volley'], [558.43, 1, 'groundstroke'], [559.8, 0, 'lob']],
+    },
+  },
+  {
+    id: '01fe2102-d989-4d52-8520-17744ba1c75b',
+    blind: 'e70e7db00a913e207f2ef0e03aec739ee5ed738a8c38679bbe28cdca2d1a6585',
+    delivery: '3b52936bb6bc80371d2d6f7be2722bfa0a4c76802444403beeb61d671af28ee1',
+    total: 163,
+    gaps: [
+      { n: 9, server: 2, player: 2, shot: 'bandeja', start: 532.19, count: 14, end: 552.37 },
+      { n: 23, server: 0, player: 2, shot: 'return', start: 1048.95, count: 3, end: 1051.9 },
+      { n: 70, server: 0, player: 3, shot: 'return', start: 2834.81, count: 12, end: 2846.42 },
+      { n: 112, server: 3, player: 1, shot: 'return', start: 4487.62, count: 9, end: 4500.41 },
+      { n: 119, server: 0, player: 2, shot: 'return', start: 4779.72, count: 9, end: 4790.43 },
+      { n: 152, server: 1, player: 2, shot: 'return', start: 6167.67, count: 7, end: 6175.45 },
+      { n: 162, server: 0, player: 3, shot: 'return', start: 6489.32, count: 16, end: 6513.31 },
+    ],
+    interruption: {
+      n: 72, server: 2, end: 3055.65, outcome: 'forced',
+      omitted: [3032.77, 3033.75],
+      breaks: [{ after: 3032.02, before: 3034.17 }, { after: 3035.8, before: 3042.06 }],
+      hits: [[3027.13, 2, 'serve'], [3028.26, 1, 'return'], [3029.61, 2, 'groundstroke'], [3030.83, 0, 'groundstroke'], [3032.02, 2, 'half_volley'], [3034.17, 1, 'block'], [3034.91, 2, 'volley'], [3035.8, 0, 'groundstroke'], [3042.06, 2, 'vibora'], [3043.91, 0, 'lob'], [3046.34, 2, 'bandeja'], [3047.62, 0, 'lob'], [3050.9, 3, 'bajada'], [3051.36, 1, 'block'], [3052.55, 3, 'groundstroke'], [3053.38, 1, 'volley'], [3054.66, 3, 'wall']],
+    },
+  },
   {
     id: 'bc096b8b-9080-43b4-9c72-2787ea1a279f',
     blind: '7c164a3968e30849cb50e25bf03d629ab2626d954561ff47741f3a55f1289061',
@@ -107,11 +149,41 @@ function visibleArchive(chart) {
     chart.officeReview?.blind === c.blind && chart.points.length === c.total)
 }
 
+// A missing exchange is a break in the shot sequence, never a new contact.
+// Require the full visible sequence on both sides, down to the player and clock.
+export function reviewedBreaks(chart, p, n) {
+  const match = visibleArchive(chart)
+  const rule = match?.interruption
+  if (!rule || rule.n !== n) return p.missingExchanges === undefined ? [] : null
+  if (chart.source?.sha256 !== match.delivery || chart.fullCoverage !== false ||
+      chart.purpose !== 'first-report' || chart.officeReview.agreementPolicy !== 'core-v2' ||
+      !chart.officeReview.partial?.includes(n) || !chart.officeReview.held?.includes(n) ||
+      p.reviewed !== true || p.incomplete !== true || p.unresolved || p.ending?.checked !== true || p.ending.unresolved ||
+      p.outcome !== rule.outcome || p.end !== rule.end || p.server !== rule.server ||
+      p.assistBy != null || !Array.isArray(p.contacts) || p.contacts.length !== rule.hits.length ||
+      !rule.hits.every(([t, player, shot], i) => p.contacts[i]?.t === t &&
+        p.contacts[i].player === player && p.contacts[i].shot === shot) ||
+      !Array.isArray(p.missingExchanges) || p.missingExchanges.length !== rule.breaks.length ||
+      !rule.breaks.every(({after, before}, i) => p.missingExchanges[i]?.after === after &&
+        p.missingExchanges[i]?.before === before)) return null
+  return rule.breaks.map(b => rule.hits.findIndex(([t]) => t === b.before))
+}
+
 // The original is checked against its authenticated manifest by checkLineage.
 // No hidden prefix can shorten the visible rally, change the server or move the end.
 export function checkVisiblePrefix(chart, original) {
   const match = visibleArchive(chart)
   if (!match) return true
+  if (match.interruption) {
+    const {n, omitted, hits} = match.interruption
+    const before = original.points[n - 1], p = chart.points[n - 1]
+    if (!p || !reviewedBreaks(chart, p, n) || before?.start !== p.start || before.end !== p.end ||
+        before.server !== p.server || before.winner !== p.winner || before.outcome !== p.outcome ||
+        before.contacts.length !== omitted.length + hits.length ||
+        !omitted.every(t => before.contacts.some(h => h.t === t)) ||
+        !before.contacts.filter(h => !omitted.includes(h.t)).every((h, i) =>
+          h.t === hits[i]?.[0] && h.player === hits[i][1] && h.shot === hits[i][2])) return false
+  }
   if (match.total === 208 && ![21, 134].every(n => untimedFault(chart, chart.points[n - 1], n) &&
     original.points[n - 1]?.firstFault != null && original.points[n - 1]?.contacts[0]?.t === chart.points[n - 1].start)) return false
   return chart.officeReview.agreementPolicy === 'core-v2' && match.gaps.every(({ n, shot }) => {
@@ -140,7 +212,9 @@ export function hiddenOpening(chart, p, n) {
   return chart.source?.sha256 === match.delivery && chart.fullCoverage === false &&
     chart.purpose === 'first-report' && p.incomplete === true && p.reviewed === true &&
     !p.unresolved && !p.ending?.unresolved && p.ending?.checked === true &&
-    Number.isInteger(p.server) && first.t === (gap?.start ?? match.start) && p.contacts?.length >= 2 &&
+    Number.isInteger(p.server) && first.t === (gap?.start ?? match.start) &&
+    (p.contacts?.length >= 2 || (match.interruption != null && gap?.count === 1 &&
+      reply && p.outcome === 'unforced' && p.returnFailure === 'net' && p.assistBy == null)) &&
     (!match.numbered || (p.contacts.length === 8 && p.contacts[0].shot === 'volley' &&
       p.contacts[0].player === 2 && p.end === 1375.93 && p.observationNumber === n)) &&
     p.firstFault == null && (gap?.letAt !== undefined
