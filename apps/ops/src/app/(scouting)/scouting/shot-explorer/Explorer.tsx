@@ -35,6 +35,47 @@ type Props = {
 const button = { className: 'ui-btn', 'data-size': 'sm', 'data-variant': 'ghost' } as const
 const title = (c: Clip) => c.name.split(' ').at(-1) + ' · ' + (labels[c.shot] ?? c.shot)
 const count = (n: number) => n.toLocaleString('en-US')
+// Browser lazy loading can fetch several whole shelves, including cards
+// clipped by a horizontal scroller. Only mount nearby images.
+function Still({ src, label, hero }: { src?: string; label: string; hero: boolean }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const [near, setNear] = useState(hero)
+  useEffect(() => {
+    if (!src || near || !box.current) return
+    if (typeof IntersectionObserver === 'undefined') {
+      const id = requestAnimationFrame(() => setNear(true))
+      return () => cancelAnimationFrame(id)
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setNear(true)
+      },
+      { rootMargin: '120px' },
+    )
+    observer.observe(box.current)
+    return () => observer.disconnect()
+  }, [src, near])
+  return (
+    <span ref={box} className={s.still}>
+      <span aria-hidden>{label}</span>
+      {src && near && (
+        <Image
+          key={src}
+          unoptimized
+          width={hero ? 960 : 320}
+          height={hero ? 540 : 180}
+          alt=""
+          src={src}
+          loading={hero ? 'eager' : 'lazy'}
+          onError={(e) => {
+            e.currentTarget.hidden = true
+          }}
+        />
+      )}
+    </span>
+  )
+}
+
 function Shelf({
   name,
   items,
@@ -180,25 +221,7 @@ export default function Explorer({
         (hero && covers.has(c.point.number) ? 'cover' : c.index)
       : undefined
   function still(c: Clip, hero = false) {
-    const src = poster(c, hero)
-    return (
-      <span className={s.still}>
-        <span aria-hidden>{labels[c.shot] ?? c.shot}</span>
-        {src && (
-          <Image
-            unoptimized
-            width={496}
-            height={279}
-            alt=""
-            src={src}
-            loading={hero ? 'eager' : 'lazy'}
-            onError={(e) => {
-              e.currentTarget.hidden = true
-            }}
-          />
-        )}
-      </span>
-    )
+    return <Still src={poster(c, hero)} label={labels[c.shot] ?? c.shot} hero={hero} />
   }
   function saveButton(c: Clip) {
     const added = saved.includes(c.key)
