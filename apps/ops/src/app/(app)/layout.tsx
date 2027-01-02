@@ -1,3 +1,6 @@
+import { staffProfile } from '@/lib/staff-profile'
+import { AdminAnalytics } from '@/components/analytics/AdminAnalytics'
+import { adminAnalyticsConfig } from '@/lib/posthog/admin-config'
 import { accessUnavailableMessage } from '@/lib/access-unavailable'
 // apps/ops/src/app/(app)/layout.tsx
 // Auth + operator gate. Mounts the new AppShell chrome (global header +
@@ -17,9 +20,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!session.user.isOperator) redirect('/not-authorized')
 
   return (
+    <AdminAnalytics config={adminAnalyticsConfig(session.user)}>
     <PlayerDrawerProvider>
-      <AppShell userEmail={session.user.email ?? null}>{children}</AppShell>
+      <AppShell profile={await staffProfile(session.user)} userEmail={session.user.email ?? null}>{children}</AppShell>
       <PlayerDrawerHost />
     </PlayerDrawerProvider>
+    </AdminAnalytics>
   )
 }

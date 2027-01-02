@@ -7,6 +7,7 @@ import {useSharedVideo} from "@/lib/scouting/use-shared-video";
 import PreGameComparison from "./PreGameComparison";
 import { createPregameStore } from "./pregame-store";
 import CoverageDialog from "./CoverageDialog";
+import { useFeatureView } from '@/components/analytics/AdminAnalytics'
 import {sharedReportEvent} from "@/lib/posthog/shared-report";
 import Link from "next/link";
 import {playerProfileHref} from "@/lib/scouting/navigation";
@@ -365,6 +366,8 @@ export function MatchInsightsView({ data, trackingFacts, onScopeChange, onCloseC
     [current, setCurrent] = useState(0),
     [source, setSource] = useState("scout");
   const [navigationReady,setNavigationReady]=useState(false);
+  useFeatureView('report', shared || !navigationReady ? null :
+    tab === 'Players' ? performanceTab : tab === 'Movement load' ? movementView : tab);
   useEffect(()=>{
     const q=new URLSearchParams(window.location.search);
     if (!shared) {

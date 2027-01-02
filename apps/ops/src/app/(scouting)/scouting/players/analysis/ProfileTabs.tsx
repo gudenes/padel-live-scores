@@ -1,4 +1,5 @@
 'use client'
+import { useFeatureView } from '@/components/analytics/AdminAnalytics'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import type { Analysis } from '@/lib/scouting/intelligence/profile-analysis'
@@ -51,6 +52,7 @@ export default function ProfileTabs({
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
   const [{ view, leaving }, setPage] = useState({ view: 0, leaving: -1 })
+  useFeatureView('profile', player ? tabs[view][0] : null)
   const active = view > 0
   useEffect(() => {
     if (!player || !active || data || failed) return

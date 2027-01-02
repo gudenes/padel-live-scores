@@ -1,4 +1,5 @@
 'use client'
+import { useUsage } from '@/components/analytics/AdminAnalytics'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -25,6 +26,7 @@ export default function MatchControls({
 }) {
   const router = useRouter()
   const [busy, transition] = useTransition()
+  const usage = useUsage()
   const [open, setOpen] = useState(false)
   const [draftQuery, setDraftQuery] = useState(f.q)
   const drawer = useDrawer()
@@ -228,6 +230,7 @@ export default function MatchControls({
           onClick={() => {
             cancel()
             setDraftQuery(input.current?.value.trim() ?? f.q)
+            usage?.('matches','filters_opened')
             setOpen(true)
           }}
         >
@@ -288,6 +291,7 @@ export default function MatchControls({
             apply={(next) =>
               drawer.finish(() => {
                 setOpen(false)
+                usage?.('matches','filters_applied')
                 navigate(next)
               })
             }

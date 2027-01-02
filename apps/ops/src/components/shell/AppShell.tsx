@@ -1,4 +1,5 @@
 'use client'
+import type { StaffProfile } from '@/lib/staff-display-name'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { ThemeProvider } from './ThemeProvider'
 import { BrandProvider } from './BrandProvider'
@@ -28,7 +29,7 @@ function readPreference() {
   try { return localStorage.getItem(key) === '1' } catch { return false }
 }
 
-export function AppShell({ children, userEmail = null, scoped = false }: { children: React.ReactNode; userEmail?: string | null; scoped?: boolean }) {
+export function AppShell({ children, userEmail = null, profile, scoped = false, showHome = !scoped }: { children: React.ReactNode; userEmail?: string | null; profile?: StaffProfile; scoped?: boolean; showHome?: boolean }) {
   const saved = useSyncExternalStore(subscribePreference, readPreference, serverDefault)
   const [temporary, setTemporary] = useState<boolean>()
   const compact = temporary ?? saved
@@ -43,7 +44,7 @@ export function AppShell({ children, userEmail = null, scoped = false }: { child
       setTemporary(!compact)
     }
   }
-  const menu = <Sidebar scoped={scoped} compact={compact && !mobile} toggle={toggle} mobile={mobile} close={() => drawer.current?.close()}/>
+  const menu = <Sidebar showHome={showHome} scoped={scoped} compact={compact && !mobile} toggle={toggle} mobile={mobile} close={() => drawer.current?.close()}/>
   return (
     <ThemeProvider>
       <BrandProvider>
@@ -52,7 +53,7 @@ export function AppShell({ children, userEmail = null, scoped = false }: { child
           {mobile ? <dialog className="side-drawer" aria-label="Navigation" ref={drawer}
             onClick={event => { if (event.target === drawer.current) drawer.current?.close() }}>{menu}</dialog> : menu}
           <div className="side-body">
-            <GlobalHeader userEmail={userEmail} scoped={scoped} openSidebar={() => drawer.current?.showModal()} compact={compact} toggleSidebar={toggle}/>
+            <GlobalHeader profile={profile} userEmail={userEmail} scoped={scoped} openSidebar={() => drawer.current?.showModal()} compact={compact} toggleSidebar={toggle}/>
             <div className="shell">
               <main className="main">{children}</main>
             </div>

@@ -1,0 +1,39 @@
+.notice {
+  position: fixed;
+  z-index: 1000;
+  right: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: min(392px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--border-card);
+  border-radius: 18px;
+  background: var(--bg-card);
+  color: var(--text-1);
+  box-shadow: 0 12px 45px #101a2330;
+}
+.notice h2 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.03em;
+  font-weight: 680;
+}
+.notice p {
+  font-size: 14px;
+  color: var(--text-2);
+  line-height: 1.5;
+  margin: 9px 0;
+}
+.notice div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* Keep the independent analytics choice out of the welcome dialog. */
+:global(body:has(dialog[data-home-welcome][open])) .notice {
+  visibility: hidden;
+}

@@ -11,6 +11,9 @@ export function IconSprite() {
           <path d="M21 21l-4-4" />
         </symbol>
 
+        <symbol id="i-home" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 10 12 3l9 7v10H15v-7H9v7H3z" />
+        </symbol>
         <symbol id="i-today" viewBox="0 0 24 24" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="4" width="18" height="18" rx="2" />
           <path d="M16 2v4M8 2v4M3 10h18" />
