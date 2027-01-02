@@ -72,7 +72,7 @@ type Coverage = ReturnType<typeof scoutingCoverage>
 type ReviewState = ReviewEvidence | 'loading' | 'stale' | 'error' | null
 
 const verdicts = { high: 'High quality', fair: 'Fair quality', low: 'Low quality' } as const
-const formula = 'Data Quality v2 averages weighted point coverage, field coverage and sample agreement with equal weights. The score rounds down. Agreement comes from a sample. Open How to read for the color scale.'
+const formula = 'Data Quality v2 averages weighted point coverage, field coverage and sample agreement with equal weights. Reviewed reports can include verified corrections. The score rounds down. Agreement comes from a sample. Open How to read for the color scale.'
 
 const asRate = (value: number | null) => value === null ? '—' : qualityPercent({ label: '', known: value, total: 100 })
 
@@ -229,7 +229,7 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
   const cut = frozen?.review?.scoreGap
   const credits = frozen?.review?.credits ?? []
   const possible = coverage.points + (cut?.maximum ?? 0)
-  const { score, complete, clean, fields, agreement, reason } = qualitySummary(coverage, review)
+  const { score, complete, clean, fields, agreement, reason, blindAgreement } = qualitySummary(coverage, review)
   const fieldsCount = coverage.rows.filter(row => row.total > 0).length
   const fieldSummary = affected ? affected + (affected === 1 ? ' point' : ' points') + ' with missing fields'
     : fields === null ? 'No data' : 'No missing fields'
@@ -301,7 +301,12 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
             )}
             {coverage.classifications && <ClassificationTable data={coverage.classifications} />}
           </Factor>
-          <Factor label="Sample agreement" caption={checkedSummary} value={agreement}>
+          <Factor label={review?.verified ? 'Verified agreement' : 'Sample agreement'} caption={checkedSummary} value={agreement}>
+            {review?.verified && blindAgreement != null && <>
+              <p>Blind agreement was {blindAgreement.toFixed(2)}%. Video review resolved {review.verified.reduce((sum, row, i) => sum + row.known - review.sample[i].known, 0)} individual differences. The score uses the reviewed figures below.</p>
+              <Measures rows={review.verified.filter(scoredAgreement)} sample selection="Includes original matches and individually verified decisions. Each check counts once." />
+              <h4>Original blind comparisons</h4>
+            </>}
             {review?.sample.length ? (
               <>
                 <p>{sampleShare && <>The independent review checked {sampleShare} of points. </>}{bySegment && <>One rally per video segment with live play. </>}The average uses {scored.filter(row => row.total > 0).length} check categories. Accepted calls leave the original comparisons unchanged.</p>
