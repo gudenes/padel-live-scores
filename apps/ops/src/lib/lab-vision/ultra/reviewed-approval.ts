@@ -72,7 +72,7 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
       type Tail = { firstOrdinal?: number; points: { server?: number; serviceTurn?: number; winner: string | null }[] }
       const london = extension.prefix === 47
       const stored = prior as ReviewedChart & {
-        laterObservations?: Tail
+        laterObservations?: Tail; observationLedger?: Tail
         continuation?: Tail; separateObservations?: Tail
         partialLedger?: Tail & { observations?: Tail; sha256: string; afterPoint: number; separatePoints: number; separateContacts: number }
       }
