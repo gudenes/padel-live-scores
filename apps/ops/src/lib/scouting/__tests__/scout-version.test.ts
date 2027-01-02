@@ -1,3 +1,4 @@
+import targets from '../../lab-vision/ultra/protected-targets.json'
 import { expect, it } from 'vitest'
 import { scoutVersion } from '../scout-version'
 
@@ -20,5 +21,15 @@ it('does not attach a version to live, edited, mismatched or unfamiliar document
     { label: 'LabVision Ultra 1.4 / ' + videoId }, { label: 'LabVision Ultra 1.5 / ' + documentId },
     { setup: { processedVideoId: documentId } }]) {
     expect(scoutVersion({ ...report, original: { ...doc, ...fields } })).toBeUndefined()
+  }
+})
+
+it('recognizes each protected import exactly once and excludes subsequent edits',()=>{
+  expect(Object.keys(targets)).toHaveLength(5)
+  for(const {videoId,revision} of Object.values(targets)){
+    const original={...doc,setup:{processedVideoId:videoId},rallies:[{start:{documentId,videoId}}]}
+    expect(scoutVersion({...report,original,revision})).toBeUndefined()
+    expect(scoutVersion({...report,original,revision:revision+1})).toBe('1.4')
+    expect(scoutVersion({...report,original,revision:revision+2})).toBeUndefined()
   }
 })

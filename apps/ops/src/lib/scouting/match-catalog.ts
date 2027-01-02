@@ -116,7 +116,7 @@ async function ultraMatchIds(db: Pick<Pool, 'query'>, version: string) {
  const candidates = await db.query(
   `select match_id,revision,'video' as source,${VERSION_IDENTITY} as original
    from public.operator_video_scouting_sessions
-   where revision=1 and score->>'phase'='finished' and document->>'label' like $1`,
+   where score->>'phase'='finished' and document->>'label' like $1`,
   ['LabVision Ultra ' + version + ' / %'],
  )
  return candidates.rows.filter(row => scoutVersion(row) === version).map(row => row.match_id)
@@ -139,7 +139,7 @@ export async function loadMatchCatalog(db:Pick<Pool,'query'>,filters:CatalogFilt
   const saved=await db.query(`select match_id,'match' as kind,'video' as source,players,
    case when jsonb_typeof(score->'sets')='array' and score->>'phase' is not null then null else document end as document,
    revision,score->>'phase' as phase,score->'sets' as saved_sets,
-   case when revision=1 and score->>'phase'='finished' then ${VERSION_IDENTITY} end as original
+   case when score->>'phase'='finished' then ${VERSION_IDENTITY} end as original
    from public.operator_video_scouting_sessions where match_id=any($1::uuid[])
    union all select match_id,'private','video',players,
    case when jsonb_typeof(score->'sets')='array' and score->>'phase' is not null then null else document end,
@@ -148,9 +148,11 @@ export async function loadMatchCatalog(db:Pick<Pool,'query'>,filters:CatalogFilt
   const byId=new Map(saved.rows.map(r=>[r.kind+':'+r.match_id,r]))
   for(const row of rows){const session=byId.get(row.kind+':'+row.match_id);if(session){
    // Saved roster order must match the scouting timeline; catalog avatars stay attached by ID.
-   row.avatars=Object.fromEntries(row.players.filter((p:any)=>p.id).map((p:any)=>[p.id,p.avatar_url]))
-   const profiles=new Map(row.players.filter((p:any)=>p.id).map((p:any)=>[p.id,p]))
-   const players=session.players.map((p:any)=>{const profile=profiles.get(p.id) as any;return {...p,...(profile?{existingPlayerId:profile.existingPlayerId,display_name:profile.display_name,avatar_url:profile.avatar_url||p.avatar_url,country:profile.country||p.country,ranking:profile.ranking}:{})}})
+   type Profile = {id:string;avatar_url?:string;country?:string;ranking?:number;existingPlayerId?:string;display_name?:string}
+   const roster=(row.players as Profile[]).filter(p=>p.id)
+   row.avatars=Object.fromEntries(roster.map(p=>[p.id,p.avatar_url]))
+   const profiles=new Map(roster.map(p=>[p.id,p]))
+   const players=session.players.map((p:Profile)=>{const profile=profiles.get(p.id);return {...p,...(profile?{existingPlayerId:profile.existingPlayerId,display_name:profile.display_name,avatar_url:profile.avatar_url||p.avatar_url,country:profile.country||p.country,ranking:profile.ranking}:{})}})
    const {original, ...savedSession}=session
    const ultraVersion=session.kind==='match' && session.phase==='finished'
     ? active.includes(row.match_id) ? '1.4' : scoutVersion({source:session.source,revision:session.revision,original}) : undefined

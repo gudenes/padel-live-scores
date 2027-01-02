@@ -1,0 +1,77 @@
+{
+  "f3495fee-f1af-4a75-a658-92065d4316b6": {
+    "revision": 70,
+    "sessionSHA256": "1f943a04db1141fa38e5c23a8bdfbb23e9bf16e5adbae4ee2412cd43cd3ac11b",
+    "videoId": "b3d7451c-23fb-50a6-865e-d983ea1853e6",
+    "calibrationSHA256": "7400b44db8255b54d37842272356273bb2cc001ed3650ae66c355d118f4ffd02",
+    "predecessor": {
+      "jobId": "b72e8dd6-2693-5a61-b43a-d303f1146319",
+      "broadcastOffset": 1793299929.133,
+      "matchStart": 86.5,
+      "analysisSeconds": 3771.505333,
+      "setupSHA256": "610f89c2508a47d99b0aa4a58f62a9f7ce87eda14169bc8751b1df003a37ecbd",
+      "manifestSHA256": "60dcbd7bb0a4bf581ffec8afe4426db07d18561ec76276623d0731cc5838d674",
+      "clock": "source-video-seconds"
+    }
+  },
+  "b915b37a-a8fe-43cc-842b-caa99b6a16a0": {
+    "revision": 17,
+    "sessionSHA256": "784e300f92a44a0b9dcaa8fa15867fa38a0e302f6adeabba1a7331a408942ed6",
+    "videoId": "d5dadc68-641a-58cc-8ea1-8c50694bb2db",
+    "calibrationSHA256": "2ed68f1bb61842ac20d593bc5e4ba788600bdd15165fc338ec9c6a9549ba3827",
+    "predecessor": {
+      "jobId": "5903a248-4907-50e3-a13c-5866c1133e1a",
+      "broadcastOffset": 7667.67,
+      "matchStart": 286.63,
+      "analysisSeconds": 5185.37,
+      "setupSHA256": "1b03eea380c09ac985813fea1c0a4872873e03e12c43898da8571475956c59c3",
+      "manifestSHA256": "fb50a68d828a9fd94f32e80fba0f6cc1b90c248f2752dbaf91a1bd7c91919d4e",
+      "clock": "source-video-seconds"
+    }
+  },
+  "64fc85ca-6e7b-4773-9608-bf7562e89e07": {
+    "revision": 823,
+    "sessionSHA256": "29534c16bad0ef14fcfc6ccbf382c51db8891d95624446ea6064de30ab862f82",
+    "videoId": "ae0311cd-5d7c-43a9-84b7-5ce45023963c",
+    "calibrationSHA256": "e78426a332687a4e5338195447289f152daa59498944e4eb736e36b50b2324ac",
+    "predecessor": {
+      "jobId": "c091e0b5-1a19-490f-8027-723ab1b4fd68",
+      "broadcastOffset": 11760,
+      "matchStart": 51,
+      "analysisSeconds": 3465.010667,
+      "setupSHA256": "1b1c33dc6c9dedf32c6eb7da1727c86ec551a98b785e14e0b66a81bffa319fc9",
+      "manifestSHA256": "f7afdb639c7cc6383b46e50b379fe7edf8842373171c97b311443ed8cd3e6b32",
+      "clock": "source-video-seconds"
+    }
+  },
+  "c28590e0-c607-40b3-bc05-d09f4ea2c8ab": {
+    "revision": 390,
+    "sessionSHA256": "dd4240379bf52d31ec97d9dafc3d71a5b6c34ea7898767072409bd78a3e4f7c1",
+    "videoId": "73a982ca-d84b-5db0-ba4f-b844ad8d1615",
+    "calibrationSHA256": "d5d6ac376785a01e5ea971bf344f1b56caaf9d2db187a626fdaf24e11dcd8b07",
+    "predecessor": {
+      "jobId": "1f3fd2b6-1c2c-5f23-9a62-b13676659330",
+      "broadcastOffset": 1792244432.833,
+      "matchStart": 300.1,
+      "analysisSeconds": 4871.910666999999,
+      "setupSHA256": "0788f49b7199397a23f2abee7b69dca7a04531bbf5d2bd3d05c608e05f0d3eff",
+      "manifestSHA256": "c2b5d7b3a3e5dc49d2486a5f7bff6b2c17f568cf701a554e83803f64ea667ccc",
+      "clock": "source-video-seconds"
+    }
+  },
+  "1de683d2-cf83-49e2-910d-5721ef84601d": {
+    "revision": 518,
+    "sessionSHA256": "775766fcbbcbbf440c0705b59ee8a8eb259da369922c9992c6548a2a85f34c40",
+    "videoId": "61ea8363-a2a8-5787-90bc-5264504a1390",
+    "calibrationSHA256": "e83ca2e4b5fdb4a9cc494b3d10187427343e414f69a3995604e09de22c0cc825",
+    "predecessor": {
+      "jobId": "c9592778-e929-5c79-ad4c-d2511f72cf57",
+      "broadcastOffset": 1792337368.67,
+      "matchStart": 265.63,
+      "analysisSeconds": 7294.37,
+      "setupSHA256": "7bec249616f566a14be579720b0539e35df652d466f54c3cd9bf4589c9b116c1",
+      "manifestSHA256": "a1ec384729e7d9efa3b9917cb9843fe5b842ee25c82efbca5ddf4a8ee3d3953d",
+      "clock": "source-video-seconds"
+    }
+  }
+}

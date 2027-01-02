@@ -1,3 +1,4 @@
+import { requireRevision } from './protected-revision'
 import type { checkTrackingTarget } from './tracking-predecessor'
 import { reviewedDelivery } from './correction-history'
 import { evidence14, open14, requireField, sha } from './standard14'
@@ -135,7 +136,10 @@ export function checkTarget(report: Report, row: SavedTarget | undefined, previo
     row && row.status === 'finished',
     'Select a finished official match with a completed video analysis.'
   )
-  requireField(!row.has_scout, 'This match already has a scouting session or draft. Nothing was changed.')
+  if (report.evidence?.delivery.protectedParent !== undefined) {
+    const pin = requireRevision(report)
+    requireField(row.has_scout && previous && same(pin.predecessor,previous), 'Verify the saved report first.')
+  } else requireField(!row.has_scout, 'This match already has a scouting session or draft. Nothing was changed.')
   requireField(
     matchesRoster(report, row, previous) && same(report.sets, row.sets),
     'Check the official roster, player order and set scores.'

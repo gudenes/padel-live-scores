@@ -1,3 +1,4 @@
+import { preserveParent, recoverOriginal, replaceParent, requireRevision, savedParent } from '@/lib/lab-vision/ultra/protected-revision'
 import { after } from 'next/server'
 import { localReportDir, publishMovement } from '@/lib/lab-vision/movement-publication'
 import { archive14, requireField, sha } from '@/lib/lab-vision/ultra/standard14'
@@ -18,7 +19,10 @@ import { checkTarget, ImportError, readReport } from '@/lib/lab-vision/ultra/rep
 export const runtime = 'nodejs'
 
 // Match the viewer's ordering so a newer sample cannot displace a full run.
-const target = `SELECT m.status, v.object_key, v.broadcast_offset,
+const target = `SELECT m.status, v.object_key, v.broadcast_offset, v.calibration_setup,
+ (j.owner_user_id=v.owner_user_id AND j.result->'imported' IS NULL
+  AND NOT EXISTS (SELECT 1 FROM public.lab_vision_jobs
+    WHERE video_id=v.id AND id<>j.id AND status IN ('queued','running','complete'))) AS native_owner,
  EXISTS (SELECT 1 FROM public.lab_vision_jobs WHERE video_id=v.id AND status IN ('queued','running','complete')) AS busy,
  (j.owner_user_id=v.owner_user_id AND j.result->'imported' IS NULL
   AND (j.setup - 'analysisSeconds' - 'includeBallTracking')=v.calibration_setup
@@ -84,13 +88,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return json({ error: 'Save unconfirmed. Refresh the review before trying again.' }, 503)
     }
   }
-  if (!videoUuid.test(id) || !['preview', 'publish'].includes(action ?? ''))
+  if (action === 'download-original' && videoUuid.test(id)) {
+    try {
+      const row = (await pgPool().query(
+        'SELECT archive_gzip,archive_sha256 FROM public.operator_video_scouting_ultra_sources WHERE match_id=$1 AND imported_by=$2',
+        [id,user.id]
+      )).rows[0]
+      if (!row) return json({error: 'No protected original available.'},404)
+      const snapshot = recoverOriginal(id,Buffer.from(row.archive_gzip),row.archive_sha256)
+      return new Response(snapshot,{headers:{
+        'Cache-Control':'private, no-store', 'Content-Type':'application/json',
+        'Content-Disposition':'attachment; filename="original-'+id+'.json"',
+        'X-Content-Type-Options':'nosniff', 'X-Original-SHA256':sha(snapshot),
+      }})
+    } catch { return json({error:'Original unavailable or verification failed.'},409) }
+  }
+  const revision = action === 'preview-revision' || action === 'publish-revision'
+  if (!videoUuid.test(id) || !['preview', 'publish', 'preview-revision', 'publish-revision'].includes(action ?? ''))
     return json({ error: 'Choose a match and an action.' }, 400)
-  const write = action === 'publish'
+  const write = action === 'publish' || action === 'publish-revision'
   let r: ReturnType<typeof readReport>
   try {
     const payload = await jobBody(req, 6000000)
-    if (payload?.format === 'labvision-ultra/research-1.4') {
+    if (!revision && payload?.format === 'labvision-ultra/research-1.4') {
       try {
         return json(
           await importResearch(id, JSON.stringify(payload), write, req.headers.get('x-ultra-digest'))
@@ -101,6 +121,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       }
     }
     r = readReport(id, payload)
+    requireField(revision === (r.evidence?.delivery.protectedParent !== undefined), 'Choose the correct import action.')
+    if (revision) requireRevision(r)
     if (write && req.headers.get('x-ultra-digest') !== r.digest)
       throw new ImportError('Preview this file before publishing.')
   } catch (e) {
@@ -117,6 +139,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   let db
   try {
     db = await pgPool().connect()
+    const parent = revision ? requireRevision(r) : undefined
+    const expectedRevision = parent ? parent.revision + 1 : 1
+    let snapshot: string | undefined
     let archive: Buffer | undefined
     let measured: Awaited<ReturnType<typeof verifyRecording>>
     let verifiedKey: string | undefined
@@ -124,13 +149,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (r.evidence) {
       const current = (await db.query(target, [id, r.videoId, user.id])).rows[0]
       requireField(
-        current?.status === 'finished' && !current.has_scout,
+        current?.status === 'finished' && (revision ? current.has_scout : !current.has_scout),
         'Check the upload and existing scouts. No session was replaced.'
       )
+      if (revision) snapshot = await savedParent(db, r, user.id, false)
       verifiedKey = current.object_key
       measured = await verifyRecording(r, current)
       checkTarget(r, { ...current, ...measured }, measured?.predecessor)
       archive = await archive14(id, r.evidence, measured?.receipt)
+      if (revision) {
+        requireField(snapshot && measured?.predecessor, 'Verify the previous report and tracking.')
+        archive = preserveParent(id, archive, snapshot)
+      }
       if (write && measured) shotMap = await mapMeasurements(r, measured)
     }
     await db.query(write ? 'BEGIN' : 'BEGIN READ ONLY')
@@ -141,6 +171,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // inactive ones, so no status or calibration can change during the recheck.
     if (write && measured?.predecessor)
       await db.query('SELECT id FROM public.lab_vision_jobs WHERE video_id=$1 FOR UPDATE NOWAIT', [r.videoId])
+    if (revision) {
+      requireField(await savedParent(db, r, user.id, write) === snapshot, 'A different scout is now active.')
+    }
     const row = (await db.query(target, [id, r.videoId, user.id])).rows[0]
     if (r.evidence) {
       requireField(row && row.object_key === verifiedKey, 'The upload changed. Refresh first.')
@@ -148,7 +181,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     checkTarget(r, measured ? { ...row, ...measured } : row, measured?.predecessor)
     if (write) {
-      const saved = await db.query(insert, [
+      const saved = revision
+        ? await replaceParent(db, r, user.id, user.email ?? 'operator', snapshot!)
+        : await db.query(insert, [
         id,
         r.runId,
         JSON.stringify(r.document),
@@ -158,7 +193,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         user.email ?? 'operator',
         user.id,
       ])
-      if (saved.rows[0]?.revision !== 1)
+      if (saved.rows[0]?.revision !== expectedRevision)
         throw new ImportError('Another scout was saved. No report was replaced.')
       const copy = (
         await db.query(
@@ -167,7 +202,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         )
       ).rows[0]
       if (
-        copy?.revision !== 1 ||
+        copy?.revision !== expectedRevision ||
         copy.write_id !== r.runId ||
         !same(copy.players, r.players) ||
         !same(copy.document, JSON.parse(JSON.stringify(r.document)))
@@ -200,6 +235,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           ]
         )
         const stored = evidence.rows[0]
+        if (revision && stored)
+          requireField(recoverOriginal(id,Buffer.from(stored.archive_gzip),sum) === snapshot,
+            'Original readback failed. Nothing was changed.')
         requireField(
           stored?.freeze_sha256 === r.digest &&
             stored.archive_sha256 === sum &&
@@ -225,6 +263,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     return json({
       saved: write,
+      ...(parent ? { originalRevision: parent.revision, originalSHA256: parent.sessionSHA256, revision: expectedRevision } : {}),
       ...(r.evidence
         ? { version: '1.4', linkedMeasurements: !!measured, preserved: !!archive && write }
         : {}),

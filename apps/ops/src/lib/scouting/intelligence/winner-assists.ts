@@ -1,11 +1,15 @@
+import { protectedImport } from '../import-revision'
 import type { Facts } from './guide-facts'
 
 // Ultra 1.2–1.4 only publish after all winner candidates have a decision.
 // Only the original import can establish that a missing tag was declined.
 // Unlinked sessions and later edits must not be treated as reviewed negatives.
 export function reviewedUltraImport(document: unknown, revision?: number, writeId?: string | null) {
-  if (revision !== 1 || !writeId || !document || typeof document !== 'object') return false
+  if (!writeId || !document || typeof document !== 'object') return false
   const label = (document as { label?: unknown }).label
+  if (revision !== 1 && (!protectedImport(
+    (document as {setup?:{processedVideoId?:string}}).setup?.processedVideoId, revision
+  ) || typeof label !== 'string' || !label.startsWith('LabVision Ultra 1.4 / '))) return false
   return (
     typeof label === 'string' &&
     /^LabVision Ultra 1\.[234] \/ [0-9a-f-]{36}$/i.test(label) &&
