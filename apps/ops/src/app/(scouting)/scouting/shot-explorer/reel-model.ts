@@ -18,9 +18,13 @@ export type CameraPath = Pick<Camera, 'first' | 'finish' | 'center' | 'gap'>
 type Timing = Pick<Camera, 'first' | 'finish' | 'serve' | 'endingLimit'>
 export type Assets = { bytes: number; reviewModel?: string | null } & (
   | (Camera & { fullCourtOnly?: false; mask: string })
-  | (Timing & { fullCourtOnly: true })
+  // Legacy flag means the separate scoreboard package is absent.
+  | (Timing & { fullCourtOnly: true; labVision?: CameraPath; trackingUnavailable?: boolean })
 )
 export type Framing = 'follow' | 'wider' | 'full'
+export function needsVideoScan(data: Assets, framing: Framing) {
+  return framing !== 'full' && !!data.fullCourtOnly && !data.labVision && !data.trackingUnavailable
+}
 export type Edit = {
   from: number
   to: number

@@ -2,6 +2,7 @@ import { reviewModel } from './review-model'
 import { auth } from '@/lib/auth'
 import { canViewReports } from '@/lib/scouting-permissions'
 import { videoUuid } from '@/lib/scouting/match-video'
+import { savedLabCamera } from '../lab-tracking'
 import { reelSource } from '../frames'
 import { recording } from '../data'
 import { catalog, type Rally } from '../catalog'
@@ -62,7 +63,7 @@ export async function GET(req: Request) {
       }
     } catch {
       unavailable = 503
-      console.warn('Using full court because Reel assets could not be read', video, n)
+      console.warn('Could not read the saved Reel package', video, n)
     }
     if (!rallies) return denied(unavailable)
     if (!Number.isSafeInteger(record.bytes) || record.bytes <= 0 || !Number.isFinite(duration)) return denied(409)
@@ -73,8 +74,17 @@ export async function GET(req: Request) {
     const tail = limit(finish)
     if (finish <= serve || finish + tail > Math.floor(duration * fps) ||
         timed.items.some(hit => Math.round(hit.time * fps) >= finish + tail)) return denied(409)
-    return reply({ fullCourtOnly: true, first: serve - fps, serve, finish,
-      bytes: record.bytes, endingLimit: tail })
+    const timing = { fullCourtOnly: true, first: serve - fps, serve, finish,
+      bytes: record.bytes, endingLimit: tail } as const
+    // A confirmed absence permits video analysis. A failed read does not.
+    try {
+      const labVision = await savedLabCamera(key, timed, duration, record.players)
+      if (labVision) return reply({ ...timing, labVision })
+      if (unavailable !== 503) return reply(timing)
+    } catch {
+      console.warn('Could not verify LabVision tracking', video, n)
+    }
+    return reply({ ...timing, trackingUnavailable: true })
   } catch {
     return denied(503)
   }

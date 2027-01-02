@@ -7,6 +7,7 @@ import type { Quiz } from '../reel-quiz'
 import { type Edit, footageEnd, reelEnd, bounds, cameraCenter, endingLimit, preset, showResult, verifiedCamera } from '../reel-model'
 import { readRange } from '../reel-render'
 import { GET } from '../reel/route'
+import { savedLabCamera } from '../lab-tracking'
 const { auth, recording, reelSource } = vi.hoisted(() => ({
   auth: vi.fn(),
   recording: vi.fn(),
@@ -15,6 +16,7 @@ const { auth, recording, reelSource } = vi.hoisted(() => ({
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/auth', () => ({ auth }))
 vi.mock('../data', () => ({ recording }))
+vi.mock('../lab-tracking', () => ({ savedLabCamera: vi.fn(async () => null) }))
 vi.mock('../frames', () => ({ reelSource }))
 const setScores = [
   { a: 5, b: 7 },
@@ -268,6 +270,12 @@ it('uses only current rally times in full court when tracking is missing or stal
     expect(bounds(data, { point: { start: 0.5, end: 6 }, time: 3 } as Clip).low).toBe(0)
   }
   expect(load).not.toHaveBeenCalled()
+  reelSource.mockResolvedValue(null)
+  const labVision = { first: 15, finish: 180, center: Array(165).fill(700), gap: 0 }
+  vi.mocked(savedLabCamera).mockResolvedValueOnce(labVision)
+  expect((await (await GET(req)).json()).labVision).toEqual(labVision)
+  vi.mocked(savedLabCamera).mockRejectedValueOnce(Error('timeout'))
+  expect((await (await GET(req)).json()).trackingUnavailable).toBe(true)
   recording.mockResolvedValue({ ...record, document: { rallies: [] } })
   expect((await GET(req)).status).toBe(409)
 })

@@ -311,6 +311,7 @@ function Studio({
     ['player', 'Who hits next?'], ['smash', 'Smash recovery'], ['pressure', 'Pressure point'],
   ] as const
   const canPreview = ready && !issue && (!guess || !!quiz)
+  const savedCamera = data.fullCourtOnly ? data.labVision : data
   const videoOptions = (
     <>
       <small>Framing</small>
@@ -323,10 +324,13 @@ function Studio({
           </button>
         ))}
       </div>
+      {data.fullCourtOnly && data.labVision && edit.framing !== 'full' && (
+        <p role="status">Using saved LabVision tracking.</p>
+      )}
       {tracking.camera && <p role="status">Tracking the ball from this recording.</p>}
       {data.fullCourtOnly && <p>The separate scoreboard is unavailable for this rally.</p>}
-      {!data.fullCourtOnly && edit.framing !== 'full' && data.gap > 1 && (
-        <p role="status">Check the crop. Tracking is uncertain for {data.gap.toFixed(1)}s.</p>
+      {savedCamera && edit.framing !== 'full' && savedCamera.gap > 1 && (
+        <p role="status">Check the crop. Tracking is uncertain for {savedCamera.gap.toFixed(1)}s.</p>
       )}
       <small>Match info</small>
       <div className={s.options} role="group" aria-label="Match info">
@@ -695,7 +699,9 @@ function Studio({
           {tracking.failure && <>
             <p role="alert">{tracking.failure}</p>
             <div className={s.line}>
-              <button {...ghost} onClick={tracking.retry}>Retry tracking</button>
+              {!(data.fullCourtOnly && data.trackingUnavailable) && (
+                <button {...ghost} onClick={tracking.retry}>Retry tracking</button>
+              )}
               <button {...ghost} onClick={() => change({ framing: 'full' })}>Use full court</button>
             </div>
           </>}

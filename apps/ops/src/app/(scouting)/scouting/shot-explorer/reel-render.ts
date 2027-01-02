@@ -32,7 +32,7 @@ export function paint(
   const age = frame - edit.to
   frame = Math.min(edit.to - 1, frame)
   const score = edit.header === 'scoreboard' ? (showResult(data, frame) ? images.after : images.before) : null
-  const camera = data.fullCourtOnly ? edit.camera : data
+  const camera = data.fullCourtOnly ? data.labVision ?? edit.camera : data
   const shot = reelCamera(camera ? cameraCenter(camera, frame, edit.to) : 960,
     camera ? edit.framing : 'full', !!(edit.quiz || edit.sequence))
   ctx.fillStyle = ink
@@ -97,7 +97,7 @@ export async function encode(
     throw Error('This browser cannot encode video. Try desktop Chrome.')
   const mb = await import('mediabunny')
   signal.throwIfAborted()
-  if (data.fullCourtOnly && edit.framing !== 'full' && !edit.camera) throw Error('Wait for ball tracking before exporting.')
+  if (data.fullCourtOnly && edit.framing !== 'full' && (data.trackingUnavailable || (!data.labVision && !edit.camera))) throw Error('Wait for ball tracking before exporting.')
   const input = openRecording(mb, video, data.bytes, signal)
   const target = new mb.BufferTarget()
   const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target })
