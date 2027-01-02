@@ -394,3 +394,16 @@ it('rejects a mismatched preview and submits only the checked revision digest',a
  expect(fetch.mock.calls.map(c=>c[0])).toEqual([base+'preview-revision',base+'preview-revision',base+'publish-revision'])
  expect(new Headers(fetch.mock.calls[2][1]?.headers).get('X-Ultra-Digest')).toBe(preview.digest)
 })
+
+it('opens correction preview for an operator on a pinned legacy extension session without processedVideoId',async()=>{
+ const targets=(await import('../lab-vision/ultra/protected-targets.json')).default
+ const [matchId,{revision}]=Object.entries(targets)[0]
+ const context={players,meta:{duration:null,round:null,category:null,tournament:null,scheduled_at:null},avatars:{},pbp:[]}
+ const props={matchId,context,initialReport:{source:'video' as const,session:{...row,revision},canResume:false}}
+ vi.stubGlobal('fetch',vi.fn(async()=>Response.json({})))
+ const {rerender}=render(createElement(SavedScoutingReport,props))
+ await screen.findByText('1 observed points')
+ expect(screen.queryByRole('button',{name:'Publish correction'})).toBeNull()
+ rerender(createElement(SavedScoutingReport,{...props,canViewCoverage:true,canShare:true}))
+ expect(await screen.findByRole('button',{name:'Publish correction'})).toBeTruthy()
+})

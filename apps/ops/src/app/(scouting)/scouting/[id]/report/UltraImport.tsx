@@ -31,9 +31,12 @@ export function ProtectedReportActions({ matchId, revision, videoId }: {
   videoId?: string | null
 }) {
   const parent = Object.hasOwn(targets, matchId) ? targets[matchId as keyof typeof targets] : undefined
-  if (!parent || parent.videoId !== videoId) return null
+  // The five legacy extension sessions predate processedVideoId. Their exact
+  // revision identifies the preview button. The API still verifies the full
+  // saved row and recording before preview and again inside the write lock.
+  if (!parent || (videoId != null && parent.videoId !== videoId)) return null
   if (revision === parent.revision) return <UltraImport key={matchId} matchId={matchId} parent={parent} />
-  if (revision < parent.revision + 1) return null
+  if (videoId !== parent.videoId || revision < parent.revision + 1) return null
   return (
     <form method="post" action={'/api/internal/lab-vision/ultra/' + matchId + '?action=download-original'}>
       <Button variant="default" size="sm" type="submit">Download original</Button>
