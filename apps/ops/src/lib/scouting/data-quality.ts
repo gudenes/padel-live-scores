@@ -43,6 +43,11 @@ export function scoredAgreement(row: QualityRow) {
 
 type CoverageInput = { points: number; rows: QualityRow[] }
 export function qualitySummary(coverage: CoverageInput, review?: ReviewEvidence | null) {
+  return calculateQuality(coverage, review, false, true)
+}
+
+// Keep signed core-v2 receipts on their original full-sequence calculation.
+export function priorCoreQuality(coverage: CoverageInput, review?: ReviewEvidence | null) {
   return calculateQuality(coverage, review, false)
 }
 
@@ -51,13 +56,15 @@ export function originalReceiptQuality(coverage: CoverageInput, review?: ReviewE
   return calculateQuality(coverage, review, true)
 }
 
-function calculateQuality(coverage: CoverageInput, review: ReviewEvidence | null | undefined, historical: boolean) {
+function calculateQuality(coverage: CoverageInput, review: ReviewEvidence | null | undefined, historical: boolean, weighted = false) {
   const frozen = review?.source === 'ultra14' ? review.coverage : undefined
   const fields = coverage.points ? meanRate(coverage.rows) : null
   const matched = frozen && frozen.total === coverage.points && frozen.total > 0
   const complete = matched ? frozen.review?.completePoints ?? frozen.unflagged : null
   const denominator = coverage.points + (frozen?.review?.scoreGap?.maximum ?? 0)
-  const clean = complete === null ? null : 100 * complete / denominator
+  const credits = weighted && matched ? frozen.review?.credits ?? [] : []
+  const extra = credits.reduce((sum, p) => sum + p.supported / (p.supported + 1), 0)
+  const clean = complete === null ? null : 100 * (complete + extra) / denominator
   const checks = matched ? review?.sample ?? [] : []
   const agreement = meanRate(historical ? checks : checks.filter(scoredAgreement))
   const winners = checks.find(r => r.label === 'Winning pair')?.total

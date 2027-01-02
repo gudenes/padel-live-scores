@@ -128,7 +128,20 @@ export function compile(input) {
       'Invalid timing'
     )
     previousEnd = p.end
-    if (cut?.after === index) {
+    if (cut?.after === index && cut.maximum === 1) {
+      const prior = match(doc)
+      need(prior.server === 3 && prior.near === 'a' && prior.score.phase === 'playing' &&
+        same(prior.score.sets, [{ a: 6, b: 3 }, { a: 0, b: 0 }]) &&
+        same(prior.score.currentGame, { a: 'Adv', b: 40 }) && prior.score.advantageReturns === 1 &&
+        p.server === 1 && p.near === 'b', 'Unverified broadcast boundary')
+      setup.adjustments.push({
+        type: 'score-correction', afterId: doc.rallies.at(-1).id, at: iso(cut.time), videoTime: cut.time,
+        score: { completed: [{ a: 6, b: 3 }], games: { a: 1, b: 0 }, points: { a: 0, b: 0 },
+          server: 1, near: 'b', advantageReturns: 0 },
+      })
+      // A score correction seeds games and server. End changes are separate events.
+      setup.adjustments.push({type: 'ends', afterId: doc.rallies.at(-1).id, at: iso(cut.time), videoTime: cut.time})
+    } else if (cut?.after === index) {
       const prior = match(doc)
       need(prior.server === 2 && prior.near === 'a' && prior.score.phase === 'playing' &&
         same(prior.score.sets, [{ a: 7, b: 6 }, { a: 4, b: 3 }]) &&

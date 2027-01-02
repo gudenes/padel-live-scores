@@ -44,9 +44,53 @@ const madrid = {
     {n: 111, start: 4132, end: 4142.83, server: 3, player: 1, shot: 'return', count: 8},
   ],
 }
+const italy = {
+  id: '9b9014bf-4475-4ff6-b698-59c8cacabe78',
+  blind: '547621184bb1d1cf1bc0f4825aaeb44612927113fdec30b8bb88ef9fbaf5d284',
+  source: '12196dacbf5f070e725f08a1ef4c3ae68b4fcdc384cb265571c7617266be7045',
+  delivery: '12196dacbf5f070e725f08a1ef4c3ae68b4fcdc384cb265571c7617266be7045',
+  total: 97,
+  gaps: [
+    {n: 17, start: 667.1333, end: 673.2667, server: 2, player: 0, shot: 'return', count: 9},
+    {n: 24, start: 822.1333, end: 826.5333, server: 1, player: 0, shot: 'bajada', count: 5},
+    {n: 34, start: 1164.6333, end: 1170.9, server: 3, player: 1, shot: 'return', count: 6},
+    {n: 70, start: 2263.2667, end: 2264.9667, server: 2, player: 1, shot: 'return', count: 2},
+    {n: 82, start: 2605.4333, end: 2612.4, server: 3, player: 1, shot: 'return', count: 5},
+  ],
+}
+const rotterdam = {
+  id: 'a38ca642-a88c-4bf8-8f6c-de80f0b81bb8',
+  blind: '8cbe847d7230fde541f723c08bc56642ea95ed67aef620a3699882c4e22e4ce2',
+  source: '7c00874c267c54266114e38abdff8b5306748dead04b8e6320e0443e9217bc37',
+  delivery: '7c00874c267c54266114e38abdff8b5306748dead04b8e6320e0443e9217bc37',
+  total: 114,
+  prefix: 70, point: 71, linkedSupplement: true,
+  gaps: [
+    {n: 21, start: 779.93, end: 789.43, server: 0, player: 3, shot: 'return', count: 6},
+    {n: 28, start: 1068.1, end: 1085.4, server: 1, player: 3, shot: 'return', count: 12},
+    {n: 74, start: 2803.27, end: 2808.1, server: 1, player: 2, shot: 'return', count: 4},
+    {n: 84, start: 3115.67, end: 3118.53, server: 0, player: 2, shot: 'return', count: 4},
+    {n: 96, start: 3418.63, end: 3431.5, server: 3, player: 0, shot: 'return', count: 9},
+    {n: 101, start: 3641.93, end: 3645.37, server: 1, player: 0, shot: 'smash', count: 3},
+    {n: 106, start: 3788.77, end: 3806.37, server: 2, player: 1, shot: 'return', count: 16},
+    {n: 112, start: 4068.0, end: 4086.37, server: 0, player: 3, shot: 'return', count: 15},
+  ],
+}
+const recovered = {after: 70, cut: [81416, 81417], before: [0, 0, 'Adv', 40], afterScore: [1, 0, 0, 0], missing: [1], alternateSHA256: 'cc39bb45ed0219aa5bc676ae83f7c89a1204fb4ad3f9d28990bba2b55c72bc4b'}
 const reviewedCut = {after: 124, cut: [137581, 137582], before: [4, 3, 40, 30], afterScore: [5, 3, 15, 0], missing: [2, 4, 6, 7], alternateSHA256: '35ca32cfbbdc096659ef9eef00f9dfd891031653d6a74c3bf9ada1bce109126b'}
 export function broadcastGap(chart) {
   const marker = chart.officeReview?.broadcastGap
+  if (continuation(chart) === rotterdam) {
+    if (chart.rule !== 'star-point' || chart.source?.sha256 !== rotterdam.source ||
+        chart.purpose !== 'first-report' || chart.fullCoverage !== false ||
+        chart.officeReview.agreementPolicy !== 'core-v2' || chart.officeReview.qualityPolicy !== 'weighted-v2' ||
+        !marker || Object.keys(marker).length !== Object.keys(recovered).length ||
+        !Object.entries(recovered).every(([key, value]) => JSON.stringify(marker[key]) === JSON.stringify(value)) ||
+        chart.points[69]?.end !== 2709 || chart.points[70]?.start !== 2747.83 ||
+        !chart.windows?.some(w => w.checked && w.gap && w.start <= 2713.9 && w.end > 2713.9))
+      throw Error('Unverified broadcast score change')
+    return { after: 70, maximum: 1, time: 2713.9 }
+  }
   const bound = continuation(chart) === madrid
   if (!bound && marker === undefined) return null
   if (!bound || chart.rule !== 'star-point' || chart.source?.sha256 !== madrid.source ||
@@ -60,6 +104,7 @@ export function broadcastGap(chart) {
   return { after: 124, maximum: 7, time: 4586.066667 }
 }
 const cases = [
+  rotterdam,
   madrid,
   buenosAires,
   {
@@ -148,6 +193,7 @@ const cases = [
 // hidden contacts, not appended observations. Keep ordinary lineage checks.
 const mexicoFinish = [[1899.8, 3, 'serve'], [1900.8, 0, 'return'], [1901.69, 3, 'volley'], [1902.6, 0, 'groundstroke'], [1903.9, 3, 'groundstroke'], [1904.8, 1, 'volley'], [1905.39, 3, 'volley'], [1926.7, 0, 'smash'], [1929.3, 2, 'wall'], [1932.5, 1, 'volley']]
 const visible = [
+  italy,
   {
     id: 'fae145a3-b7c1-4f77-acbc-74b690da12ab',
     blind: '11128c5ed6ca5f14eccabf00284bcd8d5d7492ee484125b3a65c3757c419b2ca',
@@ -312,6 +358,12 @@ export function reviewedBreaks(chart, p, n) {
 // No hidden prefix can shorten the visible rally, change the server or move the end.
 export function checkVisiblePrefix(chart, original) {
   const extension = continuation(chart)
+  if (extension === rotterdam) {
+    return !!broadcastGap(chart) && untimedFault(chart, chart.points[28], 29) &&
+      original.points.length === 70 && original.points.every((p, i) =>
+        p.winner === chart.points[i].winner && p.server === chart.points[i].server) &&
+      rotterdam.gaps.every(g => hiddenOpening(chart, chart.points[g.n - 1], g.n))
+  }
   if (extension === madrid) {
     const tail = original.partialLedger
     if (!broadcastGap(chart) || !matchesContinuationOrder(chart, tail) || original.points.length !== 124) return false
@@ -374,6 +426,14 @@ export function checkVisiblePrefix(chart, original) {
   }
   const match = visibleArchive(chart)
   if (!match) return true
+  if (match === italy) {
+    // The reviewed child also corrects contact counts, so the signed final
+    // chart and its decisions, not a fixed offset, establish visible contacts.
+    return original.points.length === 97 && untimedFault(chart, chart.points[25], 26) &&
+      italy.gaps.every(({ n }) => hiddenOpening(chart, chart.points[n - 1], n) &&
+        original.points[n - 1].server === chart.points[n - 1].server &&
+        original.points[n - 1].winner === chart.points[n - 1].winner)
+  }
   if (match.interruption) {
     const {n, omitted, hits} = match.interruption
     const before = original.points[n - 1], p = chart.points[n - 1]
@@ -404,6 +464,11 @@ export function continuation(chart) {
   return cases.find(c => chart.version === '1.4' && chart.matchId === c.id &&
     chart.officeReview?.blind === c.blind && chart.points.length === c.total)
 }
+export function reviewedOpportunities(chart) {
+  if (visibleArchive(chart) !== italy || chart.source?.sha256 !== italy.source) return null
+  return { serves: italy.gaps.map(g => g.n), returns: [24] }
+}
+
 export function hiddenOpening(chart, p, n) {
   const match = continuation(chart) ?? visibleArchive(chart)
   const gap = match?.gaps?.find(g => g.n === n)
@@ -414,7 +479,8 @@ export function hiddenOpening(chart, p, n) {
     (gap.count && (p.contacts.length !== gap.count || p.end !== gap.end))))) return false
   const reply = gap?.shot === 'return'
   if (p.opening && (!reply || !Object.keys(p.opening).every(k =>
-    ['returnSide', 'returnType', 'returnDirection', 'returnTechnique'].includes(k)))) return false
+    (['returnSide', 'returnType', 'returnDirection', 'returnTechnique'].includes(k) ||
+      (match === rotterdam && k === 'returnGlass' && p.opening[k] === (n === 74 ? 'after' : 'before')))))) return false
   const timing = gap?.faultAt !== undefined
     ? p.firstFault === gap.faultAt && p.start === gap.faultAt && !p.lets?.length
     : p.firstFault == null && (gap?.letAt !== undefined
@@ -441,6 +507,10 @@ export function hiddenOpening(chart, p, n) {
 // Verify the original and the reviewed copy in place, without sorting or renumbering.
 export function matchesContinuationOrder(chart, tail) {
   const match = continuation(chart)
+  if (match === rotterdam) {
+    return tail?.points?.length === 44 && tail.points[30].afterObserved === 100 &&
+      tail.points.every((p, i) => p.end === chart.points[i + 70]?.end)
+  }
   if (match === madrid) {
     return tail?.matchId === madrid.id && tail.sourceSha256 === madrid.source &&
       tail.nativePointCount === 124 && tail.interruption?.lastFrame === 137581 &&
@@ -471,6 +541,15 @@ export function matchesContinuationOrder(chart, tail) {
 
 // A repeated diagonal establishes the second delivery, without timing the hidden fault.
 export function untimedFault(chart, p, n) {
+  const pilot = visibleArchive(chart) === italy ? italy : continuation(chart) === rotterdam ? rotterdam : null
+  if (pilot) return n === (pilot === italy ? 26 : 29) && p?.start === (pilot === italy ? 872.3333 : 1107.23) &&
+    chart.purpose === 'first-report' && chart.source?.sha256 === pilot.source && chart.fullCoverage === false &&
+    chart.officeReview.qualityPolicy === 'weighted-v2' && chart.officeReview.partial.includes(n) &&
+    !p.lets?.length && p.firstFault == null && p.firstFaultTimeMissing === true &&
+    typeof p.hiddenFirstFault === 'string' && p.hiddenFirstFault.length >= 20 &&
+    p.incomplete === true && p.reviewed === true && p.ending?.checked === true && p.server === 1 &&
+    p.contacts[0]?.player === p.server && p.contacts[0].shot === 'serve' && p.contacts[0].t === p.start &&
+    p.contacts[1]?.shot === 'return'
   // Brussels P35 has an upper bound from the net, not an observed first impact.
   const brussels = n === 35 && chart.matchId === 'dba737fa-3f6b-4b0f-b4f1-38061600e589' && continuation(chart)
   if (brussels) return chart.source?.sha256 === brussels.delivery && chart.purpose === 'first-report' &&
