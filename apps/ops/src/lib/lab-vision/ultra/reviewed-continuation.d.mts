@@ -1,6 +1,6 @@
 export function continuation(chart: unknown): undefined | {
   id: string; blind: string; source: string; delivery: string; prefix: number; total: number; point: number; start?: number
-  linkedSupplement?: boolean; scoreGap?: boolean; insertion?: number; archive?: 'laterObservations' | 'observationLedger'; linked?: boolean; embedded?: boolean; gaps?: { n: number; server: number }[]
+  externalCut?: boolean; linkedSupplement?: boolean; scoreGap?: boolean; insertion?: number; archive?: 'laterObservations' | 'observationLedger'; linked?: boolean; embedded?: boolean; gaps?: { n: number; server: number }[]
 }
 export function reviewedOpportunities(chart: unknown): {serves: number[]; returns: number[]} | null
 export function hiddenOpening(chart: unknown, p: unknown, n: number): boolean

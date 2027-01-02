@@ -233,7 +233,9 @@ export function replay(doc) {
             winningTeam = e.outcome === 'winner' ? teamOf(e.player) : teamOf(e.player) === 'a' ? 'b' : 'a';
         }
         else if (e.kind === 'net_post') {
-            if (!player(e.violationBy) || !player(e.lastContact?.player) || teamOf(e.violationBy) === teamOf(e.lastContact.player))
+            if (!player(e.violationBy) || !player(e.lastContact?.player) ||
+                (e.postAfterOwnShot === true ? e.violationBy !== e.lastContact.player || e.lastContact.shot !== 'smash' :
+                    teamOf(e.violationBy) === teamOf(e.lastContact.player)))
                 throw Error('Check the reviewed net-post ruling.');
             // No stroke, assist, winner or personal error is created for the infringement.
             winningTeam = teamOf(e.violationBy) === 'a' ? 'b' : 'a';

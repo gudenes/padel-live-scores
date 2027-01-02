@@ -77,6 +77,19 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
         partialLedger?: Tail & { observations?: Tail; sha256: string; afterPoint: number; separatePoints: number; separateContacts: number }
       }
       let tail = london || extension.embedded ? stored.continuation : stored.separateObservations
+      if (extension.externalCut) {
+        const archive = chart.officeReview.externalLedger
+        requireProof(archive && remaining > 0 &&
+          hash(archive.manifest) === '99413468130c4edd0abb1838f8dce616b72a0ea193d664261f4ab84139b3de90')
+        const raw = gunzipSync(Buffer.from(archive.chart, 'base64'), { maxOutputLength: Math.min(3_000_000, remaining) })
+        remaining -= raw.length
+        const manifest = JSON.parse(archive.manifest)
+        requireProof(hash(raw) === '8ea614eaf07cc9e4d1f898ee01052d7e6ea0f762d58bfe124e9e58ce61720656' &&
+          manifest.nativeDigest === extension.blind && manifest.matchId === chart.matchId)
+        const ledger = JSON.parse(raw.toString())
+        requireProof(same(ledger.players, chart.players) && ledger.runId === manifest.runId)
+        tail = ledger
+      }
       if (extension.linkedSupplement) {
         const archive = chart.officeReview.externalLedger
         requireProof(archive && remaining > 0)
