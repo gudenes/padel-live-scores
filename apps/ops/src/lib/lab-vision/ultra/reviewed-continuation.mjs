@@ -1,6 +1,33 @@
 // These blind freezes already contain the later, numbered observations.
 // A replay can start on the first *visible* shot, never on a fabricated serve.
+// The Buenos Aires broadcast skips one live point. Bind the only replay
+// observation to the original archive, never renumber the frozen ledger.
+const buenosAires = {
+  id: '524abe0d-77d2-4678-8d28-d4d3bc310248',
+  blind: 'a763b5dff3a110b4f52894770b59e08e23cd8c815cf356dcd3bee54f80f01e0a',
+  source: 'df12e1147731928f6ff47730293c00da481c8e818227e3544b4c21596ccc9a8e',
+  delivery: 'df12e1147731928f6ff47730293c00da481c8e818227e3544b4c21596ccc9a8e',
+  prefix: 11, total: 110, point: 12, insertion: 67,
+  gaps: [
+    {n: 12, start: 628.4667, end: 639.23, server: 1, player: 2, shot: 'return', count: 9},
+    {n: 18, start: 902.5667, end: 909.33, server: 3, player: 1, shot: 'return', count: 4, faultAt: 892.7},
+    {n: 19, start: 921.1, end: 932.67, server: 3, player: 0, shot: 'return', count: 7},
+    {n: 28, start: 1244.4333, end: 1269.77, server: 0, player: 3, shot: 'return', count: 17},
+    {n: 38, start: 1731.4667, end: 1733.03, server: 1, player: 1, shot: 'volley', count: 1},
+    {n: 47, start: 2139.5667, end: 2141.63, server: 0, player: 3, shot: 'return', count: 2},
+    {n: 59, start: 2517.2333, end: 2523.77, server: 0, player: 3, shot: 'groundstroke', count: 4},
+    {n: 63, start: 2588.6667, end: 2609.4, server: 0, player: 3, shot: 'lob', count: 17},
+    {n: 67, start: 2757.3, end: 2762.9, server: 3, player: 2, shot: 'drop', count: 1},
+    {n: 69, start: 2805.0333, end: 2809.6, server: 3, player: 1, shot: 'return', count: 4},
+    {n: 82, start: 3221.3667, end: 3232.43, server: 2, player: 0, shot: 'return', count: 6},
+    {n: 90, start: 3548.6, end: 3557.47, server: 0, player: 3, shot: 'return', count: 9},
+    {n: 96, start: 3740.4333, end: 3761.93, server: 3, player: 1, shot: 'return', count: 15},
+    {n: 110, start: 4204.4333, end: 4211.67, server: 2, player: 1, shot: 'return', count: 4},
+  ],
+  replay: { n: 67, from: 0, hits: [[2757.3, 2, 'drop']] },
+}
 const cases = [
+  buenosAires,
   {
     id: 'dba737fa-3f6b-4b0f-b4f1-38061600e589',
     blind: '88dfa827bbab0dd635ddf31e2f60410edab61281705702e949a927a66de041a0',
@@ -222,14 +249,14 @@ function replayMatches(match, chart, p, n) {
 }
 
 export function replayObservation(chart, point, index) {
-  const match = visibleArchive(chart)
+  const match = visibleArchive(chart) ?? continuation(chart)
   return match?.replay?.n === point && chart.source?.sha256 === match.delivery && index >= match.replay.from
 }
 
 // A missing exchange is a break in the shot sequence, never a new contact.
 // Require the full visible sequence on both sides, down to the player and clock.
 export function reviewedBreaks(chart, p, n) {
-  const match = visibleArchive(chart)
+  const match = visibleArchive(chart) ?? continuation(chart)
   if (!replayMatches(match, chart, p, n)) return null
   const rule = match?.interruption
   if (!rule || rule.n !== n) return p.missingExchanges === undefined ? [] : null
@@ -251,6 +278,27 @@ export function reviewedBreaks(chart, p, n) {
 // No hidden prefix can shorten the visible rally, change the server or move the end.
 export function checkVisiblePrefix(chart, original) {
   const extension = continuation(chart)
+  if (extension === buenosAires) {
+    const ledger = original.partialLedger
+    const tail = ledger?.observations
+    if (ledger?.sha256 !== 'bef556fc39a407f43767eed41694ce5b906fee161005c1efb9a075d97b7ba4d6' ||
+        ledger.nativeThroughPoint !== 11 || ledger.additionalObservations !== 98 || ledger.additionalHits !== 987 ||
+        original.points.length !== 11 || !matchesContinuationOrder(chart, tail)) return false
+    const recorded = [...original.points, ...tail.points]
+    return extension.gaps.every(({ n }) => hiddenOpening(chart, chart.points[n - 1], n)) &&
+      recorded.every((before, index) => {
+        const n = index + (index < 66 ? 1 : 2)
+        const p = chart.points[n - 1]
+        if (p?.end !== before.end || p.near !== before.near || p.winner !== before.winner) return false
+        if (n <= 11) return true // reviewed prefix corrections are bound by the signed revision
+        const old = before.contacts
+        if (n === 28 && (old[0]?.shot !== 'serve' || old[0].t !== 1243.3333 || old[0].player !== 0)) return false
+        const hits = n === 28 ? old.slice(1) : old
+        return p.outcome === before.outcome && p.contacts.length === hits.length &&
+          p.contacts.every((h, j) => h.t === hits[j].t && h.player === hits[j].player &&
+            h.shot === hits[j].shot && !h.replayOnly)
+      })
+  }
   if (extension?.archive) {
     const tail = original[extension.archive]
     if (!matchesContinuationOrder(chart, tail) || original.points.length !== extension.prefix) return false
@@ -327,7 +375,10 @@ export function hiddenOpening(chart, p, n) {
     chart.purpose === 'first-report' && p.incomplete === true && p.reviewed === true &&
     !p.unresolved && !p.ending?.unresolved && p.ending?.checked === true &&
     Number.isInteger(p.server) && first.t === (gap?.start ?? match.start) &&
-    (p.contacts?.length >= 2 || (match.interruption != null && gap?.count === 1 &&
+    (p.contacts?.length >= 2 || (match === buenosAires && (n === 38 || n === 67) &&
+      p.outcome === 'winner' && p.assistBy == null && p.forcedBy == null &&
+      (n === 38 ? p.winner === 'a' && !first.replayOnly : p.winner === 'b' && first.side === 'forehand')) ||
+       (match.interruption != null && gap?.count === 1 &&
       reply && p.outcome === 'unforced' && p.returnFailure === 'net' && p.assistBy == null)) &&
     (!match.numbered || (p.contacts.length === 8 && p.contacts[0].shot === 'volley' &&
       p.contacts[0].player === 2 && p.end === 1375.93 && p.observationNumber === n)) &&
@@ -341,6 +392,13 @@ export function hiddenOpening(chart, p, n) {
 // Verify the original and the reviewed copy in place, without sorting or renumbering.
 export function matchesContinuationOrder(chart, tail) {
   const match = continuation(chart)
+  if (match === buenosAires) {
+    return tail?.matchId === match.id && tail.source?.sha256 === match.source &&
+      tail.firstPoint === 12 && Array.isArray(tail.points) && tail.points.length === 98 &&
+      tail.points.reduce((count, p) => count + p.contacts.length, 0) === 987 &&
+      tail.points[54].end < 2757.3 && tail.points[55].start === 2768.2 &&
+      tail.points[55].outcome === 'double_fault' && chart.points[67]?.outcome === 'double_fault'
+  }
   if (!match || !Array.isArray(tail?.points) || tail.points.length !== match.total - match.prefix) return false
   if (match.archive) {
     return tail.points.every((p, i) => p?.sequenceNumber === match.point + i &&

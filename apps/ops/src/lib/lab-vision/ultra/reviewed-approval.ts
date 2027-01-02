@@ -74,9 +74,10 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
       const stored = prior as ReviewedChart & {
         laterObservations?: Tail
         continuation?: Tail; separateObservations?: Tail
-        partialLedger?: { sha256: string; afterPoint: number; separatePoints: number; separateContacts: number }
+        partialLedger?: { observations?: Tail; sha256: string; afterPoint: number; separatePoints: number; separateContacts: number }
       }
       let tail = london || extension.embedded ? stored.continuation : stored.separateObservations
+      if (extension.insertion) tail = stored.partialLedger?.observations
       if (extension.archive) tail = stored[extension.archive]
       if (extension.linked) {
         // The signed blind chart authenticates the manifest, which binds the separate observations.
@@ -99,8 +100,9 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
         chart.source.sha256 === extension.delivery)
       const recorded: Tail['points'] = [...prior.points, ...tail.points]
       for (const [i, old] of recorded.entries()) {
-        const point = chart.points[i]
-        requireProof(point.server === (old.server ?? old.serviceTurn ?? extension.gaps?.find(g => g.n === i + 1)?.server) &&
+        const n = extension.insertion && i + 1 >= extension.insertion ? i + 2 : i + 1
+        const point = chart.points[n - 1]
+        requireProof(point.server === (old.server ?? old.serviceTurn ?? extension.gaps?.find(g => g.n === n)?.server) &&
           (london && i === 100 ? old.winner === null && point.winner === 'a' : old.winner === point.winner))
       }
       continue
