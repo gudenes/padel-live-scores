@@ -72,7 +72,7 @@ type Coverage = ReturnType<typeof scoutingCoverage>
 type ReviewState = ReviewEvidence | 'loading' | 'stale' | 'error' | null
 
 const verdicts = { high: 'High quality', fair: 'Fair quality', low: 'Low quality' } as const
-const formula = 'Complete points, field coverage and sample agreement each count for one third. The score rounds down. Agreement comes from a sample. Open How to read for the color scale.'
+const formula = 'Data Quality v2 averages weighted point coverage, field coverage and sample agreement with equal weights. The score rounds down. Agreement comes from a sample. Open How to read for the color scale.'
 
 const asRate = (value: number | null) => value === null ? '—' : qualityPercent({ label: '', known: value, total: 100 })
 
@@ -227,6 +227,7 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
   const affected = new Set(gaps.flatMap(row => row.gaps.map(p => p.id))).size
   const pending = evidence === 'loading'
   const cut = frozen?.review?.scoreGap
+  const credits = frozen?.review?.credits ?? []
   const possible = coverage.points + (cut?.maximum ?? 0)
   const { score, complete, clean, fields, agreement, reason } = qualitySummary(coverage, review)
   const fieldsCount = coverage.rows.filter(row => row.total > 0).length
@@ -245,8 +246,8 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
       ) : evidence === 'stale' ? <p role="status">The report changed. Refresh the server copy to see the latest figures.</p>
         : review?.source === 'edited' ? <p>The original review applies to an earlier revision of this scout.</p>
         : frozen && reason && <p>{reason}</p>}
-      {cut && <p role="note">Broadcast gap after recorded point {cut.after}. The score moves from 4–3, 40–30 to 5–3, 15–0.
-        The report counts {coverage.points} timed outcomes. Quality allows for up to {cut.maximum} missing points.
+      {cut && <p role="note">Broadcast gap after recorded point {cut.after}. {cut.maximum === 1 ? 'The alternate recording confirms the game at 1–0 in set two.' : 'The score moves from 4–3, 40–30 to 5–3, 15–0.'}
+        The report counts {coverage.points} timed outcomes. {cut.maximum === 1 ? 'One missing point counts toward the score only.' : 'Quality allows for up to ' + cut.maximum + ' missing points.'}
         No player statistics or movement are attributed to the gap. Movement is available only for verified segments.</p>}
       {pending ? (
         <div className={styles.loading} role="status" aria-label="Loading data quality">
@@ -254,10 +255,11 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
         </div>
       ) : (
         <div className={styles.factors}>
-          <Factor label={frozen ? 'Complete points' : 'Point records'}
-            caption={frozen && complete !== null ? complete + ' of ' + possible + (cut ? ' possible points' : ' points') : coverage.points + (coverage.points === 1 ? ' point recorded' : ' points recorded')}
+          <Factor label={frozen ? (credits.length ? 'Weighted point coverage' : 'Complete points') : 'Point records'}
+            caption={frozen && complete !== null ? credits.length ? complete + ' complete · ' + credits.length + ' partial credits' : complete + ' of ' + possible + (cut ? ' possible points' : ' points') : coverage.points + (coverage.points === 1 ? ' point recorded' : ' points recorded')}
             value={clean}>
             {frozen && <>
+              <p><b>Data Quality v2</b> · {complete} of {possible} full sequences.</p>
               <p>Complete points have a timed outcome, recorded play from start to finish and no open flags. A partially visible point keeps its result.</p>
               <dl className={styles.facts}>
                 <div><dt>Timed outcomes</dt><dd>{frozen.rows[0].known} / {possible}</dd></div>
@@ -266,7 +268,13 @@ export function QualityBreakdown({ coverage, matchId, evidence, retry, ultraVers
                 <div><dt>Open endings</dt><dd>{frozen.review?.openEndings ?? frozen.disputed}</dd></div>
               </dl>
               {coverage.partialPoints.length > 0 && <>
-                <p>Each partial point reduces completeness once.{!!frozen.review?.obscuredServes.length && ' Obscured serve directions also reduce field coverage.'}</p>
+                <p>A single documented missing serve or first fault earns proportional credit. Other gaps receive zero sequence credit.{!!frozen.review?.obscuredServes.length && ' Obscured serve directions also reduce field coverage.'}</p>
+                {credits.length > 0 && <details>
+                  <summary>Partial credit · {credits.length} {credits.length === 1 ? 'point' : 'points'}</summary>
+                  <p>Divide supported contacts by that count plus one. An estimated strike adds no observed shot. Full rally metrics still exclude partial points.</p>
+                  <dl className={styles.facts}>{credits.map(c => <div key={c.number}><dt>P{c.number} · {c.kind === 'fault' ? 'First fault' : 'Serve'}</dt>
+                    <dd>{c.supported} / {c.supported + 1} · {qualityPercent({label: '', known: c.supported, total: c.supported + 1})}</dd></div>)}</dl>
+                </details>}
                 <PointLinks points={coverage.partialPoints} matchId={matchId} video={review?.video} label="Partial point" />
               </>}
             </>}

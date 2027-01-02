@@ -1,6 +1,6 @@
-import { broadcastGap } from '../lab-vision/ultra/reviewed-continuation.mjs'
+import { broadcastGap, reviewedOpportunities } from '../lab-vision/ultra/reviewed-continuation.mjs'
 import { intervalSeconds, recordingCoverage, shotCoverage, type ReviewWindow } from './coverage-detail'
-type Hit = { t: number; player: number; side?: string | null; shot: string }
+type Hit = { replayOnly?: boolean; liveTimeMissing?: boolean; unresolved?: boolean; pending?: boolean; t: number; player: number; side?: string | null; shot: string }
 type Point = {
   start: number
   end: number
@@ -9,11 +9,37 @@ type Point = {
   contacts: Hit[]
   opening?: { servePlacement?: string; returnDirection?: string }
   incomplete?: boolean
+  missingOpening?: string
+  missingExchanges?: unknown[]
+  firstFaultTimeMissing?: boolean
+  hiddenFirstFault?: string
+  firstFault?: number
+  reason?: string
+  attemptReview?: unknown
   unresolved?: boolean
   ending?: { unresolved?: boolean }
 }
 type Chart = { windows?: ReviewWindow[]; source: { duration: number }; fullCoverage: boolean; points: Point[] }
 const time = (t: number) => Number.isFinite(t) && t >= 0
+
+// Only a single, documented service gap qualifies. A timing placeholder is
+// never a supported contact. No fields or per-rally statistics are imputed.
+function serviceCredit(p: Point, obscured: boolean, number: number) {
+  if (!p.incomplete || p.unresolved || p.ending?.unresolved || p.missingExchanges?.length ||
+      p.attemptReview || !p.contacts.length) return
+  const hits = p.contacts
+  const serve = hits[0].shot === 'serve'
+  const reply = hits[serve ? 1 : 0]
+  if (reply?.shot !== 'return' || hits.slice(serve ? 2 : 1).some(h => ['serve','return'].includes(h.shot))) return
+  // One legacy reviewed chart uses this explicit note for a first-fault boundary.
+  const fault = !!p.hiddenFirstFault || p.firstFaultTimeMissing === true ||
+    (p.firstFault != null && p.reason?.startsWith('First attempt obscured. Second serve visible.') === true)
+  if (fault ? (!serve || obscured || !!p.missingOpening) :
+      serve ? (!obscured || !!p.missingOpening) : (obscured || !p.missingOpening?.trim())) return
+  const supported = obscured ? hits.slice(1) : hits
+  if (supported.some(h => h.liveTimeMissing || h.replayOnly || h.pending || h.unresolved)) return
+  return { number, supported: supported.length, kind: fault ? 'fault' : 'serve' }
+}
 
 // Same denominators and point eligibility as review_coverage.py · chart_counts.
 // Count observed serves and returns, never a presumed pair for each point.
@@ -24,6 +50,9 @@ export function ultraCoverage(chart: Chart, held: number[], decisions?: {
   const { points, fullCoverage: full } = chart
   const duration = chart.source.duration
   const cut = broadcastGap(chart)
+  // Some reviews independently establish both opening opportunities even
+  // where the live contacts are absent. Keep these in their field denominators.
+  const openings = reviewedOpportunities(chart)
   const flags = new Set(held)
   if (!points.length || !time(duration) || !duration || typeof full !== 'boolean' ||
     held.some(n => !Number.isInteger(n) || n < 1 || n > points.length)) throw Error('Invalid coverage input')
@@ -35,6 +64,7 @@ export function ultraCoverage(chart: Chart, held: number[], decisions?: {
       [...obscured].some(n => !points[n - 1]?.incomplete || !points[n - 1].contacts.some(h => h.shot === 'serve')))
     throw Error('Review does not match the recorded points')
   const partialPoints: number[] = []
+  const credits: { number: number; supported: number; kind: string }[] = []
   let completePoints = 0, openEndings = 0
   const rows = ['Timed outcomes', 'Timed shots with a player', 'Forehand or backhand', 'Serve direction', 'Return direction']
     .map(label => ({ label, known: 0, total: 0, missing: [] as number[] }))
@@ -54,7 +84,8 @@ export function ultraCoverage(chart: Chart, held: number[], decisions?: {
     const rated = ['winner', 'forced', 'unforced', 'double_fault', 'net_post'].includes(p.outcome) && ['a', 'b'].includes(p.winner)
     const timed = start && end && p.start < p.end && rated
     count(outcomes, timed, n)
-    if (cut && p.incomplete && p.contacts[0]?.shot === 'return') count(serves, false, n)
+    if ((cut && p.incomplete && p.contacts[0]?.shot === 'return') || openings?.serves.includes(n)) count(serves, false, n)
+    if (openings?.returns.includes(n)) count(returns, false, n)
     if (p.incomplete) { partial++; partialPoints.push(n) }
     if (p.ending?.unresolved) disputed++
     let last = -1
@@ -73,6 +104,10 @@ export function ultraCoverage(chart: Chart, held: number[], decisions?: {
     }
     const clear = !p.ending?.unresolved && !p.unresolved && !flags.has(n)
     if (p.ending?.unresolved && !accepted.has(n)) openEndings++
+    if (timed && complete && p.incomplete && accepted.has(n)) {
+      const row = serviceCredit(p, obscured.has(n), n)
+      if (row) credits.push(row)
+    }
     if (timed && complete && !p.incomplete) {
       if (clear) unflagged++
       if (clear || accepted.has(n)) completePoints++
@@ -93,6 +128,7 @@ export function ultraCoverage(chart: Chart, held: number[], decisions?: {
     partialPoints.every(n => interrupted.some(w => points[n - 1].start < w.end && points[n - 1].end > w.start))
   const review = {
     ...(cut ? { scoreGap: { after: cut.after, maximum: cut.maximum } } : {}),
+    ...(credits.length && gapsLocated ? { credits } : {}),
     gapsLocated,
     accepted: accepted.size, completePoints, openEndings, partialPoints,
     obscuredServes: [...obscured],

@@ -77,6 +77,22 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
         partialLedger?: Tail & { observations?: Tail; sha256: string; afterPoint: number; separatePoints: number; separateContacts: number }
       }
       let tail = london || extension.embedded ? stored.continuation : stored.separateObservations
+      if (extension.linkedSupplement) {
+        const archive = chart.officeReview.externalLedger
+        requireProof(archive && remaining > 0)
+        const raw = gunzipSync(Buffer.from(archive.chart, 'base64'), { maxOutputLength: Math.min(3_000_000, remaining) })
+        remaining -= raw.length
+        requireProof(hash(raw) === 'ab259b12919d152164fb56183e15c877287cc4c20a009da2b137dea166443ccf' &&
+          hash(raw) === JSON.parse(archive.manifest).sums['later-ledger.json'])
+        const supplement = JSON.parse(raw.toString())
+        requireProof(supplement.matchId === chart.matchId && supplement.source.sha256 === extension.source &&
+          same(supplement.players, chart.players) && supplement.firstObserved === 71 &&
+          supplement.points.length === 43 && supplement.fragments.length === 1 &&
+          supplement.fragments[0].afterObserved === 100)
+        const all = [...supplement.points]
+        all.splice(30, 0, supplement.fragments[0])
+        tail = { points: all }
+      }
       if (extension.scoreGap) tail = stored.partialLedger
       if (extension.insertion) tail = stored.partialLedger?.observations
       if (extension.archive) tail = stored[extension.archive]

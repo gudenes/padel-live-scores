@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual as same } from 'node:util'
 import { gunzipSync } from 'node:zlib'
-import { originalReceiptQuality, qualitySummary } from '@/lib/scouting/data-quality'
+import { originalReceiptQuality, priorCoreQuality, qualitySummary } from '@/lib/scouting/data-quality'
 import { ultraCoverage } from '@/lib/scouting/ultra-coverage'
+import { scoredAgreement } from '@/lib/scouting/data-quality'
 import { sampleRows } from '@/lib/scouting/sample-rows'
 import { checkLineage, checkSignature, type SignedReview } from './reviewed-approval'
 import pins from './reviewed-batch.json'
@@ -17,7 +18,7 @@ export type ReviewedChart = Omit<Base, 'points'> & {
   version: string
   purpose: string
   matchId: string
-  officeReview: { externalLedger?: { manifest: string; chart: string }; agreementPolicy?: 'core-v2'; blind: string; reviewed: string; history: string; held: number[]; partial: number[]; obscured: number[] }
+  officeReview: { qualityPolicy?: 'weighted-v2'; externalLedger?: { manifest: string; chart: string }; agreementPolicy?: 'core-v2'; blind: string; reviewed: string; history: string; held: number[]; partial: number[]; obscured: number[] }
   source: { sha256: string; duration: number; processedVideoId?: string }
   videoSetup: { size: number; includeBallTracking: boolean }
   delivery: { jobId: string; local?: unknown; parent?: {freeze: string; digest: string}; independent?: unknown; supplementalBall?: unknown }
@@ -26,6 +27,15 @@ const sha = (x: string | Buffer) => createHash('sha256').update(x).digest('hex')
 function check(ok: unknown): asserts ok {
   if (!ok) throw Error('Reviewed match evidence changed. Recheck the approved version, source and recording gaps.')
 }
+
+// Bind each one-time supplemental reading to its original independent sample.
+// Counts are recomputed, never taken from an asserted grade.
+const expansions = new Map([
+  ['547621184bb1d1cf1bc0f4825aaeb44612927113fdec30b8bb88ef9fbaf5d284',
+    ['505e021f21c6be36b875b61641a3970223e0c64a07266e5a11e6fff7126b11ee', '17717fd18be303b5bacdb208828bb738207b767e28f401849486413aa1bbfbc8']],
+  ['8cbe847d7230fde541f723c08bc56642ea95ed67aef620a3699882c4e22e4ce2',
+    ['31ef51456fcd9a4acfcbc63db7f13b62c186d64896a31185a8c435c5c1cd9a2b', 'cf9372dfeeda32582abb1874c44153a6a285bc5f5f18fd052a0f71742ec98ea6']],
+])
 
 // The original ten archives retain their exact verification rules. New approvals
 // identify the reviewed version with an offline signature, independent of batch.
@@ -53,12 +63,29 @@ export function reviewedBatch(c: ReviewedChart, replay?: ReturnType<typeof compi
     !!p.incomplete === partial.includes(i+1) && (!obscured.includes(i+1) || !p.opening?.servePlacement)))
   const coverage = ultraCoverage(c, held, {accepted: held, obscuredServes: obscured})
   const sample = sampleRows({openings: proof.openings, rallies: proof.rallies.events})
+  const expansion = expansions.get(blind)
+  if (expansion) {
+    const audit = proof.expansion
+    check(c.officeReview.qualityPolicy === 'weighted-v2' && audit && audit.plan.id === c.matchId &&
+      audit.plan.freeze === blind && sha(JSON.stringify(audit)) === expansion[0] &&
+      proof.chain.length === 2 && JSON.parse(proof.chain[1].manifest).sums['chart.json'] === expansion[1])
+    const measured = sample.filter(scoredAgreement)
+    check(same(measured.map(r => r.label), audit.labels) &&
+      same(measured.map(r => [r.known, r.total]), audit.original))
+    measured.forEach((row, i) => {
+      row.known += audit.added[i][0]
+      row.total += audit.added[i][1]
+    })
+    check(same(measured.map(r => [r.known, r.total]), audit.combined))
+  }
   // The policy is part of the signed chart. Never reinterpret an old
   // authorization under a new threshold calculation, or let a new one opt out.
   const policy = c.officeReview.agreementPolicy
   if (!pin && importing) check(policy === 'core-v2')
   check(policy === undefined || policy === 'core-v2')
-  const gradeForRelease = policy === undefined ? originalReceiptQuality : qualitySummary
+  const weighted = c.officeReview.qualityPolicy
+  check(weighted === undefined || (weighted === 'weighted-v2' && policy === 'core-v2' && !pin))
+  const gradeForRelease = policy === undefined ? originalReceiptQuality : weighted ? qualitySummary : priorCoreQuality
   const grade = gradeForRelease({points: coverage.total, rows: coverage.rows},
     {source: 'ultra14', coverage, sample, video: true, tracking: true})
   const contacts = c.points.reduce((n, p) => n + p.contacts.length, 0)
