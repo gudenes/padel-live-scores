@@ -437,6 +437,7 @@ export default function MatchesDayShell({
             having to first land on a populated day. */}
         <MatchesFilterClient
           rootId="matches-filter-root"
+          selectedIso={activeIso}
           contentVersion={`${activeIso}:${isLoadingActive}:${groups.map(g => g.matches.map(m => `${m.id}:${m.status}`).join(',')).join(';')}:${cupTies.map(t => `${t.key}:${t.status}`).join(',')}`}
           hasLiveMatches={hasLiveMatches}
           hasLiveNow={hasLiveNow}
