@@ -2,6 +2,8 @@
 
 In PostHog, filter by `app_surface = admin` and `environment = production`. Use a trends insight on `admin_page_viewed` with unique users per day and break down by `role` or `screen`. For adoption of a particular feature, use `admin_feature_used` and filter on `feature` and `action`.
 
+Break down either event by `$host` to compare `admin.padelnachos.com` and `admin.padellabs.tech`. Unrecognized origins are grouped as `other`. Earlier events have no hostname. Consent is stored separately for each origin. A staff account keeps the same pseudonymous ID across both domains, so a person can appear in both groups.
+
 | Event | When it fires |
 | --- | --- |
 | admin_page_viewed | A consenting staff member opens a page or switches profiles or projects. Sorting, paging and text searches on the same screen do not count as extra views. |

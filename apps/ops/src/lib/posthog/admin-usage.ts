@@ -1,3 +1,4 @@
+import { isAdminOrigin } from '../admin-origins'
 import type { AdminAnalyticsConfig } from './admin-config'
 
 // A literal screen catalog keeps URLs, record IDs, free text and filters out of PostHog.
@@ -146,6 +147,7 @@ export function capture(config: AdminAnalyticsConfig, feature?: Feature, action?
     return
   const properties = {
     app_surface: 'admin',
+    $host: isAdminOrigin(location.origin) ? location.hostname : 'other',
     environment: 'production',
     role: config.role,
     screen,

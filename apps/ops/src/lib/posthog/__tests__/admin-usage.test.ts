@@ -31,6 +31,22 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
+it.each([
+  ['admin.padelnachos.com', 'admin.padelnachos.com'],
+  ['admin.padellabs.tech', 'admin.padellabs.tech'],
+  ['private.example.com', 'other'],
+])('labels page and feature events on %s without sending the URL', (host, expected) => {
+  vi.stubGlobal('location', new URL(`https://${host}/scouting/home?q=private#detail`))
+  choose(config.distinctId, true)
+  capture(config)
+  capture(config, 'home', 'library_opened')
+  expect(events().map(({ event, properties }) => [event, properties.$host])).toEqual([
+    ['admin_page_viewed', expected],
+    ['admin_feature_used', expected],
+  ])
+  expect(JSON.stringify(events())).not.toMatch(/https:|scouting\/|private|#detail/)
+})
+
 it('allows only normalized screens and explicitly defined actions', () => {
   const params = new URLSearchParams('player=id~second&point=secret')
   expect(screenName('/scouting/players', params)).toBe('pair_profile')
