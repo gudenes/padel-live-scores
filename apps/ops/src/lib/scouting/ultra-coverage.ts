@@ -1,3 +1,4 @@
+import { broadcastGap } from '../lab-vision/ultra/reviewed-continuation.mjs'
 import { intervalSeconds, recordingCoverage, shotCoverage, type ReviewWindow } from './coverage-detail'
 type Hit = { t: number; player: number; side?: string | null; shot: string }
 type Point = {
@@ -22,6 +23,7 @@ export function ultraCoverage(chart: Chart, held: number[], decisions?: {
 }) {
   const { points, fullCoverage: full } = chart
   const duration = chart.source.duration
+  const cut = broadcastGap(chart)
   const flags = new Set(held)
   if (!points.length || !time(duration) || !duration || typeof full !== 'boolean' ||
     held.some(n => !Number.isInteger(n) || n < 1 || n > points.length)) throw Error('Invalid coverage input')
@@ -52,6 +54,7 @@ export function ultraCoverage(chart: Chart, held: number[], decisions?: {
     const rated = ['winner', 'forced', 'unforced', 'double_fault', 'net_post'].includes(p.outcome) && ['a', 'b'].includes(p.winner)
     const timed = start && end && p.start < p.end && rated
     count(outcomes, timed, n)
+    if (cut && p.incomplete && p.contacts[0]?.shot === 'return') count(serves, false, n)
     if (p.incomplete) { partial++; partialPoints.push(n) }
     if (p.ending?.unresolved) disputed++
     let last = -1
@@ -75,6 +78,8 @@ export function ultraCoverage(chart: Chart, held: number[], decisions?: {
       if (clear || accepted.has(n)) completePoints++
     }
   }
+  // The maximum legal loss reduces coverage without creating artificial point IDs.
+  if (cut) outcomes.total += cut.maximum
   const group = outcomes.missing.length || shots.missing.length ? 3 : !full || partial ? 2 : unflagged < points.length ? 1 : 0
   const segments = chart.windows?.filter(w => points.some(p => p.start >= w.start && p.start < w.end)).length
   const recording = recordingCoverage(chart.windows, duration, full)
@@ -84,9 +89,10 @@ export function ultraCoverage(chart: Chart, held: number[], decisions?: {
   const interrupted = chart.windows?.filter(w => w.gap) ?? []
   const checked = chart.windows?.filter(w => w.checked && time(w.start) && w.end <= duration + 0.001) ?? []
   const gapsLocated = partial > 0 && intervalSeconds(checked) >= duration - 0.001 &&
-    interrupted.every(w => partialPoints.some(n => points[n - 1].start < w.end && points[n - 1].end > w.start)) &&
+    interrupted.every(w => (cut && w.start <= cut.time && cut.time < w.end) || partialPoints.some(n => points[n - 1].start < w.end && points[n - 1].end > w.start)) &&
     partialPoints.every(n => interrupted.some(w => points[n - 1].start < w.end && points[n - 1].end > w.start))
   const review = {
+    ...(cut ? { scoreGap: { after: cut.after, maximum: cut.maximum } } : {}),
     gapsLocated,
     accepted: accepted.size, completePoints, openEndings, partialPoints,
     obscuredServes: [...obscured],

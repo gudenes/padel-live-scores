@@ -26,7 +26,41 @@ const buenosAires = {
   ],
   replay: { n: 67, from: 0, hits: [[2757.3, 2, 'drop']] },
 }
+// A continuation may contain a verified score boundary, never synthetic rallies.
+// Only an authenticated original and a signed review can authorize this change.
+const madrid = {
+  id: '2cfc7a0b-520b-4ef3-9457-110f2abf3a01',
+  blind: 'f32f0d58aa34a9e7bba5a81d1f30fcd803ff9f9cbe7b03a375352d1d224ababc',
+  source: '48ed9be0d27e15b71138a1ec87a9e19dac3184bae762d6e0b95904d10760f71f',
+  delivery: '48ed9be0d27e15b71138a1ec87a9e19dac3184bae762d6e0b95904d10760f71f',
+  prefix: 124, total: 129, point: 125, scoreGap: true,
+  gaps: [
+    {n: 16, start: 595.2, end: 599.97, server: 0, player: 3, shot: 'return', count: 6},
+    {n: 75, start: 2800.4, end: 2810.63, server: 0, player: 2, shot: 'return', count: 10},
+    {n: 84, start: 3241, end: 3247.27, server: 0, player: 2, shot: 'return', count: 8},
+    {n: 95, start: 3485.77, end: 3493.67, server: 1, player: 3, shot: 'return', count: 8},
+    {n: 100, start: 3711, end: 3714.77, server: 2, player: 0, shot: 'return', count: 4},
+    {n: 107, start: 3940.3, end: 3949.34, server: 0, player: 3, shot: 'return', count: 7},
+    {n: 111, start: 4132, end: 4142.83, server: 3, player: 1, shot: 'return', count: 8},
+  ],
+}
+const reviewedCut = {after: 124, cut: [137581, 137582], before: [4, 3, 40, 30], afterScore: [5, 3, 15, 0], missing: [2, 4, 6, 7], alternateSHA256: '35ca32cfbbdc096659ef9eef00f9dfd891031653d6a74c3bf9ada1bce109126b'}
+export function broadcastGap(chart) {
+  const marker = chart.officeReview?.broadcastGap
+  const bound = continuation(chart) === madrid
+  if (!bound && marker === undefined) return null
+  if (!bound || chart.rule !== 'star-point' || chart.source?.sha256 !== madrid.source ||
+      chart.officeReview.agreementPolicy !== 'core-v2' || chart.fullCoverage !== false ||
+      chart.purpose !== 'first-report' || !marker || Object.keys(marker).length !== Object.keys(reviewedCut).length ||
+      !Object.entries(reviewedCut).every(([k, v]) => JSON.stringify(marker[k]) === JSON.stringify(v)) ||
+      chart.points[123]?.end !== 4569.47 || chart.points[124]?.start !== 4587.27 ||
+      !chart.windows?.some(w => w.checked && w.gap && w.start <= 4586.033333 && w.end > 4586.066667)) {
+    throw Error('Unverified broadcast score change')
+  }
+  return { after: 124, maximum: 7, time: 4586.066667 }
+}
 const cases = [
+  madrid,
   buenosAires,
   {
     id: 'dba737fa-3f6b-4b0f-b4f1-38061600e589',
@@ -278,6 +312,21 @@ export function reviewedBreaks(chart, p, n) {
 // No hidden prefix can shorten the visible rally, change the server or move the end.
 export function checkVisiblePrefix(chart, original) {
   const extension = continuation(chart)
+  if (extension === madrid) {
+    const tail = original.partialLedger
+    if (!broadcastGap(chart) || !matchesContinuationOrder(chart, tail) || original.points.length !== 124) return false
+    return [...original.points, ...tail.points].every((p, index) => {
+      const current = chart.points[index], skip = madrid.gaps.some(g => g.n === index + 1)
+      if (skip && (!p.incomplete || p.contacts[0]?.shot !== 'serve' || p.contacts[0].confidence !== 'low')) return false
+      const visible = skip ? p.contacts.slice(1) : p.contacts
+      return current.start === (skip ? visible[0].t : p.start) && current.end === p.end &&
+        current.winner === p.winner && current.outcome === p.outcome && current.server === p.server &&
+        current.near === p.near && Boolean(current.incomplete) === skip &&
+        current.contacts.length === visible.length && current.contacts.every((h, j) =>
+          !h.replayOnly && !h.liveTimeMissing && h.t === visible[j].t && h.player === visible[j].player &&
+          h.shot === visible[j].shot && h.side === visible[j].side)
+    })
+  }
   if (extension === buenosAires) {
     const ledger = original.partialLedger
     const tail = ledger?.observations
@@ -392,6 +441,12 @@ export function hiddenOpening(chart, p, n) {
 // Verify the original and the reviewed copy in place, without sorting or renumbering.
 export function matchesContinuationOrder(chart, tail) {
   const match = continuation(chart)
+  if (match === madrid) {
+    return tail?.matchId === madrid.id && tail.sourceSha256 === madrid.source &&
+      tail.nativePointCount === 124 && tail.interruption?.lastFrame === 137581 &&
+      tail.interruption?.firstFrameAfter === 137582 && tail.points?.length === 5 &&
+      tail.points.every((p, i) => p.start === chart.points[i + 124]?.start && p.server === 0)
+  }
   if (match === buenosAires) {
     return tail?.matchId === match.id && tail.source?.sha256 === match.source &&
       tail.firstPoint === 12 && Array.isArray(tail.points) && tail.points.length === 98 &&

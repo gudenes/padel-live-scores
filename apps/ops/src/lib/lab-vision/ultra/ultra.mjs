@@ -20,7 +20,7 @@ const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const iso = (t) => new Date(t * 1000).toISOString()
 const time = (t) => Number.isFinite(t) && t >= 0
 import { inspect } from './tactical.mjs'
-import { hiddenOpening, reviewedBreaks } from './reviewed-continuation.mjs'
+import { broadcastGap, hiddenOpening, reviewedBreaks } from './reviewed-continuation.mjs'
 import { audit } from './consistency.mjs'
 // A confirmed same-pair change uses the manual scorer's server event. Only
 // accept it at the beginning of a two-serve turn, before the rally starts.
@@ -109,6 +109,7 @@ export function compile(input) {
     review = [],
     attempts = [],
     changes = []
+  const cut = broadcastGap(input)
   let previousEnd = -1
   for (const [index, p] of points.entries()) {
     const n = index + 1,
@@ -127,6 +128,19 @@ export function compile(input) {
       'Invalid timing'
     )
     previousEnd = p.end
+    if (cut?.after === index) {
+      const prior = match(doc)
+      need(prior.server === 2 && prior.near === 'a' && prior.score.phase === 'playing' &&
+        same(prior.score.sets, [{ a: 7, b: 6 }, { a: 4, b: 3 }]) &&
+        same(prior.score.currentGame, { a: 40, b: 30 }) && prior.score.advantageReturns === 0 &&
+        p.server === 0 && p.near === 'a', 'Unverified broadcast boundary')
+      // Advance the scoreboard only. No point, player, live clock or rally is inferred.
+      setup.adjustments.push({
+        type: 'score-correction', afterId: doc.rallies.at(-1).id, at: iso(cut.time), videoTime: cut.time,
+        score: { completed: [{ a: 7, b: 6 }], games: { a: 5, b: 3 }, points: { a: 15, b: 0 },
+          server: 0, near: 'a', advantageReturns: 0 },
+      })
+    }
     const before = match(doc)
     need(before.score.phase !== 'finished', 'After match end')
     need(valid(p.server), 'Server missing')
