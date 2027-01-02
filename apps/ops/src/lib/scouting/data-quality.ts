@@ -56,7 +56,8 @@ function calculateQuality(coverage: CoverageInput, review: ReviewEvidence | null
   const fields = coverage.points ? meanRate(coverage.rows) : null
   const matched = frozen && frozen.total === coverage.points && frozen.total > 0
   const complete = matched ? frozen.review?.completePoints ?? frozen.unflagged : null
-  const clean = complete === null ? null : 100 * complete / coverage.points
+  const denominator = coverage.points + (frozen?.review?.scoreGap?.maximum ?? 0)
+  const clean = complete === null ? null : 100 * complete / denominator
   const checks = matched ? review?.sample ?? [] : []
   const agreement = meanRate(historical ? checks : checks.filter(scoredAgreement))
   const winners = checks.find(r => r.label === 'Winning pair')?.total

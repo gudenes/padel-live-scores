@@ -74,9 +74,10 @@ export function checkLineage(chart: ReviewedChart, proof: Proof) {
       const stored = prior as ReviewedChart & {
         laterObservations?: Tail
         continuation?: Tail; separateObservations?: Tail
-        partialLedger?: { observations?: Tail; sha256: string; afterPoint: number; separatePoints: number; separateContacts: number }
+        partialLedger?: Tail & { observations?: Tail; sha256: string; afterPoint: number; separatePoints: number; separateContacts: number }
       }
       let tail = london || extension.embedded ? stored.continuation : stored.separateObservations
+      if (extension.scoreGap) tail = stored.partialLedger
       if (extension.insertion) tail = stored.partialLedger?.observations
       if (extension.archive) tail = stored[extension.archive]
       if (extension.linked) {
