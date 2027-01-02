@@ -243,3 +243,31 @@ it('draws a single integrated @ wordmark beneath both clips and quiz answers, on
     if (q) expect(text.mock.calls.map(([value]) => value)).toContain('Yes')
   }
 })
+
+it('uses only current rally times in full court when tracking is missing or stale', async () => {
+  const id = '00000000-0000-0000-0000-000000000001'
+  const req = new Request(`https://example.test/scouting/shot-explorer/reel?video=${id}&match=${id}&revision=1&point=1&rally=r`)
+  auth.mockResolvedValue({ user: { id: 'viewer', isViewer: true } })
+  const record = {
+    bytes: 60, duration_seconds: 24,
+    timeline: [{ id:'r', number:1, player:2, shot:'return', outcome:'winner', winner:'b', before:{sets:[{}]} },
+      { id:'next', number:2 }],
+    document: { rallies: [{ id:'r', point:{}, start:{time:0.5}, end:{time:6},
+      observations:{ serve:{ player:0,t:0.5 } }, touches:[{player:2,order:[],snapshot:{time:3}}] },
+      { id:'next', start:{time:8} }] },
+  }
+  recording.mockResolvedValue(record)
+  const load = vi.fn()
+  reelSource.mockResolvedValueOnce(null).mockResolvedValueOnce({ bytes: 100, points: 2, load })
+  for (let i = 0; i < 2; i++) {
+    const response = await GET(req)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    const data = await response.json()
+    expect(data).toEqual({ fullCourtOnly: true, bytes: 60, first: -15, serve: 15, finish: 180, endingLimit: 45 })
+    expect(bounds(data, { point: { start: 0.5, end: 6 }, time: 3 } as Clip).low).toBe(0)
+  }
+  expect(load).not.toHaveBeenCalled()
+  recording.mockResolvedValue({ ...record, document: { rallies: [] } })
+  expect((await GET(req)).status).toBe(409)
+})

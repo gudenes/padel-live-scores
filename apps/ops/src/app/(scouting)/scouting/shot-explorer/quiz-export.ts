@@ -20,6 +20,7 @@ export async function exportTimeline(
   mb: typeof import('mediabunny'), input: Input, output: Output, canvas: HTMLCanvasElement,
   edit: Edit, signal: AbortSignal, progress: (value: number) => void,
   draw: (sample: VideoSample, frame: number, remaining: number) => void,
+  sampleByTime = false,
 ) {
   const videoTrack = await input.getPrimaryVideoTrack()
   const audioTrack = edit.audio ? await input.getPrimaryAudioTrack() : null
@@ -38,9 +39,16 @@ export async function exportTimeline(
   async function writeVideo(track: NonNullable<typeof videoTrack>) {
     const sink = new mb.VideoSampleSink(track)
     let next = edit.from
-    for await (const sample of sink.samples(start, end)) {
+    // Untracked sources may be 25 fps or variable-rate. Sample the source
+    // clock at output frame times without moving the freeze or audio.
+    function* times() {
+      for (let frame = edit.from; frame < edit.to; frame++) yield frame / fps
+    }
+    const samples = sampleByTime ? sink.samplesAtTimestamps(times()) : sink.samples(start, end)
+    for await (const sample of samples) {
+      if (!sample) throw Error('A frame is missing at this trim. Try a later start.')
       try {
-        const frame = Math.round(sample.timestamp * fps)
+        const frame = sampleByTime ? next : Math.round(sample.timestamp * fps)
         if (frame < edit.from || frame >= edit.to) continue
         if (frame !== next++) throw Error('The recording does not match the saved camera timing.')
         // Repeat the last decoded picture without reading beyond the trim.

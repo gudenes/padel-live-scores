@@ -14,7 +14,11 @@ export type Camera = {
   before: string
   after: string
 }
-export type Assets = Camera & { bytes: number; mask: string; reviewModel?: string | null }
+type Timing = Pick<Camera, 'first' | 'finish' | 'serve' | 'endingLimit'>
+export type Assets = { bytes: number; reviewModel?: string | null } & (
+  | (Camera & { fullCourtOnly?: false; mask: string })
+  | (Timing & { fullCourtOnly: true })
+)
 export type Framing = 'follow' | 'wider' | 'full'
 export type Edit = {
   from: number
@@ -68,8 +72,8 @@ export function cameraCenter(data: Camera, frame: number, to: number) {
   const t = Math.min(1, (frame - data.finish - 9) / (2 * fps))
   return x + (960 - x) * t * t * (3 - 2 * t)
 }
-export function bounds(data: Camera, clip: Clip) {
-  const low = data.serve - fps,
+export function bounds(data: Timing, clip: Clip) {
+  const low = Math.max(0, data.serve - fps),
     high = data.finish + (data.endingLimit ?? 45),
     hit = Math.round(clip.time * fps)
   if (
@@ -81,14 +85,14 @@ export function bounds(data: Camera, clip: Clip) {
     throw Error('This camera path no longer matches the shot.')
   return { low, high, hit }
 }
-export function preset(data: Camera, clip: Clip, mode: string, ending = defaultEnding) {
+export function preset(data: Timing, clip: Clip, mode: string, ending = defaultEnding) {
   const { low, high, hit } = bounds(data, clip)
   const from = mode === 'Full rally' ? low : Math.max(low, hit - (mode === 'Build-up' ? 210 : 81))
   const limit = Math.min(high, data.finish + ending)
   const to = mode === 'Full rally' || clip.outcome !== 'live' ? limit : Math.min(limit, hit + 63)
   return { from, to }
 }
-export const showResult = (data: Camera, frame: number) => frame >= data.finish + 5
+export const showResult = (data: Timing, frame: number) => frame >= data.finish + 5
 
 // Timeline positions include the quiz pause and the optional end card.
 // Both use an existing source frame, never footage from the next point.

@@ -114,9 +114,9 @@ function Studio({
   const [active, setActive] = useState(mode)
   const [trim, setEdit] = useState<Edit>(() => ({
     ...preset(data, clip, mode, ending),
-    header: settings?.header ?? (question === 'pressure' ? 'scoreboard' : 'tournament'),
+    header: data.fullCourtOnly ? (settings?.header === 'off' ? 'off' : 'tournament') : settings?.header ?? (question === 'pressure' ? 'scoreboard' : 'tournament'),
     audio: settings?.audio ?? true,
-    framing: settings?.framing ?? 'follow',
+    framing: data.fullCourtOnly ? 'full' : settings?.framing ?? 'follow',
   }))
   const [ready, setReady] = useState(false)
   const [listen, setListen] = useState(false)
@@ -140,7 +140,7 @@ function Studio({
   const [delay, setDelay] = useState(settings?.delay ?? 3)
   const [lead, setLead] = useState(settings?.lead ?? 18)
   const [after, setAfter] = useState(settings?.after ?? 6)
-  const [headerChosen, setHeaderChosen] = useState(!!settings)
+  const [headerChosen, setHeaderChosen] = useState(!!settings || !!data.fullCourtOnly)
   const [selected, setSelected] = useState<Partial<Record<Question, number>>>(() => ideaIndex == null ? {} : { [question]: ideaIndex })
   const [wording, setWording] = useState<Record<string, Wording>>({})
   const all = useMemo(() => quizMoments(clip.point, entry.players, low, high, language, delay, lead, after),
@@ -313,20 +313,21 @@ function Studio({
       <small>Framing</small>
       <div className={s.options} role="group" aria-label="Framing">
         {(['follow', 'wider', 'full'] as const).map((framing, i) => (
-          <button key={framing} {...ghost} aria-pressed={edit.framing === framing}
+          <button key={framing} {...ghost} disabled={data.fullCourtOnly && framing !== 'full'} aria-pressed={edit.framing === framing}
             data-variant={edit.framing === framing ? 'primary' : 'ghost'}
             onClick={() => change({ framing })}>
             {['Follow ball', 'Wider', 'Full court'][i]}
           </button>
         ))}
       </div>
-      {edit.framing !== 'full' && data.gap > 1 && (
+      {data.fullCourtOnly && <p role="status">Full court keeps the original broadcast in view. Ball tracking and the separate scoreboard are unavailable for this rally.</p>}
+      {!data.fullCourtOnly && edit.framing !== 'full' && data.gap > 1 && (
         <p role="status">Check the crop. Tracking is uncertain for {data.gap.toFixed(1)}s.</p>
       )}
       <small>Match info</small>
       <div className={s.options} role="group" aria-label="Match info">
         {(['tournament', 'scoreboard', 'off'] as const).map((header, i) => (
-          <button key={header} {...ghost} aria-pressed={edit.header === header}
+          <button key={header} {...ghost} disabled={data.fullCourtOnly && header === 'scoreboard'} aria-pressed={edit.header === header}
             data-variant={edit.header === header ? 'primary' : 'ghost'}
             onClick={() => change({ header })}>
             {['Tournament', 'Scoreboard', 'Off'][i]}
@@ -347,7 +348,8 @@ function Studio({
           muted={!listen || !edit.audio}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget
-            if (v.videoWidth !== 1920 || v.videoHeight !== 1080 || v.duration * fps < high) {
+            if ((!data.fullCourtOnly && (v.videoWidth !== 1920 || v.videoHeight !== 1080)) ||
+                !v.videoWidth || !v.videoHeight || v.duration * fps + 1 < high) {
               setError('The recording does not match the camera path.')
               return
             }

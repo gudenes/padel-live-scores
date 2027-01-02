@@ -5,7 +5,7 @@ import { scoutingDocument } from '../../../../../../../extensions/scouting-video
 import { catalog, type Rally, type Entry } from './catalog'
 import { videoStorageReady } from '@/lib/match-video-storage'
 import { access } from 'node:fs/promises'
-import { thumbnailInfo, reelSource } from './frames'
+import { thumbnailInfo } from './frames'
 import type { SourceKey } from './reel-storage'
 
 // Use the same clock as Video Review. Only an exact processed upload is
@@ -92,14 +92,8 @@ export async function loadShots(entry: Entry) {
       () => true,
       () => false,
     ))
-  // A storage outage must never hide the scouting report.
-  const source = available
-    ? await reelSource(entry).catch(() => {
-        console.warn('Shot Explorer could not check reel availability', entry.video)
-        return null
-      })
-    : null
-  const canCreate = source?.bytes === record.bytes && source.points === timeline.length
+  // Detailed camera assets are optional. Resolve them for the selected rally.
+  const canCreate = available && Number.isSafeInteger(record.bytes) && record.bytes > 0
   const publication = await thumbnails
   return {
     points,

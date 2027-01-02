@@ -10,8 +10,8 @@ async function decode(src: string) {
 }
 export async function graphics(data: Assets) {
   const [before, after, mask, logo, wordmark] = await Promise.all([
-    decode(data.before), decode(data.after),
-    decode(data.mask), decode('/brand/padelnachos-horizontal.png'), decode('/brand/padelnachos-wordmark.png'),
+    data.fullCourtOnly ? null : decode(data.before), data.fullCourtOnly ? null : decode(data.after),
+    data.fullCourtOnly ? null : decode(data.mask), decode('/brand/padelnachos-horizontal.png'), decode('/brand/padelnachos-wordmark.png'),
     document.fonts.load('800 64px NachosInter'),
   ])
   return { before, after, mask, logo, wordmark }
@@ -32,13 +32,14 @@ export function paint(
   const age = frame - edit.to
   frame = Math.min(edit.to - 1, frame)
   const score = edit.header === 'scoreboard' ? (showResult(data, frame) ? images.after : images.before) : null
-  const shot = reelCamera(cameraCenter(data, frame, edit.to), edit.framing, !!(edit.quiz || edit.sequence))
+  const shot = reelCamera(data.fullCourtOnly ? 960 : cameraCenter(data, frame, edit.to),
+    data.fullCourtOnly ? 'full' : edit.framing, !!(edit.quiz || edit.sequence))
   ctx.fillStyle = ink
   ctx.fillRect(0, 0, 1080, 1920)
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
   draw(shot.left, shot.top, shot.width, shot.height)
-  if (shot.left + 575 * shot.scale > 0)
+  if (images.mask && shot.left + 575 * shot.scale > 0)
     ctx.drawImage(images.mask, shot.left, shot.top, 575 * shot.scale, 178 * shot.scale)
   paintArtwork(ctx, edit, frame, remaining, images, age)
   if (score) ctx.drawImage(score, 144, 50, 792, 144)
@@ -98,7 +99,7 @@ export async function encode(
   const ctx = canvas.getContext('2d', { alpha: false })!
   try {
     await exportTimeline(mb, input, output, canvas, edit, signal, progress, (sample, frame, remaining) =>
-      paint(ctx, (...args) => sample.draw(ctx, ...args), frame, data, images, edit, remaining))
+      paint(ctx, (...args) => sample.draw(ctx, ...args), frame, data, images, edit, remaining), data.fullCourtOnly)
     signal.throwIfAborted()
     if (!target.buffer?.byteLength) throw Error('Reel export failed. Please retry.')
     return new Blob([target.buffer], { type: 'video/mp4' })
