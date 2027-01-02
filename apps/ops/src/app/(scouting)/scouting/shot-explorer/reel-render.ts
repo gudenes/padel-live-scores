@@ -32,8 +32,9 @@ export function paint(
   const age = frame - edit.to
   frame = Math.min(edit.to - 1, frame)
   const score = edit.header === 'scoreboard' ? (showResult(data, frame) ? images.after : images.before) : null
-  const shot = reelCamera(data.fullCourtOnly ? 960 : cameraCenter(data, frame, edit.to),
-    data.fullCourtOnly ? 'full' : edit.framing, !!(edit.quiz || edit.sequence))
+  const camera = data.fullCourtOnly ? edit.camera : data
+  const shot = reelCamera(camera ? cameraCenter(camera, frame, edit.to) : 960,
+    camera ? edit.framing : 'full', !!(edit.quiz || edit.sequence))
   ctx.fillStyle = ink
   ctx.fillRect(0, 0, 1080, 1920)
   ctx.imageSmoothingEnabled = true
@@ -70,6 +71,20 @@ export async function readRange(url: string, start: number, end: number, total: 
   return bytes
 }
 
+export function openRecording(
+  mb: typeof import('mediabunny'), video: string, bytes: number, signal: AbortSignal,
+) {
+  return new mb.Input({
+    formats: [mb.MP4],
+    source: new mb.CustomSource({
+      getSize: () => bytes,
+      prefetchProfile: 'network',
+      maxCacheSize: 32 * 1024 * 1024,
+      read: (start, end) => readRange(video, start, end, bytes, signal),
+    }),
+  })
+}
+
 export async function encode(
   video: string,
   data: Assets,
@@ -82,15 +97,8 @@ export async function encode(
     throw Error('This browser cannot encode video. Try desktop Chrome.')
   const mb = await import('mediabunny')
   signal.throwIfAborted()
-  const input = new mb.Input({
-    formats: [mb.MP4],
-    source: new mb.CustomSource({
-      getSize: () => data.bytes,
-      prefetchProfile: 'network',
-      maxCacheSize: 32 * 1024 * 1024,
-      read: (start, end) => readRange(video, start, end, data.bytes, signal),
-    }),
-  })
+  if (data.fullCourtOnly && edit.framing !== 'full' && !edit.camera) throw Error('Wait for ball tracking before exporting.')
+  const input = openRecording(mb, video, data.bytes, signal)
   const target = new mb.BufferTarget()
   const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target })
   const canvas = document.createElement('canvas')

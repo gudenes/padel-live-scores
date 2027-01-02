@@ -456,3 +456,20 @@
 .signOff button { flex-shrink:0; }
 .previewTools { flex-wrap:wrap; gap:3px; }
 .previewTools button { padding-inline:7px; }
+.screen .tracking {
+  margin: 0 auto;
+  width: 86%;
+  padding: 10px 12px;
+  background: #0b100fe6;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 650;
+  pointer-events: none;
+}
+.screen .tracking progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 7px;
+  accent-color: #c9f43b;
+}

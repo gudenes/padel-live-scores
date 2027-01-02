@@ -9,6 +9,7 @@ import { sourceFrame } from './reel-quiz'
 import { canMix, mixChallenges, type Question } from './quiz-outcomes'
 import { customize, quizMoments, wordingError, type Wording } from './quiz-builder'
 import { QuizReview } from './QuizReview'
+import { useBallPath } from './use-ball-path'
 import { useReelPreview } from './use-reel-preview'
 import { graphics, encode, type Graphics } from './reel-render'
 import s from './reel.module.css'
@@ -116,9 +117,11 @@ function Studio({
     ...preset(data, clip, mode, ending),
     header: data.fullCourtOnly ? (settings?.header === 'off' ? 'off' : 'tournament') : settings?.header ?? (question === 'pressure' ? 'scoreboard' : 'tournament'),
     audio: settings?.audio ?? true,
-    framing: data.fullCourtOnly ? 'full' : settings?.framing ?? 'follow',
+    framing: settings?.framing ?? 'follow',
   }))
-  const [ready, setReady] = useState(false)
+  const tracking = useBallPath(video, url, data, trim)
+  const [videoReady, setReady] = useState(false)
+  const ready = videoReady && !tracking.blocked
   const [listen, setListen] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
   const [file, setFile] = useState<{ href: string; blob: Blob } | null>(null)
@@ -205,10 +208,10 @@ function Studio({
   }
   const event = useMemo(() => matchInfo(entry, language), [entry, language])
   const edit = useMemo(() => ({
-    ...trim,
+    ...trim, camera: tracking.camera,
     outro: outro(prompt, language),
     sequence: overlay && !quiz ? hits : undefined, quiz, event: trim.header === 'tournament' ? event : undefined,
-  }), [trim, hits, overlay, quiz, event, prompt, language])
+  }), [trim, tracking.camera, hits, overlay, quiz, event, prompt, language])
   const { canvas, source, frame, end, playing, pause, toggle, playAnswer, playEnding, seek, position } = useReelPreview(edit, data, images, hit, setError)
   function changePrompt(value: FollowDraft) {
     setPrompt(value)
@@ -270,7 +273,7 @@ function Studio({
     setProgress(null)
   }
   async function render() {
-    if (job.current || issue || (guess && !quiz)) return
+    if (!ready || job.current || issue || (guess && !quiz)) return
     const controller = new AbortController()
     job.current = controller
     pause()
@@ -313,14 +316,15 @@ function Studio({
       <small>Framing</small>
       <div className={s.options} role="group" aria-label="Framing">
         {(['follow', 'wider', 'full'] as const).map((framing, i) => (
-          <button key={framing} {...ghost} disabled={data.fullCourtOnly && framing !== 'full'} aria-pressed={edit.framing === framing}
+          <button key={framing} {...ghost} aria-pressed={edit.framing === framing}
             data-variant={edit.framing === framing ? 'primary' : 'ghost'}
             onClick={() => change({ framing })}>
             {['Follow ball', 'Wider', 'Full court'][i]}
           </button>
         ))}
       </div>
-      {data.fullCourtOnly && <p role="status">Full court keeps the original broadcast in view. Ball tracking and the separate scoreboard are unavailable for this rally.</p>}
+      {tracking.camera && <p role="status">Tracking the ball from this recording.</p>}
+      {data.fullCourtOnly && <p>The separate scoreboard is unavailable for this rally.</p>}
       {!data.fullCourtOnly && edit.framing !== 'full' && data.gap > 1 && (
         <p role="status">Check the crop. Tracking is uncertain for {data.gap.toFixed(1)}s.</p>
       )}
@@ -372,7 +376,12 @@ function Studio({
               if (ready && !busy) toggle()
             }}
           />
-          {!ready && <span>Loading video…</span>}
+          {tracking.blocked && !tracking.failure ? (
+            <span className={s.tracking} role="status">
+              Tracking ball · {tracking.percent}%
+              <progress max={100} value={tracking.percent} />
+            </span>
+          ) : !videoReady && <span>Loading video…</span>}
           {ready && !playing && !busy && <button className={s.tap} onClick={toggle}>
             <span aria-hidden="true">▶</span> Tap to play
           </button>}
@@ -683,6 +692,13 @@ function Studio({
           </fieldset>
         </div>
         <div className={s.actions}>
+          {tracking.failure && <>
+            <p role="alert">{tracking.failure}</p>
+            <div className={s.line}>
+              <button {...ghost} onClick={tracking.retry}>Retry tracking</button>
+              <button {...ghost} onClick={() => change({ framing: 'full' })}>Use full court</button>
+            </div>
+          </>}
           {issue && <p role="alert">{issue}</p>}
           {error && <p role="alert">{error}</p>}
           {step !== 2 ? (

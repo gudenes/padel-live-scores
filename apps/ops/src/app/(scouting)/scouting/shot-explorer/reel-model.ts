@@ -14,6 +14,7 @@ export type Camera = {
   before: string
   after: string
 }
+export type CameraPath = Pick<Camera, 'first' | 'finish' | 'center' | 'gap'>
 type Timing = Pick<Camera, 'first' | 'finish' | 'serve' | 'endingLimit'>
 export type Assets = { bytes: number; reviewModel?: string | null } & (
   | (Camera & { fullCourtOnly?: false; mask: string })
@@ -24,6 +25,7 @@ export type Edit = {
   from: number
   to: number
   framing: Framing
+  camera?: CameraPath
   header: 'tournament' | 'scoreboard' | 'off'
   event?: MatchInfo
   audio: boolean
@@ -64,7 +66,7 @@ export function endingLimit(finish: number, duration: number, nextStart?: number
   const stop = Math.floor(Math.min(duration, nextStart == null ? duration : nextStart - .5) * fps)
   return Math.max(0, Math.min(4 * fps, stop - finish))
 }
-export function cameraCenter(data: Camera, frame: number, to: number) {
+export function cameraCenter(data: CameraPath, frame: number, to: number) {
   const x = data.center[Math.max(0, Math.min(data.center.length - 1, frame - data.first))]
   if (to <= data.finish + 45 || frame <= data.finish + 9) return x
   // After the winner the last tracked ball can be outside the court. Ease back
