@@ -8,6 +8,7 @@ export type ReviewEvidence = {
   source: 'ultra14' | 'unlinked' | 'edited'
   coverage?: UltraCoverage
   sample: QualityRow[]
+  verified?: QualityRow[]
   video: boolean
   tracking: boolean
 }
@@ -66,7 +67,14 @@ function calculateQuality(coverage: CoverageInput, review: ReviewEvidence | null
   const extra = credits.reduce((sum, p) => sum + p.supported / (p.supported + 1), 0)
   const clean = complete === null ? null : 100 * (complete + extra) / denominator
   const checks = matched ? review?.sample ?? [] : []
-  const agreement = meanRate(historical ? checks : checks.filter(scoredAgreement))
+  const blindAgreement = meanRate(historical ? checks : checks.filter(scoredAgreement))
+  const verified = weighted && matched ? review?.verified : undefined
+  if (verified && (verified.length !== checks.length || verified.some((v, i) => {
+    const original = checks[i]
+    return v.label !== original.label || v.total !== original.total || !Number.isSafeInteger(v.known) ||
+      v.known < original.known || v.known > v.total || (!scoredAgreement(v) && v.known !== original.known)
+  }))) throw Error('Verified checks must preserve the original comparison sample.')
+  const agreement = verified ? meanRate(verified.filter(scoredAgreement)) : blindAgreement
   const winners = checks.find(r => r.label === 'Winning pair')?.total
   const endings = checks.find(r => r.label === 'Ending type')?.total
   const reason = !matched ? 'No matching Ultra review for this revision.'
@@ -82,7 +90,7 @@ function calculateQuality(coverage: CoverageInput, review: ReviewEvidence | null
   const score = !reason && fields !== null && clean !== null && agreement !== null
     ? Math.floor((clean + fields + agreement) / 3)
     : null
-  return { score, complete, clean, fields, agreement, reason }
+  return { score, complete, clean, fields, agreement, reason, ...(verified ? { blindAgreement } : {}) }
 }
 
 // Use the same full-match point and contact lists as Points & shots. An

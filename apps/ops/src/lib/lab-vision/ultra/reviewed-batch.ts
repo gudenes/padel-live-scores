@@ -6,6 +6,7 @@ import { ultraCoverage } from '@/lib/scouting/ultra-coverage'
 import { scoredAgreement } from '@/lib/scouting/data-quality'
 import { sampleRows } from '@/lib/scouting/sample-rows'
 import { checkLineage, checkSignature, type SignedReview } from './reviewed-approval'
+import { verifiedComparisons } from './verified-comparisons'
 import pins from './reviewed-batch.json'
 import type { compile } from './ultra.mjs'
 
@@ -18,7 +19,7 @@ export type ReviewedChart = Omit<Base, 'points'> & {
   version: string
   purpose: string
   matchId: string
-  officeReview: { qualityPolicy?: 'weighted-v2'; externalLedger?: { manifest: string; chart: string }; agreementPolicy?: 'core-v2'; blind: string; reviewed: string; history: string; held: number[]; partial: number[]; obscured: number[] }
+  officeReview: { resolutionPolicy?: 'video-v1'; qualityPolicy?: 'weighted-v2'; externalLedger?: { manifest: string; chart: string }; agreementPolicy?: 'core-v2'; blind: string; reviewed: string; history: string; held: number[]; partial: number[]; obscured: number[] }
   source: { sha256: string; duration: number; processedVideoId?: string }
   videoSetup: { size: number; includeBallTracking: boolean }
   delivery: { jobId: string; local?: unknown; parent?: {freeze: string; digest: string}; independent?: unknown; supplementalBall?: unknown }
@@ -87,9 +88,13 @@ export function reviewedBatch(c: ReviewedChart, replay?: ReturnType<typeof compi
   check(policy === undefined || policy === 'core-v2')
   const weighted = c.officeReview.qualityPolicy
   check(weighted === undefined || (weighted === 'weighted-v2' && policy === 'core-v2' && !pin))
+  const resolution = c.officeReview.resolutionPolicy
+  check(resolution === undefined ? proof.resolutions === undefined :
+    resolution === 'video-v1' && weighted === 'weighted-v2' && !pin && !!c.officeApproval)
+  const verified = resolution ? verifiedComparisons(c, proof, sample, !!expansion) : undefined
   const gradeForRelease = policy === undefined ? originalReceiptQuality : weighted ? qualitySummary : priorCoreQuality
   const grade = gradeForRelease({points: coverage.total, rows: coverage.rows},
-    {source: 'ultra14', coverage, sample, video: true, tracking: true})
+    {source: 'ultra14', coverage, sample, verified, video: true, tracking: true})
   const contacts = c.points.reduce((n, p) => n + p.contacts.length, 0)
   const located = c.fullCoverage
     ? partial.length === 0 && coverage.recording && coverage.recording.flagged === 0 &&
@@ -108,5 +113,5 @@ export function reviewedBatch(c: ReviewedChart, replay?: ReturnType<typeof compi
     check(replay.score.phase === 'finished' && replay.ledger.length === contacts &&
       same(ordered(replay.review), ordered(expected)))
   }
-  return { coverage, sample }
+  return { coverage, sample, ...(verified ? { verified } : {}) }
 }

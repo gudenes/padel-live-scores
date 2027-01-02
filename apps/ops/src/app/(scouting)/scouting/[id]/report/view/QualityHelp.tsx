@@ -47,11 +47,12 @@ export default function QualityHelp() {
         <div className={'rm-help-grid ' + styles.explanation}>
           <section>
             <h3>What counts toward the score?</h3>
-            <p><b>Data Quality v2</b> gives equal weight to sequence coverage, field coverage and independent agreement. The final score rounds down.</p>
+            <p><b>Data Quality v2</b> gives equal weight to sequence coverage, field coverage and sample agreement. The final score rounds down.</p>
             <p>A full sequence earns one point. If only a service contact is missing, nine supported contacts earn 9/10. Other gaps earn zero. Divide the sum by all points, including confirmed score gaps.</p>
             <p><b>Complete points</b> have complete play, a timed outcome and no open flags. Accepted calls count normally.</p>
             <p><b>Field coverage</b> averages the percentage captured for each applicable field.</p>
             <p><b>Sample agreement</b> averages how often independent checks matched the scout on selected plays.</p>
+            <p><b>Verified agreement</b> also credits each disputed field resolved with signed video evidence. The sample size stays fixed. The original blind results remain visible, and unresolved differences earn no credit.</p>
           </section>
           <section>
             <h3>How do gaps affect the score?</h3>
