@@ -103,7 +103,25 @@ export function broadcastGap(chart) {
   }
   return { after: 124, maximum: 7, time: 4586.066667 }
 }
+// Madrid R32 has no serve placeholders. All 69 subsequent observations
+// are embedded in the signed original and keep their original ordinals.
+const madridR32 = {
+  id: '77bcbeff-b91a-454f-acbe-08caaa92dfb9',
+  blind: 'cbe8df06039d43a6359fcaf6a21a227e52e7ca8fe3a2e608caa841c9fccaf60d',
+  source: '94b263897532214317dd99bff30f4b0b15e50d7224e0366ef2f5950551bca725',
+  delivery: '94b263897532214317dd99bff30f4b0b15e50d7224e0366ef2f5950551bca725',
+  prefix: 11, point: 12, total: 80, archive: 'observationLedger',
+  gaps: [
+    { n: 12, server: 3, player: 1, shot: 'return', start: 595, end: 601.3, count: 9, glass: 'before' },
+    { n: 43, server: 0, player: 3, shot: 'return', start: 1812.333333, end: 1813.766667, count: 2, glass: 'after' },
+    { n: 45, server: 0, player: 3, shot: 'return', start: 1847.5, end: 1849.733333, count: 1, glass: 'after' },
+    { n: 65, server: 0, player: 2, shot: 'return', start: 2475.2, end: 2477.766667, count: 3, glass: 'before' },
+    { n: 69, server: 0, player: 1, shot: 'volley', start: 2553.5, end: 2558.633333, count: 5 },
+  ],
+}
+
 const cases = [
+  madridR32,
   rotterdam,
   madrid,
   buenosAires,
@@ -403,6 +421,21 @@ export function checkVisiblePrefix(chart, original) {
   if (extension?.archive) {
     const tail = original[extension.archive]
     if (!matchesContinuationOrder(chart, tail) || original.points.length !== extension.prefix) return false
+    if (extension === madridR32) {
+      return chart.officeReview.qualityPolicy === 'weighted-v2' &&
+        chart.officeReview.agreementPolicy === 'core-v2' &&
+        [...original.points, ...tail.points].every((before, i) => {
+          const n = i + 1, point = chart.points[i]
+          const gap = madridR32.gaps.find(g => g.n === n)
+          if (gap ? before.start != null || before.server != null || !hiddenOpening(chart, point, n)
+            : point.incomplete || before.start !== point.start || before.server !== point.server) return false
+          return before.winner === point.winner && before.near === point.near && before.end === point.end &&
+            before.contacts.length === point.contacts.length && before.contacts.every((h, j) => {
+              const next = point.contacts[j]
+              return h.t === next.t && h.player === next.player && h.shot === next.shot && h.side === next.side
+            })
+        })
+    }
     if (extension.archive === 'laterObservations') {
       const prior = original.points[34], point = chart.points[34]
       if (prior?.firstFault !== 1297.23 || prior.opening?.firstFaultReason !== 'net' ||
@@ -465,6 +498,8 @@ export function continuation(chart) {
     chart.officeReview?.blind === c.blind && chart.points.length === c.total)
 }
 export function reviewedOpportunities(chart) {
+  if (continuation(chart) === madridR32 && chart.source?.sha256 === madridR32.source)
+    return { serves: madridR32.gaps.map(g => g.n), returns: [69] }
   if (visibleArchive(chart) !== italy || chart.source?.sha256 !== italy.source) return null
   return { serves: italy.gaps.map(g => g.n), returns: [24] }
 }
@@ -480,6 +515,7 @@ export function hiddenOpening(chart, p, n) {
   const reply = gap?.shot === 'return'
   if (p.opening && (!reply || !Object.keys(p.opening).every(k =>
     (['returnSide', 'returnType', 'returnDirection', 'returnTechnique'].includes(k) ||
+      (match === madridR32 && k === 'returnGlass' && p.opening[k] === gap.glass) ||
       (match === rotterdam && k === 'returnGlass' && p.opening[k] === (n === 74 ? 'after' : 'before')))))) return false
   const timing = gap?.faultAt !== undefined
     ? p.firstFault === gap.faultAt && p.start === gap.faultAt && !p.lets?.length
@@ -490,7 +526,9 @@ export function hiddenOpening(chart, p, n) {
     chart.purpose === 'first-report' && p.incomplete === true && p.reviewed === true &&
     !p.unresolved && !p.ending?.unresolved && p.ending?.checked === true &&
     Number.isInteger(p.server) && first.t === (gap?.start ?? match.start) &&
-    (p.contacts?.length >= 2 || (match === buenosAires && (n === 38 || n === 67) &&
+    (p.contacts?.length >= 2 || (match === madridR32 && n === 45 && p.winner === 'a' &&
+      p.outcome === 'unforced' && p.returnFailure === 'long' && p.assistBy == null && p.forcedBy == null) ||
+      (match === buenosAires && (n === 38 || n === 67) &&
       p.outcome === 'winner' && p.assistBy == null && p.forcedBy == null &&
       (n === 38 ? p.winner === 'a' && !first.replayOnly : p.winner === 'b' && first.side === 'forehand')) ||
        (match.interruption != null && gap?.count === 1 &&
@@ -525,6 +563,13 @@ export function matchesContinuationOrder(chart, tail) {
       tail.points[55].outcome === 'double_fault' && chart.points[67]?.outcome === 'double_fault'
   }
   if (!match || !Array.isArray(tail?.points) || tail.points.length !== match.total - match.prefix) return false
+  if (match === madridR32) {
+    return tail.matchId === match.id && tail.source?.sha256 === match.source &&
+      tail.firstOrdinal === match.point && tail.points.every((p, i) =>
+        p?.ordinal === i + 12 && chart.points[i + 11]?.ordinal === p.ordinal &&
+        p.end === chart.points[i + 11].end && Array.isArray(p.contacts)) &&
+      tail.points.reduce((count, p) => count + p.contacts.length, 0) === 532
+  }
   if (match.archive) {
     return tail.points.every((p, i) => p?.sequenceNumber === match.point + i &&
       chart.points[match.prefix + i]?.sequenceNumber === match.point + i)
