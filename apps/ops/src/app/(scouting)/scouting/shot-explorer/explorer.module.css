@@ -815,3 +815,97 @@
     height: 129px;
   }
 }
+
+.ideas { margin: 10px 0 12px; }
+.ideas header { flex-wrap: wrap; margin-bottom: 7px; font-size: 13px; }
+.ideas header small { color: var(--text-3); font-size: 12px; }
+.ideas header button, .ideas summary {
+  background: transparent; color: var(--text-2); border: 0; cursor: pointer; font: inherit;
+  font-size: 12px; font-weight: 600; padding: 3px 4px;
+}
+.ideas header > button { margin-left: auto; }
+.ideas details[open] { flex-basis: 100%; }
+.ideas details div { font-size: 12px; line-height: 1.5; color: var(--text-2); }
+.ideas details div button { background: #c9f43b; color: #0b100f; padding: 5px 9px; border-radius: 6px; margin-left: 6px; }
+.ideas > div { display: flex; gap: 7px; overflow-x: auto; scroll-snap-type: x proximity; }
+.ideas > div button {
+  flex: 1 0 min(206px, 85%); text-align: left; cursor: pointer; scroll-snap-align: start;
+  border: 1px solid var(--border); border-radius: 11px; background: var(--bg-hover);
+  color: var(--text-1); padding: 10px 12px; font: inherit; outline-offset: -3px;
+}
+.ideas span { display: block; font-size: 11px; line-height: 1.3; font-weight: 600; margin-bottom: 4px; }
+.ideas > div strong { font-size: 14px; letter-spacing: -.025em; }
+.ideas i { font-style: normal; }
+.ideas > div button:first-child, .ideas > div button:hover, .ideas > div button[data-picked=true] {
+  background: #101714; color: #f9fbf6; border-color: #101714;
+}
+.ideas > div button:is(:first-child,:hover,[data-picked=true]) span { color: #c9f43b; }
+.ideas > div button:is(:first-child,:hover,[data-picked=true]) i { color: #ff8a7a; }
+.modal:has(.ideas) video { max-height: min(52dvh, max(180px, 95dvh - 395px)); }
+
+.tools .rankToggle {
+  align-self: center;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.rankPanel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin-bottom: 18px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.rankPanel > div {
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-sunken);
+  display: flex;
+  gap: 2px;
+}
+.rankPanel button {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.rankPanel button[aria-pressed=true] { background: #101714; color: #c9f43b; }
+.rankPanel button:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.rankPanel details { margin-left: auto; }
+.rankPanel summary { font-size: 12px; cursor: pointer; }
+.rankPanel details[open] { flex-basis: 100%; }
+.rankPanel details p { margin: 5px 0; max-width: 760px; line-height: 1.5; }
+.rankBadge {
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  padding: 3px 8px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+  background: #0b100fee;
+  border-radius: 7px;
+  color: #fafbf9;
+}
+.rankBadge[data-top=true] { color: #111711; background: #c9f43b; }
+.root .tile .signals { text-transform: none; line-height: 1.5; white-space: normal; }
+.grid[data-ranked=true] { grid-template-columns: repeat(auto-fill, minmax(min(235px, 100%), 1fr)); gap: 20px 14px; }
+@media (max-width: 960px) {
+  .tools:has(.rankToggle) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .tools:has(.rankToggle) .lengths { margin-left: 0; flex-wrap: wrap; }
+  .rankPanel details { margin-left: 0; }
+}
+@media (max-width: 560px) {
+  .grid[data-ranked=true] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 10px; }
+  .grid[data-ranked=true] .tile strong { white-space: normal; font-size: 14px; }
+  .rankBadge { font-size: 12px; top: 5px; left: 5px; }
+}

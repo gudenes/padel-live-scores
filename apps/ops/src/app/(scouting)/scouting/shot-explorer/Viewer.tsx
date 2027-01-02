@@ -1,4 +1,8 @@
 'use client'
+import { ReelIdeas } from './ReelIdeas'
+import type { Idea } from './reel-ideas'
+import type { Language } from './reel-tactics'
+import type { Entry } from './catalog'
 import Link from 'next/link'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { labels, outcomes, range, type Clip } from './catalog'
@@ -7,7 +11,7 @@ import { animatePlayer } from './playerMotion'
 import s from './explorer.module.css'
 
 export type PlayerSelection = {
-  moments?: { titles: ReadonlyMap<number, string> }
+  moments?: { titles: ReadonlyMap<number, string>; ranking?: { hook: string; detail: string }[] }
   source?: HTMLElement
   poster?: string
   list: Clip[]
@@ -16,7 +20,9 @@ export type PlayerSelection = {
 }
 
 type Props = PlayerSelection & {
-  create?: (c: Clip, mode: string) => void
+  canReview: boolean
+  entry: Entry
+  create?: (c: Clip, mode: string, idea?: Idea, language?: Language) => void
   video: string
   report: string
   all: Map<string, Clip>
@@ -28,6 +34,8 @@ export default function Viewer({
   source,
   poster,
   create,
+  canReview,
+  entry,
   video,
   report,
   list,
@@ -108,9 +116,11 @@ export default function Viewer({
       ?.querySelector('[aria-label="Rally sequence"] [aria-pressed="true"]')
       ?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [current])
+  const pick = moments?.ranking?.[position]
   const full =
     moments && mode === 'Full rally'
-      ? momentCaption(list[position], moments.titles.get(current.point.number))
+      ? pick ? { title: '#' + (position + 1) + ' · ' + pick.hook, detail: pick.detail }
+        : momentCaption(list[position], moments.titles.get(current.point.number))
       : null
   return (
     <dialog
@@ -204,6 +214,9 @@ export default function Viewer({
         <div className={s.track} aria-label="Shot timing">
           <span style={{ left: (100 * (current.time - from)) / (to - from) + '%' }} />
         </div>
+        {create && !failed && <ReelIdeas canReview={canReview} key={current.point.id} entry={entry} point={current.point}
+          pause={() => { media.current?.pause(); setPlaying(false) }}
+          choose={(idea, lang) => create(current, 'Full rally', idea, lang)} />}
         <div className={s.sequence} aria-label="Rally sequence">
           {current.point.items.map((item) => {
             const c = all.get(current.point.id + '-' + item.index)!

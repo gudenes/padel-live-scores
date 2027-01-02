@@ -31,6 +31,8 @@ const entries: Entry[] = ['Final', 'Quarterfinal'].map((name) => ({
 const points: Point[] = [
   {
     number: 1,
+    stakes: undefined,
+    score: undefined,
     set: 1,
     start: 5,
     end: 9,
@@ -49,6 +51,7 @@ function explorer(current = entries[0], frames = true) {
     points,
     available: true,
     canCreate: false,
+    canReview: false,
     initialPlayer: '',
     picks: [],
   })

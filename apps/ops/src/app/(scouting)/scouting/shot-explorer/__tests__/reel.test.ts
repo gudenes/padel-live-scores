@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { TimelinePoint } from '@/lib/scouting/tracking'
 import type { Clip } from '../catalog'
-import { bounds, preset, showResult, verifiedCamera } from '../reel-model'
+import { outroMotion, paintArtwork } from '../reel-artwork'
+import { defaultFollow, displayHandle, durations, outro } from '../reel-follow'
+import type { Quiz } from '../reel-quiz'
+import { type Edit, footageEnd, reelEnd, bounds, cameraCenter, endingLimit, preset, showResult, verifiedCamera } from '../reel-model'
 import { readRange } from '../reel-render'
 import { GET } from '../reel/route'
 const { auth, recording, reelSource } = vi.hoisted(() => ({
@@ -9,6 +12,7 @@ const { auth, recording, reelSource } = vi.hoisted(() => ({
   recording: vi.fn(),
   reelSource: vi.fn(),
 }))
+vi.mock('server-only', () => ({}))
 vi.mock('@/lib/auth', () => ({ auth }))
 vi.mock('../data', () => ({ recording }))
 vi.mock('../frames', () => ({ reelSource }))
@@ -130,4 +134,112 @@ it('checks exact byte ranges and rejects a replaced or truncated source', async 
   expect(await read()).toEqual(new Uint8Array([5, 6]))
   await expect(read()).rejects.toThrow('recording')
   await expect(read()).rejects.toThrow('early')
+})
+
+it('extends real footage within the recording and leaves a gap before the next serve', () => {
+  const extended = {...camera, endingLimit: endingLimit(400, 30, 25), center:Array(345).fill(1270)}
+  expect(preset(extended,clip,'Full rally')).toEqual({from:100, to:490})
+  expect(preset(extended,clip,'Full rally',45).to).toBe(445)
+  expect(preset(extended,clip,'Full rally',60).to).toBe(460)
+  expect(preset(extended,clip,'Full rally',120).to).toBe(520)
+  expect(endingLimit(400,0)).toBe(45)
+  expect(endingLimit(400,16)).toBe(80)
+  expect(endingLimit(400,30,16)).toBe(65)
+  expect(cameraCenter(extended,400,490)).toBe(1270)
+  expect(cameraCenter(extended,440,490)).toBeLessThan(1270)
+  expect(cameraCenter(extended,480,490)).toBe(960)
+  expect(cameraCenter(extended,440,445)).toBe(1270)
+})
+
+it('loads the local transparent logo alongside the match graphics', async () => {
+  const { graphics } = await import('../reel-render')
+  const sources: string[] = []
+  vi.stubGlobal('Image', class {
+    src = ''
+    async decode() { sources.push(this.src) }
+  })
+  vi.stubGlobal('document', { fonts: { load: vi.fn() } })
+  await graphics({ ...camera, bytes: 60, before: 'before', after: 'after', mask: 'mask' })
+  expect(sources).toEqual(['before', 'after', 'mask', '/brand/padelnachos-horizontal.png', '/brand/padelnachos-wordmark.png'])
+})
+
+it('adds the entire card after the quiz without taking any frames from the answer', () => {
+  const edit: Edit = { from: 30, to: 390, framing: 'follow', audio: true, header: 'tournament' }
+  for (const duration of durations) {
+    const card = outro({ ...defaultFollow, duration }, 'en')
+    const quiz = { hold: 90, contact: 360 } as Quiz
+    expect(reelEnd({ ...edit, outro: card })).toBe(390 + 30 * duration)
+    expect(footageEnd({ ...edit, quiz, outro: card })).toBe(480)
+    expect(reelEnd({ ...edit, quiz, outro: card })).toBe(480 + 30 * duration)
+    expect(reelEnd({ ...edit, quiz })).toBe(480)
+  }
+})
+
+it('clears space in the footer first and keeps the mark settled after its entrance', () => {
+  expect(outroMotion(-1)).toEqual({ lift: 0, mark: 0 })
+  expect(outroMotion(5).lift).toBeGreaterThan(0)
+  expect(outroMotion(5).mark).toBe(0)
+  expect(outroMotion(20)).toEqual({ lift: 1, mark: 1 })
+  expect(outroMotion(149)).toEqual(outroMotion(20))
+})
+
+it('accepts a pasted Instagram username with or without the at sign and rejects malformed handles', () => {
+  expect(displayHandle(' Padel.lab_2 ')).toBe('@Padel.lab_2')
+  expect(displayHandle('@foo')).toBe('@foo')
+  expect(displayHandle('a'.repeat(30))).toBe('@' + 'a'.repeat(30))
+  for (const bad of ['', '@', '@@abc', 'a b', '.a', 'foo.', 'a..b', 'instagram.com/abc', 'a'.repeat(31)]) {
+    expect(displayHandle(bad)).toBeNull()
+  }
+})
+
+it('keeps logo and handle independent of localized and custom messages', () => {
+  expect(outro(defaultFollow, 'en')).toEqual({
+    logo: true, duration: 3.5, message: 'Follow for more', handle: undefined,
+  })
+  expect(outro({ ...defaultFollow, brand: 'handle' }, 'es')).toMatchObject({
+    logo: false, handle: '@padelnachos', message: 'Síguenos para más',
+  })
+  const custom = { ...defaultFollow, handle: 'club', messages: { es: ' ¿Cómo lo hizo? ' } }
+  expect(outro({ ...custom, brand: 'both' }, 'es')).toMatchObject({
+    logo: true, handle: '@club', message: '¿Cómo lo hizo?',
+  })
+  expect(outro({ ...custom, brand: 'off' }, 'es')).toBeUndefined()
+})
+
+it('draws a single integrated @ wordmark beneath both clips and quiz answers, only during the ending', () => {
+  const logo = { naturalWidth: 5051, naturalHeight: 1393 } as HTMLImageElement
+  const brand = { logo, wordmark: { naturalWidth: 5345, naturalHeight: 721 } as HTMLImageElement }
+  const mark = vi.fn(), text = vi.fn(), translate = vi.fn()
+  const surface = {
+    canvas: { width: 2160, height: 3840 }, drawImage: mark, fillText: text, translate,
+    measureText: () => ({ width: 75 }), createLinearGradient: () => ({ addColorStop: vi.fn() }),
+    scale: vi.fn(), clearRect: vi.fn(), save: vi.fn(), restore: vi.fn(), fillRect: vi.fn(),
+    beginPath: vi.fn(), arc: vi.fn(), stroke: vi.fn(), fill: vi.fn(),
+  }
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => surface }) })
+  const ctx = { canvas: { width: 1080, height: 1920 }, drawImage: vi.fn() } as unknown as CanvasRenderingContext2D
+  const quiz = { freeze: 180, contact: 210, choices: ['Yes', 'No'], correct: 0 } as Quiz
+  for (const q of [undefined, quiz]) {
+    const edit: Edit = { from: 30, to: 300, framing: 'follow', audio: true, header: 'off',
+      quiz: q, outro: outro(defaultFollow, 'es') }
+    mark.mockClear()
+    paintArtwork(ctx, edit, 299, 0, brand, -1)
+    expect(mark).not.toHaveBeenCalled()
+    translate.mockClear()
+    text.mockClear()
+    paintArtwork(ctx, edit, 299, 0, brand, 60)
+    expect(mark).toHaveBeenCalledTimes(1)
+    const [image, x, y, width, height] = mark.mock.calls[0]
+    expect(image).toBe(brand.wordmark)
+    expect(x + width / 2).toBe(0)
+    expect(width / height).toBeCloseTo(brand.wordmark.naturalWidth / brand.wordmark.naturalHeight)
+    expect(translate.mock.calls[0][1] + y).toBeGreaterThan(1480)
+    expect(width).toBeLessThan(580)
+    const message = text.mock.calls.find(([value]) => value === 'Síguenos para más')
+    expect(message?.[2]).toBeGreaterThan(y + height)
+    expect(text.mock.calls.map(([value]) => value)).not.toContain('@')
+    expect(surface.fillRect.mock.calls.some(([, y]) => y === 130)).toBe(false)
+    expect(surface.arc.mock.calls.some(([, y]) => y === 132)).toBe(false)
+    if (q) expect(text.mock.calls.map(([value]) => value)).toContain('Yes')
+  }
 })

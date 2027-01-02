@@ -4,6 +4,7 @@ import { scoutingSession } from '@/lib/scouting/request-session'
 import { canViewReports } from '@/lib/scouting-permissions'
 import { library, loadShots } from './data'
 import Explorer from './Explorer'
+import { reviewModel } from './reel/review-model'
 import styles from './explorer.module.css'
 
 export const metadata = { title: 'Shot Explorer · Padel Labs' }
@@ -40,6 +41,7 @@ export default async function Page({
       content = (
         <Explorer
           key={[current.video, current.revision, player].join(':')}
+          canReview={!!reviewModel(user)}
           current={current}
           entries={entries}
           initialPlayer={player ?? ''}

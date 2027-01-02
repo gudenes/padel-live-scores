@@ -6,6 +6,8 @@ import { animatePlayer } from '../playerMotion'
 import Viewer from '../Viewer'
 import { flatten } from '../catalog'
 
+vi.mock('next/link', () => ({ default: 'a' }))
+
 afterEach(() => {
   cleanup()
   document.body.replaceChildren()
@@ -76,6 +78,8 @@ it('reverses an opening animation on early Escape and ignores repeated dismissal
       {
         id: 'p',
         number: 1,
+        stakes: undefined,
+        score: undefined,
         set: 1,
         start: 1,
         end: 8,
@@ -89,6 +93,11 @@ it('reverses an opening animation on early Escape and ignores repeated dismissal
   const close = vi.fn()
   render(
     h(Viewer, {
+      canReview: false,
+      entry: {
+        id: 'm', video: 'v', revision: 1, tournament: 'Barcelona', tournamentId: 'bcn',
+        label: 'Final', detail: 'December', players: [{ id: 'p1', name: 'Player' }],
+      },
       list: clips,
       all: new Map([[clips[0].key, clips[0]]]),
       index: 0,

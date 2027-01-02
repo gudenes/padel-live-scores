@@ -3,6 +3,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from 'react'
+import { goals, rankingGoal, rankMoments, type Goal } from './moment-ranking'
 import { Icon } from '@/components/IconSprite'
 import {
   durationGroup,
@@ -29,7 +30,10 @@ import {
 } from './catalog'
 import Viewer, { type PlayerSelection } from './Viewer'
 import dynamic from 'next/dynamic'
+import type { Idea } from './reel-ideas'
+import type { Language } from './reel-tactics'
 import type { Selection } from './ReelEditor'
+import { canMix, mixChallenges, type Challenge } from './quiz-outcomes'
 const ReelEditor = dynamic(() => import('./ReelEditor'), { ssr: false })
 import s from './explorer.module.css'
 
@@ -39,6 +43,7 @@ type Props = {
   entries: Entry[]
   current: Entry
   points: Point[]
+  canReview: boolean
   initialPlayer: string
   canCreate: boolean
   frames: boolean
@@ -96,12 +101,14 @@ function Shelf({
   render,
   play,
   expand,
+  challenge,
 }: {
   name: string
   items: Clip[]
   render: (c: Clip, index: number) => React.ReactNode
   play: () => void
   expand: () => void
+  challenge?: () => void
 }) {
   if (!items.length) return null
   return (
@@ -110,6 +117,9 @@ function Shelf({
         <h2>
           {name} <small>{count(items.length)}</small>
         </h2>
+        {challenge && <button {...button} data-variant="primary" onClick={challenge}>
+          {name === 'Smash recoveries' ? 'Smash quiz mix' : 'Pressure quiz mix'}
+        </button>}
         <button {...button} onClick={play}>
           ▶ Play all
         </button>
@@ -126,6 +136,7 @@ export default function Explorer({
   entries,
   current,
   points,
+  canReview,
   initialPlayer,
   canCreate,
   frames,
@@ -137,10 +148,19 @@ export default function Explorer({
   const [pending, start] = useTransition()
   const [selection, select] = useOptimistic(current)
   const [filters, setFilters] = useState({ ...emptyFilters, player: initialPlayer })
-  const view = useSearchParams().get('view')
+  const params = useSearchParams()
+  const view = params.get('view')
   const moments = view === 'moments' || (view !== 'shots' && !initialPlayer)
   const [length, setLength] = useState<Length>('All')
   const [category, setCategory] = useState<keyof ReturnType<typeof momentGroups> | null>(null)
+  const goal = moments ? rankingGoal(params.get('rank')) : null
+  function rankBy(next: Goal | null) {
+    const url = new URL(window.location.href)
+    if (next) url.searchParams.set('rank', next)
+    else url.searchParams.delete('rank')
+    window.history.replaceState(null, '', url)
+    setLimit(24)
+  }
   const mode: LibraryView = moments ? 'moments' : 'shots'
   const [shift, setShift] = useState<LibraryView | null>(null)
   function switchView(next: LibraryView) {
@@ -152,22 +172,34 @@ export default function Explorer({
   }
   const [showAll, setShowAll] = useState(false)
   const [limit, setLimit] = useState(24)
-  const [editor, setEditor] = useState<Selection | null>(null)
-  const create = canCreate ? (clip: Clip, mode: string) => setEditor({ clip, mode }) : undefined
-  const [viewer, setViewer] = useState<PlayerSelection | null>(null)
   const clips = useMemo(() => flatten(points, current.players), [points, current])
+  const groups = useMemo(() => momentGroups(clips), [clips])
+  const rallies = groups['All rallies']
+  const [editor, setEditor] = useState<Selection | null>(() => {
+    const point = params.get('quiz')
+    if (!canCreate || !point || params.get('match') !== current.id) return null
+    const clip = rallies.find(c => String(c.point.number) === point)
+    const type = params.get('question')
+    const question = type === 'smash' || type === 'pressure' || type === 'player' ? type : 'shot'
+    const queue = question === 'shot' || question === 'player' ? undefined : mixChallenges(rallies, question, clip)
+    return clip ? { clip, mode: 'Full rally', question, quizLanguage: params.get('lang') === 'es' ? 'es' : 'en',
+      queue: queue?.[0] === clip ? queue : undefined } : null
+  })
+  const create = canCreate ? (clip: Clip, mode: string, idea?: Idea, language?: Language) =>
+    setEditor({ clip, mode, question: idea?.kind, quizLanguage: language, ideaIndex: idea?.index }) : undefined
+  const [viewer, setViewer] = useState<PlayerSelection | null>(null)
   const byKey = useMemo(() => new Map(clips.map((c) => [c.key, c])), [clips])
   const update = (patch: Partial<typeof filters>) => {
     setShowAll(false)
     setFilters({ ...filters, ...patch })
     setLimit(24)
   }
-  const groups = useMemo(() => momentGroups(clips), [clips])
-  const rallies = groups['All rallies']
-  const browse = moments ? !category && length === 'All' : !showAll && !Object.values(filters).some(Boolean)
-  const results = moments
-    ? groups[category ?? 'All rallies'].filter((c) => length === 'All' || durationGroup(c) === length)
-    : filterShots(clips, current.players, filters)
+  const browse = moments ? !goal && !category && length === 'All' : !showAll && !Object.values(filters).some(Boolean)
+  const filtered = useMemo(() => groups[category ?? 'All rallies'].filter(c =>
+    length === 'All' || durationGroup(c) === length), [groups, category, length])
+  const ranked = useMemo(() => goal ? rankMoments(filtered, current.players, goal) : null,
+    [filtered, current.players, goal])
+  const results = moments ? (ranked?.map(row => row.clip) ?? filtered) : filterShots(clips, current.players, filters)
   const winners = groups['Winning finishes']
   const covers = new Map(picks.map((p) => [p.number, p.title]))
   const curated = picks.flatMap(
@@ -181,7 +213,7 @@ export default function Explorer({
   function open(list: Clip[], index = 0, auto = false, trigger?: HTMLButtonElement) {
     const source = trigger?.querySelector<HTMLElement>('.' + s.still) ?? undefined
     const poster = source?.querySelector('img')?.currentSrc
-    setViewer({ list, index, auto, source, poster, moments: moments ? { titles: covers } : undefined })
+    setViewer({ list, index, auto, source, poster, moments: moments ? { titles: covers, ranking: ranked ?? undefined } : undefined })
   }
   const [featured, setFeatured] = useState(0)
   const feature = highlights[featured]
@@ -206,6 +238,7 @@ export default function Explorer({
     return <Still key={src} src={src} label={labels[c.shot] ?? c.shot} hero={hero} />
   }
   function tile(c: Clip, index: number, list: Clip[]) {
+    const pick = ranked?.[index]
     const caption = moments
       ? momentCaption(c, covers.get(c.point.number))
       : {
@@ -221,19 +254,25 @@ export default function Explorer({
         >
           <span className={s.image}>
             {still(c)}
+            {pick && <span className={s.rankBadge} data-top={index < 3}>#{index + 1}</span>}
             <span className={s.play}>▶</span>
             <span className={s.caption}>
               S{c.point.set} · P{c.point.number}
               <span>{moments ? runtime(c) : 'Shot ' + (c.index + 1)}</span>
             </span>
           </span>
-          <strong>{caption.title}</strong>
-          <small>{caption.detail}</small>
+          <strong>{pick?.hook ?? caption.title}</strong>
+          <small className={pick ? s.signals : undefined}>{pick?.detail ?? caption.detail}</small>
         </button>
       </article>
     )
   }
+  function startQuiz(question: Challenge) {
+    const queue = mixChallenges(rallies, question)
+    if (queue.length) setEditor({ clip: queue[0], queue, question, mode: 'Full rally', quizLanguage: 'en' })
+  }
   function shelf(name: string, items: Clip[], expand: () => void) {
+    const kind = name === 'Smash recoveries' ? 'smash' : name === 'Pressure points' ? 'pressure' : null
     return (
       <Shelf
         key={name}
@@ -242,6 +281,7 @@ export default function Explorer({
         render={(c, i) => tile(c, i, items)}
         play={() => open(items, 0, true)}
         expand={expand}
+        challenge={canCreate && kind && canMix(rallies, kind) ? () => startQuiz(kind) : undefined}
       />
     )
   }
@@ -289,6 +329,7 @@ export default function Explorer({
         choose={(match) => {
           const params = new URLSearchParams({ match, view: moments ? 'moments' : 'shots' })
           if (initialPlayer) params.set('player', initialPlayer)
+          if (goal) params.set('rank', goal)
           start(() => {
             select(entries.find((entry) => entry.id === match) ?? current)
             router.push('/scouting/shot-explorer?' + params)
@@ -347,6 +388,15 @@ export default function Explorer({
             })}
           </div>
           {moments ? (
+            <>
+            <button {...button} className={'ui-btn ' + s.rankToggle} aria-pressed={!!goal}
+              data-variant={goal ? 'primary' : 'ghost'} onClick={() => rankBy(goal ? null : 'overall')}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <rect x="1" y="8" width="3.5" height="6" rx="1"/><rect x="6" y="2" width="3.5" height="12" rx="1"/>
+                <rect x="11" y="5" width="3.5" height="9" rx="1"/>
+              </svg>
+              Rank for Reels
+            </button>
             <div className={s.lengths} role="group" aria-label="Rally duration">
               <span>Duration</span>
               {lengths.map((value) => (
@@ -364,6 +414,7 @@ export default function Explorer({
                 </button>
               ))}
             </div>
+            </>
           ) : (
             <div className={s.shotTools}>
               <ShotFilters filters={filters} clips={clips} players={current.players} update={update} />
@@ -458,7 +509,7 @@ export default function Explorer({
             <section className={s.shelf}>
               <header>
                 <h2 aria-live="polite">
-                  {moments ? (category ?? 'Rallies') : 'Results'} <small>{count(results.length)}</small>
+                  {goal ? (category ?? 'Top Reel picks') : moments ? (category ?? 'Rallies') : 'Results'} <small>{count(results.length)}</small>
                 </h2>
                 {!!results.length && (
                   <button {...button} onClick={() => open(results, 0, true)}>
@@ -466,7 +517,7 @@ export default function Explorer({
                   </button>
                 )}
                 {moments ? (
-                  <button {...button} onClick={() => showMoments(null)}>
+                  <button {...button} onClick={() => { if (goal) rankBy(null); showMoments(null) }}>
                     Back to moments
                   </button>
                 ) : (
@@ -477,12 +528,32 @@ export default function Explorer({
                   )
                 )}
               </header>
+              {goal && <div className={s.rankPanel}>
+                <div role="group" aria-label="Engagement goal">
+                  {(Object.keys(goals) as Goal[]).map(id => (
+                    <button key={id} type="button" aria-pressed={goal === id} onClick={() => rankBy(id)}>
+                      {goals[id]}
+                    </button>
+                  ))}
+                </div>
+                <span aria-live="polite">
+                  {goal === 'comments' ? 'Pressure points and close decisions viewers can debate.' :
+                    goal === 'replays' ? 'Quick exchanges, recoveries and unusual winners.' :
+                    'Close scores, recoveries and standout finishes.'}
+                </span>
+                <details>
+                  <summary>How picks are ranked</summary>
+                  <p>These are estimates from this match’s shot log. Ranking uses the match log only.
+                    Longer exchanges earn credit up to 21 shots. Short rallies with a clear finish get a boost.
+                    Incomplete sequences and uncertain results move down the list. Ties follow match order.</p>
+                </details>
+              </div>}
               {!results.length && (
                 <p className={s.empty}>
                   {moments ? 'No rallies match this duration.' : 'No shots match these filters.'}
                 </p>
               )}
-              <div className={s.grid}>{results.slice(0, limit).map((c, i) => tile(c, i, results))}</div>
+              <div className={s.grid} data-ranked={!!goal}>{results.slice(0, limit).map((c, i) => tile(c, i, results))}</div>
               {limit < results.length && (
                 <button className="ui-btn" onClick={() => setLimit(limit + 24)}>
                   Show more {moments ? 'rallies' : 'shots'}
@@ -492,11 +563,41 @@ export default function Explorer({
           )}
         </div>
       </div>
-      {editor && <ReelEditor {...editor} entry={current} video={video} close={() => setEditor(null)} />}
+      {editor && (
+        <ReelEditor
+          key={[editor.clip.key, editor.question, editor.mode].join(':')}
+          rallies={rallies}
+          next={selection => {
+            if (params.has('quiz')) {
+              const url = new URL(window.location.href)
+              url.searchParams.set('quiz', String(selection.clip.point.number))
+              url.searchParams.set('question', selection.question ?? 'shot')
+              url.searchParams.set('lang', selection.quizLanguage ?? 'en')
+              window.history.replaceState(null, '', url)
+            }
+            setEditor(selection)
+          }}
+          {...editor}
+          entry={current}
+          video={video}
+          close={() => {
+            setEditor(null)
+            if (params.has('quiz')) {
+              const url = new URL(window.location.href)
+              url.searchParams.delete('quiz')
+              url.searchParams.delete('question')
+              url.searchParams.delete('lang')
+              window.history.replaceState(null, '', url)
+            }
+          }}
+        />
+      )}
       {viewer && (
         <Viewer
           {...viewer}
+          canReview={canReview}
           create={create}
+          entry={current}
           all={byKey}
           video={available ? video : ''}
           report={report}

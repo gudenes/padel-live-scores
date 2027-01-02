@@ -1,9 +1,11 @@
+import { reviewModel } from './review-model'
 import { auth } from '@/lib/auth'
 import { canViewReports } from '@/lib/scouting-permissions'
 import { videoUuid } from '@/lib/scouting/match-video'
 import { reelSource } from '../frames'
 import { recording } from '../data'
-import { verifiedCamera, type Assets } from '../reel-model'
+import type { Rally } from '../catalog'
+import { endingLimit, verifiedCamera, type Assets } from '../reel-model'
 
 const denied = (status: number) =>
   new Response(null, { status, headers: { 'Cache-Control': 'private, no-store' } })
@@ -38,8 +40,14 @@ export async function GET(req: Request) {
     const { raw, mask: png } = await source.load(n)
     if (!verifiedCamera(raw, point)) return denied(409)
     const { first, finish, serve, center, gap, before, after } = raw
+    const next = record.timeline.find(t => t.number === n + 1)
+    const nextStart = next && (record.document?.rallies as Rally[] | undefined)
+      ?.find(r => !r.undone && r.id === next.id)?.start?.time
+    const limit = next && !Number.isFinite(nextStart) ? 45 :
+      endingLimit(finish, Number(record.duration_seconds), nextStart)
     const mask = 'data:image/png;base64,' + png.toString('base64')
-    const body: Assets = { first, finish, serve, center, gap, before, after, mask, bytes: source.bytes }
+    const body: Assets = { first, finish, serve, center, gap, before, after, mask, bytes: source.bytes, endingLimit: limit,
+      reviewModel: reviewModel(user) }
     return Response.json(body, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch {
     return denied(503)

@@ -1,3 +1,5 @@
+import { pressureScore } from './pressure-story'
+import { stakesFor } from './quiz-outcomes'
 import { shots } from '@/lib/scouting/shots'
 import { contactLog, type ContactRally } from '@/lib/scouting/contact-log'
 import type { TimelinePoint } from '@/lib/scouting/tracking'
@@ -8,6 +10,8 @@ export type Entry = {
   revision: number
   tournamentId: string
   tournament: string
+  location?: string
+  round?: string
   detail: string
   label: string
   players: { id: string; name: string }[]
@@ -61,6 +65,7 @@ export function catalog(timeline: TimelinePoint[], source: Rally[], duration: nu
           index: i,
           time,
           slot: c.player,
+          ...(c.confidence && { confidence: c.confidence }),
           shot,
           side: c.side ?? '',
           style: c.smashType ?? c.returnType ?? (last ? r?.point?.smashType : undefined) ?? '',
@@ -70,6 +75,8 @@ export function catalog(timeline: TimelinePoint[], source: Rally[], duration: nu
       ]
     })
     const pressure = pressureLabel(point)
+    const stakes = stakesFor(point)
+    const score = stakes && pressureScore(point)
     return items.length
       ? [
           {
@@ -79,6 +86,8 @@ export function catalog(timeline: TimelinePoint[], source: Rally[], duration: nu
             number: point.number,
             set: point.before.sets.length,
             items,
+            stakes: score ? stakes : undefined,
+            score,
             ...(pressure && { pressure }),
             ...(point.smashRecovery && { recovery: true }),
           },

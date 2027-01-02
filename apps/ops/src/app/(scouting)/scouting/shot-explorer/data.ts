@@ -17,11 +17,12 @@ export async function library(): Promise<Entry[]> {
     revision: number
     tournamentId: string | null
     tournament: string | null
+    location: string | null
     day: string | null
     round: string
     year: string
     players: Entry['players']
-  }>(`select m.id,v.id as video,s.revision,m.tournament_id as "tournamentId",t.name as tournament,m.round,
+  }>(`select m.id,v.id as video,s.revision,m.tournament_id as "tournamentId",t.name as tournament,t.location,m.round,
  to_char(m.scheduled_at at time zone 'Europe/Madrid','DD Mon') as day,
  extract(year from coalesce(t.starts_at::date,(m.scheduled_at at time zone 'Europe/Madrid')::date))::text as year,s.players
  from match_video_uploads v join operator_video_scouting_sessions s on s.match_id=v.match_id
@@ -32,7 +33,7 @@ export async function library(): Promise<Entry[]> {
  v.duration_seconds desc,m.id`)
   return rows
     .filter((r) => r.players.length === 4)
-    .map(({ id, video, revision, players, tournamentId, tournament, round, year, day }) => {
+    .map(({ id, video, revision, players, tournamentId, tournament, location, round, year, day }) => {
       const names = players.map((p) => p.name.split(' ').at(-1))
       const teams = names.slice(0, 2).join(' / ') + ' vs ' + names.slice(2).join(' / ')
       return {
@@ -50,6 +51,8 @@ export async function library(): Promise<Entry[]> {
         ]
           .filter(Boolean)
           .join(' · '),
+        location: location ?? undefined,
+        round: round ?? '',
         label: teams,
         detail: [
           round === 'SemiFinals' ? 'Semifinals' : round === 'Final 3rd place' ? 'Third place' : round,
@@ -63,7 +66,7 @@ export async function library(): Promise<Entry[]> {
 
 export async function recording(entry: SourceKey) {
   const { rows } = await pgPool().query(
-    `select s.document,v.duration_seconds,v.byte_size from operator_video_scouting_sessions s
+    `select s.document,v.duration_seconds,v.byte_size,s.players from operator_video_scouting_sessions s
  join match_video_uploads v on v.match_id=s.match_id and v.id::text=s.document#>>'{setup,processedVideoId}'
  where s.match_id=$1 and s.revision=$2 and v.id=$3 and v.match_kind='canonical' and v.status='ready'`,
     [entry.id, entry.revision, entry.video],
@@ -71,7 +74,7 @@ export async function recording(entry: SourceKey) {
   if (!rows.length) return null
   const { document, duration_seconds } = rows[0]
   const timeline = replay(scoutingDocument(document) as ScoutDoc).tracking.timeline
-  return { timeline, document, duration_seconds, bytes: Number(rows[0].byte_size) }
+  return { timeline, document, duration_seconds, players: rows[0].players as Entry['players'], bytes: Number(rows[0].byte_size) }
 }
 export async function loadShots(entry: Entry) {
   const record = await recording(entry)
