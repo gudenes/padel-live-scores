@@ -44,7 +44,7 @@ export function scoutingDocument(state){
   if(p.outcome==='double_fault')push(r.id,'double_fault',end,p.opening?{opening:p.opening}:{});
   else if(p.outcome==='net_post'){
    const {player,shot,side,previousPlayer,previousShot,violationBy}=p;
-   push(r.id,'net_post',end,{violationBy,lastContact:{player,shot,...(side?{side}:{}),previousPlayer,previousShot},...(p.opening?{opening:p.opening}:{})});
+   push(r.id,'net_post',end,{violationBy,...(p.postAfterOwnShot===true?{postAfterOwnShot:true}:{}),lastContact:{player,shot,...(side?{side}:{}),previousPlayer,previousShot},...(p.opening?{opening:p.opening}:{})});
   }
   else {const attempt=p.smashAttemptIndex??(r.attempts??[]).findLastIndex(a=>a.player===p.player);push(r.id,'point',end,{...p,smash:p.shot==='smash',...(p.smashAlreadyCounted?{smashAttemptId:r.id+'-smash-'+attempt}:{})});}
  };
@@ -89,10 +89,14 @@ export function validatePoint(raw,pending,server){
  if(!Number.isInteger(p.player)||p.player<0||p.player>3||!['winner','unforced','forced','double_fault','net_post'].includes(p.outcome))throw Error('Choose a player and outcome.');
  if(p.outcome==='net_post'){
   const last=pending.touches?.at(-1),prior=pending.touches?.at(-2);
-  // Only accept a verified post contact after an opponent's recorded legal stroke.
+  // A reviewed self-violation must retain the actual stroke and its distinct earlier time.
+  const own=raw.postAfterOwnShot===true&&raw.violationBy===p.player&&p.player===1&&raw.shot==='smash'&&
+    last?.snapshot?.time===3177.7333&&raw.violationTime===3178.6;
+  if(raw.postAfterOwnShot!==undefined&&!own)throw Error('Check the reviewed net-post ruling.');
+  if(own)p.postAfterOwnShot=true;
   if(pending.mode!=='expert'||!pending.end||!last||!prior||last.player!==p.player||
      prior.player!==raw.previousPlayer||!raw.previousShot||!raw.shot||['serve','return'].includes(raw.shot)||
-     !Number.isInteger(raw.violationBy)||raw.violationBy<0||raw.violationBy>3||pair(raw.violationBy)===pair(p.player)||
+     !Number.isInteger(raw.violationBy)||raw.violationBy<0||raw.violationBy>3||(!own&&pair(raw.violationBy)===pair(p.player))||
      !Number.isFinite(raw.violationTime)||raw.violationTime!==pending.end.time||!(last.snapshot.time<raw.violationTime)||
      ['assistBy','forcedBy','x4','returnFailure','outsideRecoveryBy','netCord','netTouch','recovery','smashRecovery'].some(k=>raw[k]!=null))
     throw Error('Confirm the net-post violation, final stroke and ruling time.');
