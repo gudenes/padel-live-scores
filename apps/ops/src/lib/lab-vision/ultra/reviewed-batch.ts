@@ -32,6 +32,8 @@ function check(ok: unknown): asserts ok {
 // Bind each one-time supplemental reading to its original independent sample.
 // Counts are recomputed, never taken from an asserted grade.
 const expansions = new Map([
+  ['f0aa2dea71b7e34c15dc4cd7df826fbaa793f18fc2f8af02f0400592b472fa37',
+    ['28d948baa144e9416b6e65b7524a1ccd66d368f0057b1d7e88fb0bfa7dfb3713', '6c1fa578ad155ef996ddea085e7eba7fe3571ee26cb8c536cb378a8534451cfa']],
   ['cbe8df06039d43a6359fcaf6a21a227e52e7ca8fe3a2e608caa841c9fccaf60d',
     ['538c611b73d36c43ab2a9999859a77722dcf48624e44ba248d65160b0dfd0753', 'dfd79576016e38f5a51f79e085c5cad565ce4eb34c7bb5c87343a0ccb4398a50']],
   ['547621184bb1d1cf1bc0f4825aaeb44612927113fdec30b8bb88ef9fbaf5d284',

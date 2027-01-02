@@ -80,6 +80,18 @@ const recovered = {after: 70, cut: [81416, 81417], before: [0, 0, 'Adv', 40], af
 const reviewedCut = {after: 124, cut: [137581, 137582], before: [4, 3, 40, 30], afterScore: [5, 3, 15, 0], missing: [2, 4, 6, 7], alternateSHA256: '35ca32cfbbdc096659ef9eef00f9dfd891031653d6a74c3bf9ada1bce109126b'}
 export function broadcastGap(chart) {
   const marker = chart.officeReview?.broadcastGap
+  if (continuation(chart) === miami) {
+    if (chart.rule !== 'star-point' || chart.source?.sha256 !== miami.source ||
+        chart.purpose !== 'first-report' || chart.fullCoverage !== false ||
+        chart.officeReview.agreementPolicy !== 'core-v2' || chart.officeReview.qualityPolicy !== 'weighted-v2' ||
+        chart.officeReview.resolutionPolicy !== 'video-v1' ||
+        !marker || Object.keys(marker).length !== Object.keys(miamiCut).length ||
+        !Object.entries(miamiCut).every(([k, v]) => JSON.stringify(marker[k]) === JSON.stringify(v)) ||
+        chart.points[61]?.end !== 2386.73 || chart.points[62]?.start !== 2494.6667 ||
+        !chart.windows?.some(w => w.checked && w.gap && w.start <= 2406 && w.end > 2406))
+      throw Error('Unverified Miami broadcast boundary')
+    return { after: 62, maximum: 2, time: 2406 }
+  }
   if (continuation(chart) === rotterdam) {
     if (chart.rule !== 'star-point' || chart.source?.sha256 !== rotterdam.source ||
         chart.purpose !== 'first-report' || chart.fullCoverage !== false ||
@@ -120,7 +132,20 @@ const madridR32 = {
   ],
 }
 
+// Miami's supplementary observations are independently hash-bound in reviewed-approval.
+const miami = {
+  id: '7a8a5521-ed78-4418-8ad6-5f98c2b071c0', blind: 'f0aa2dea71b7e34c15dc4cd7df826fbaa793f18fc2f8af02f0400592b472fa37',
+  source: '2e5f1a0530a3294968371455d43979f5e9b877e967afd3854d74cf3aa93dd746', delivery: '2e5f1a0530a3294968371455d43979f5e9b877e967afd3854d74cf3aa93dd746',
+  prefix: 62, total: 138, point: 63, externalCut: true,
+  gaps: [{"n": 66, "start": 2560.42, "end": 2571.47, "server": 3, "player": 0, "shot": "groundstroke", "count": 8},
+    {"n": 83, "start": 3309.8, "end": 3320.73, "server": 2, "player": 2, "shot": "volley", "count": 10},
+    {"n": 115, "start": 4536.53, "end": 4552.97, "server": 3, "player": 0, "shot": "return", "count": 16},
+    {"n": 123, "start": 4940.33, "end": 4944.03, "server": 0, "player": 3, "shot": "return", "count": 4},
+    {"n": 129, "start": 5105.1, "end": 5111.77, "server": 2, "player": 0, "shot": "return", "count": 7}],
+}
+const miamiCut = {"after": 62, "cut": [72179, 72180], "before": [5, 5, 30, 15], "afterScore": [6, 5, 0, 0], "missing": [2], "alternateSHA256": "2a66add3aacc765657690dd5e847e3884296ae7597e3cd10d789318ff51fcff9"}
 const cases = [
+  miami,
   madridR32,
   rotterdam,
   madrid,
@@ -382,6 +407,13 @@ export function checkVisiblePrefix(chart, original) {
         p.winner === chart.points[i].winner && p.server === chart.points[i].server) &&
       rotterdam.gaps.every(g => hiddenOpening(chart, chart.points[g.n - 1], g.n))
   }
+  if (extension === miami) {
+    return !!broadcastGap(chart) && original.points.length === 62 &&
+      original.points.every((p, i) => p.start === chart.points[i].start &&
+        p.end === chart.points[i].end && p.winner === chart.points[i].winner &&
+        p.server === chart.points[i].server && p.near === chart.points[i].near) &&
+      miami.gaps.every(g => hiddenOpening(chart, chart.points[g.n - 1], g.n))
+  }
   if (extension === madrid) {
     const tail = original.partialLedger
     if (!broadcastGap(chart) || !matchesContinuationOrder(chart, tail) || original.points.length !== 124) return false
@@ -498,6 +530,9 @@ export function continuation(chart) {
     chart.officeReview?.blind === c.blind && chart.points.length === c.total)
 }
 export function reviewedOpportunities(chart) {
+  // The cut already accounts for missing serves on the three visible returns.
+  if (continuation(chart) === miami && chart.source?.sha256 === miami.source)
+    return { serves: [66, 83], returns: [66, 83] }
   if (continuation(chart) === madridR32 && chart.source?.sha256 === madridR32.source)
     return { serves: madridR32.gaps.map(g => g.n), returns: [69] }
   if (visibleArchive(chart) !== italy || chart.source?.sha256 !== italy.source) return null
@@ -548,6 +583,19 @@ export function matchesContinuationOrder(chart, tail) {
   if (match === rotterdam) {
     return tail?.points?.length === 44 && tail.points[30].afterObserved === 100 &&
       tail.points.every((p, i) => p.end === chart.points[i + 70]?.end)
+  }
+  if (match === miami) {
+    return tail?.matchId === miami.id && tail.source?.sha256 === miami.source &&
+      tail.points?.length === 76 && tail.points.every((p, i) => {
+        const current = chart.points[i + 62], n = i + 63
+        // The three reviewed endings include the post touch, the last wall reply
+        // and a ball that had already died in the net. One start follows the strike frame.
+        const end = n === 79 && p.end === 3178.27 ? 3178.6 :
+          n === 93 && p.end === 3778.37 ? 3779.1 :
+          n === 98 && p.end === 3936.13 ? 3933.9667 : p.end
+        return current.end === end && current.near === p.near && current.winner === p.winner &&
+          current.start === (n === 125 && p.start === 4982 ? 4982.17 : p.start ?? miami.gaps.find(g => g.n === n)?.start)
+      })
   }
   if (match === madrid) {
     return tail?.matchId === madrid.id && tail.sourceSha256 === madrid.source &&

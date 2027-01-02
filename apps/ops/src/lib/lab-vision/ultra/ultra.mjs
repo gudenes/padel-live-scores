@@ -128,7 +128,18 @@ export function compile(input) {
       'Invalid timing'
     )
     previousEnd = p.end
-    if (cut?.after === index && cut.maximum === 1) {
+    if (cut?.after === index && cut.maximum === 2) {
+      const prior = match(doc)
+      need(prior.server === 0 && prior.near === 'a' && prior.score.phase === 'playing' &&
+        same(prior.score.sets, [{ a: 5, b: 5 }]) && same(prior.score.currentGame, { a: 30, b: 15 }) &&
+        p.server === 3 && p.near === 'b', 'Unverified Miami score change')
+      setup.adjustments.push({
+        type: 'score-correction', afterId: doc.rallies.at(-1).id, at: iso(cut.time), videoTime: cut.time,
+        score: { completed: [], games: { a: 6, b: 5 }, points: { a: 0, b: 0 },
+          server: 3, near: 'b', advantageReturns: 0 },
+      })
+      setup.adjustments.push({type: 'ends', afterId: doc.rallies.at(-1).id, at: iso(cut.time), videoTime: cut.time})
+    } else if (cut?.after === index && cut.maximum === 1) {
       const prior = match(doc)
       need(prior.server === 3 && prior.near === 'a' && prior.score.phase === 'playing' &&
         same(prior.score.sets, [{ a: 6, b: 3 }, { a: 0, b: 0 }]) &&
@@ -277,7 +288,9 @@ export function compile(input) {
       need(
         version === '1.4' && p.reviewed === true && !p.unresolved && !p.incomplete &&
         p.violationRule === 'net-post contact' && valid(p.violationBy) &&
-        c.length >= 3 && team(p.violationBy) !== team(last.player) &&
+        c.length >= 3 && (team(p.violationBy) !== team(last.player) ||
+          (cut?.maximum === 2 && n === 79 && p.violationBy === 1 && last.player === 1 &&
+            last.shot === 'smash' && last.t === 3177.7333 && p.violationTime === 3178.6)) &&
         time(p.violationTime) && p.violationTime === p.end && last.t < p.violationTime &&
         !last.pending && !last.unresolved && ending?.status === 'net-post' &&
         ending.contested === true && ending.checked === true && !ending.unresolved &&
@@ -287,6 +300,7 @@ export function compile(input) {
          'netTouch','recovery','smashRecovery'].every(key => p[key] == null),
         'A net-post ruling requires a verified opponent, legal last contact and separate replay evidence'
       )
+      if (last.player === p.violationBy) point.postAfterOwnShot = true
       point.violationBy = p.violationBy
       point.violationTime = p.violationTime
     } else if (p.violationRule != null || p.violationBy != null || p.violationTime != null) {
@@ -305,7 +319,7 @@ export function compile(input) {
       if (Object.keys(opening).length) point.opening = opening
     }
     need(
-      p.winner === (post || p.outcome === 'winner' ? team(player) : team(player) === 'a' ? 'b' : 'a'),
+      p.winner === (p.outcome === 'winner' ? team(player) : team(post ? p.violationBy : player) === 'a' ? 'b' : 'a'),
       'Wrong winning pair'
     )
     if (!df) {

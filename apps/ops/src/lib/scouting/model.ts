@@ -22,7 +22,7 @@ export type Event = { id:string; at:string } & (
   | {kind:'point'; opening?:Opening; player:Player; outcome:Outcome; smash:boolean; smashAttemptId?:string; shot?:Shot; side?:ShotSide;returnType?:ReturnType;returnFailure?:ReturnFailure; assistBy?:Player; forcedBy?:Player;previousPlayer?:Player;previousShot?:Shot;netTouch?:boolean; outsideRecoveryBy?:Player[];recovery?:boolean;smashRecovery?:boolean;netCord?:'lucky'|'unlucky'}
   | {kind:'smash'; player:Player}
   | {kind:'unclassified'; team:'a'|'b'}
-  | {kind:'net_post'; violationBy:Player; lastContact:LastContact; opening?:Opening}
+  | {kind:'net_post'; violationBy:Player; postAfterOwnShot?:true; lastContact:LastContact; opening?:Opening}
   | {kind:'flip'} | {kind:'swap'; team:'a'|'b'}
   | {kind:'server'; player:Player}
   | {kind:'score'; seed:ScoreSeed}
@@ -157,7 +157,9 @@ export function replay(doc:ScoutDoc){
       }
       winningTeam=e.outcome==='winner'?teamOf(e.player):teamOf(e.player)==='a'?'b':'a'
     }else if(e.kind==='net_post'){
-      if(!player(e.violationBy)||!player(e.lastContact?.player)||teamOf(e.violationBy)===teamOf(e.lastContact.player))throw Error('Check the reviewed net-post ruling.')
+      if(!player(e.violationBy)||!player(e.lastContact?.player)||
+        (e.postAfterOwnShot===true ? e.violationBy!==e.lastContact.player || e.lastContact.shot!=='smash' :
+          teamOf(e.violationBy)===teamOf(e.lastContact.player)))throw Error('Check the reviewed net-post ruling.')
       // No stroke, assist, winner or personal error is created for the infringement.
       winningTeam=teamOf(e.violationBy)==='a'?'b':'a'
     }else if(e.kind==='double_fault'){winningTeam=score.servingTeam==='a'?'b':'a'}else{winningTeam=e.team;unclassified++}
