@@ -17,6 +17,9 @@ export function scouterRouteAllowed(path: string, method: string, viewer = false
   if (['GET','HEAD','POST'].includes(method) && ['/api/internal/player-views','/api/internal/scouting-projects'].includes(path)) return true // Account-owned preferences only.
   const read = method === 'GET' || method === 'HEAD'
   if (['GET','HEAD','POST','DELETE'].includes(method) && /^\/api\/internal\/scouting-review-notes\/[0-9a-f-]{36}$/i.test(path)) return true
+  if (method === 'POST' && path === '/api/internal/staff-profile') return true
+  if (!viewer && method === 'POST' && path === '/api/internal/home-welcome') return true
+  if(read && !viewer && (path==='/scouting/home'||path==='/scouting/home/examples'))return true
   if(read&&path==='/scouting/ultra')return true
   if(read&&['/scouting/shot-explorer','/scouting/shot-explorer/frame','/scouting/shot-explorer/reel','/scouting/projects','/scouting/players','/api/internal/scouting-intelligence','/api/internal/scouting-player-search'].includes(path))return true
   if(read && ['/scouting/academy','/training-media/milano.mp4'].includes(path)) return true
@@ -31,4 +34,9 @@ export function scouterRouteAllowed(path: string, method: string, viewer = false
   if (read && ['/api/internal/scouting-extension/session', '/api/internal/scouting-catalog','/api/internal/scouting-coaches', '/api/internal/tournament-explorer', '/api/internal/tournament-matches'].includes(path)) return true
   if (['GET','HEAD','POST'].includes(method) && /^\/api\/internal\/(manual-)?video-scouting\/[0-9a-f-]{36}$/i.test(path)) return true
   return ['GET','HEAD','POST'].includes(method) && path === '/api/internal/manual-scouting-matches'
+}
+
+export function staffLanding(user: StaffUser) {
+  if (canScout(user)) return '/scouting/home'
+  return user.isViewer ? '/scouting' : '/today'
 }

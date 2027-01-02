@@ -10,9 +10,8 @@ import {
   groups,
   columnLabel,
   inScope,
-  per100Digits,
+  formatPlayerMetric,
   scopes,
-  type PlayerSummary,
   type MetricScope,
   hasRateBar,
   rateComparison,
@@ -22,7 +21,7 @@ import {
   presets,
   type MetricKey,
 } from '@/lib/scouting/intelligence/player-metrics'
-import { trackingKeys, guideSets, isGuide, displayGuide, tracking, trackingNote } from '@/lib/scouting/intelligence/guide-metrics'
+import { trackingKeys, guideSets, isGuide, tracking, trackingNote } from '@/lib/scouting/intelligence/guide-metrics'
 import { RallyCells, RallyLegend } from './RallyBands'
 import { GuideCell } from './GuideCell'
 import { parsePlayerRules } from '@/lib/scouting/intelligence/player-views'
@@ -128,25 +127,7 @@ function value(k: MetricKey, row: Row) {
   )
 }
 function format(k: MetricKey, row: Row, n: number | null) {
-  if (n === null) return '—'
-  if (isGuide(k)) return displayGuide(k, n, (row.summary as PlayerSummary).guide)
-  switch (metrics[k].format) {
-    case 'record':
-      return row.summary.wins + '–' + row.summary.losses
-    case 'rank':
-      return '#' + n
-    case 'rate':
-    case 'form':
-      return (100 * n).toFixed(1) + '%'
-    case 'minutes':
-      return Math.round(n) + ' min'
-    case 'decimal':
-      return n.toFixed(1)
-    case 'per100':
-      return (n * 100).toFixed(per100Digits(k))
-    default:
-      return n.toLocaleString('en')
-  }
+  return formatPlayerMetric(k, row.summary, n)
 }
 
 function RateBar({ row, metric, actual }: { row: Row; metric: MetricKey; actual: number }) {

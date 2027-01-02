@@ -1,5 +1,8 @@
 'use client'
-import { useState } from 'react'
+import type { StaffProfile } from '@/lib/staff-display-name'
+import { PreferencesItem } from '@/components/analytics/AdminAnalytics'
+import { useState, useRef, useEffect } from 'react'
+import { StaffProfileEditor } from './StaffProfileEditor'
 import { useTheme } from './ThemeProvider'
 import Link from 'next/link'
 import {ScoutingNav} from './ScoutingNav'
@@ -9,11 +12,34 @@ import { signOutAction } from '@/lib/actions/sign-out'
 import AnalysisTasks from './AnalysisTasks'
 import { CommandPalette } from './CommandPalette'
 
-export function GlobalHeader({ userEmail = null, scoped = false, openSidebar, compact, toggleSidebar }: { compact?: boolean; toggleSidebar?: () => void; openSidebar?: () => void; userEmail?: string | null; scoped?: boolean }) {
+export function GlobalHeader({ userEmail = null, profile, scoped = false, openSidebar, compact, toggleSidebar }: { compact?: boolean; toggleSidebar?: () => void; openSidebar?: () => void; userEmail?: string | null; profile?: StaffProfile; scoped?: boolean }) {
   const { theme, toggle } = useTheme()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const menu = useRef<HTMLDivElement>(null)
+  const avatar = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!userMenuOpen) return
+    function outside(event: Event) {
+      if (!menu.current?.contains(event.target as Node)) setUserMenuOpen(false)
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setUserMenuOpen(false)
+        avatar.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [userMenuOpen])
   const toggleLabel = compact ? 'Expand sidebar' : 'Collapse sidebar'
-  const avatarLabel = userEmail ? userEmail.charAt(0).toUpperCase() : 'PL'
+  const avatarLabel = Array.from(profile?.name || userEmail || '')[0]?.toUpperCase() || 'PL'
   return (
     <header className={scoped ? "gheader gheader--scoped" : "gheader"}>
       {openSidebar ? <button className="iconbtn side-open" aria-label="Open menu" type="button" onClick={openSidebar}>
@@ -56,8 +82,9 @@ export function GlobalHeader({ userEmail = null, scoped = false, openSidebar, co
           <Icon id={theme === 'light' ? 'moon' : 'sun'} />
         </button>
 
-        <div className="usermenu" onMouseLeave={() => setUserMenuOpen(false)}>
+        <div className="usermenu" ref={menu}>
           <button
+            ref={avatar}
             className="avatar"
             aria-label="Open account menu"
             onClick={() => setUserMenuOpen(o => !o)}
@@ -72,9 +99,15 @@ export function GlobalHeader({ userEmail = null, scoped = false, openSidebar, co
               {userEmail && (
                 <div className="um-h">
                   <span className="um-hl">Signed in as</span>
+                  {profile?.name && <strong className="um-email">{profile.name}</strong>}
                   <span className="um-email">{userEmail}</span>
                 </div>
               )}
+              {profile && <button className="um-signout ui-btn" data-variant="ghost" type="button" role="menuitem" aria-haspopup="dialog"
+                onClick={() => {setUserMenuOpen(false); setEditing(true)}}>
+                <Icon id="users" /> Edit profile
+              </button>}
+              <PreferencesItem close={() => setUserMenuOpen(false)} />
               {scoped ? <Link href="/api/auth/signout" className="um-signout" role="menuitem"><Icon id="share" />Sign out</Link> : <form action={signOutAction}>
                 <button type="submit" className="um-signout" role="menuitem">
                   <Icon id="share" />Sign out
@@ -85,6 +118,8 @@ export function GlobalHeader({ userEmail = null, scoped = false, openSidebar, co
         </div>
       </div>
 
+      {editing && profile && <StaffProfileEditor key={profile.account} profile={profile} email={userEmail}
+        onDismiss={() => {setEditing(false); avatar.current?.focus()}} />}
       {!scoped && <CommandPalette />}
     </header>
   )

@@ -1,4 +1,5 @@
 "use client";
+import { useUsage } from '@/components/analytics/AdminAnalytics'
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import {useMatchOpening} from "../../MatchOpening";
@@ -74,6 +75,7 @@ export default function SavedScoutingReport({
   provisional?: ProvisionalDetails;
 }) {
   const router = useRouter();
+  const usage = useUsage()
   const [canResume,setCanResume]=useState(false)
   const [resumeInExtension,setResumeInExtension]=useState(false);
   const [privateMatch, setPrivateMatch] = useState<{
@@ -182,6 +184,7 @@ export default function SavedScoutingReport({
       scoped && scope !== "all" ? "-set-" + scope : ""
     }.${extension}`;
     a.click();
+    usage?.('export', extension);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const [exporting, setExporting] = useState(false);

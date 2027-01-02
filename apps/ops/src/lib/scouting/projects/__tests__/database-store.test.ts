@@ -17,6 +17,8 @@ beforeAll(async()=>{
  await handle.db.exec(migration);await handle.db.exec(migration)
  const shares=readFileSync(new URL('../../../../../../../supabase/migrations/20261222143000_scouting_project_shares.sql',import.meta.url),'utf8')
  await handle.db.exec(shares);await handle.db.exec(shares)
+ const access=readFileSync(new URL('../../../../../../../supabase/migrations/20261227180000_scouting_project_scouter_access.sql',import.meta.url),'utf8')
+ await handle.db.exec(access);await handle.db.exec(access)
  await handle.db.exec(`alter table users add column email text;
  create table operators(user_id uuid);
  create table scouting_staff_grants(user_id uuid,email text,status text,role text);
@@ -73,4 +75,31 @@ it('shares live rules without crossing ownership, even with identical project UU
  expect((await listProjects(b)).some(p=>p.shared)).toBe(false)
  await handle.db.exec('set role authenticated')
  try{await expect(handle.db.query('select * from scouting_project_shares')).rejects.toThrow(/permission denied/)}finally{await handle.db.exec('reset role')}
+})
+
+it('follows active scouter grants on first sign-in and drops access when suspended, downgraded or revoked',async()=>{
+ const id='00000000-0000-4000-8000-000000000033'
+ await mutateProjects(a,{action:'save',project:{...project,id,name:'Team project'}})
+ const {rows:[{token}]}=await handle.db.query<{token:string}>('update scouting_projects set scouter_share_id=gen_random_uuid() where user_id=$1 and id=$2 returning scouter_share_id as token',[a,id])
+ const visible=async()=> (await listProjects(b)).filter(p=>p.name==='Team project')
+ await handle.db.exec('update scouting_staff_grants set user_id=null')
+ expect(await visible()).toHaveLength(0)
+ await handle.db.query('update scouting_staff_grants set user_id=$1',[b])
+ const [shared]=await visible()
+ expect(shared).toMatchObject({shared:true,id:'shared-'+token})
+ expect(shared.shares).toBeUndefined()
+ expect(()=>parseMutation({action:'save',project:shared})).toThrow()
+ expect((await listProjects(a)).find(p=>p.id===id)?.shares).toContainEqual({id:token,role:'scouter'})
+ await handle.db.exec("update scouting_staff_grants set role='viewer'")
+ expect(await visible()).toHaveLength(0)
+ await handle.db.exec("update scouting_staff_grants set role='scouter',status='suspended'")
+ expect(await visible()).toHaveLength(0)
+ await handle.db.exec("update scouting_staff_grants set status='active'")
+ await changeProjectShare(a,{action:'share',id,email:'scout@example.org'})
+ expect(await visible()).toHaveLength(1)
+ await changeProjectShare(a,{action:'revoke',id,shareId:token})
+ expect(await visible()).toHaveLength(1)
+ const member=(await listProjects(a)).find(p=>p.id===id)!.shares![0]
+ await changeProjectShare(a,{action:'revoke',id,shareId:member.id})
+ expect(await visible()).toHaveLength(0)
 })

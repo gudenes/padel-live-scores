@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { staffLanding } from '@/lib/scouting-permissions'
 import { auth } from '@/lib/auth'
 import { Button } from '@/components/ui'
 import { loginWithGoogle } from './actions'
@@ -9,7 +10,7 @@ export const metadata = { title: 'Sign in · Padel Labs Admin' }
 
 export default async function LoginPage({searchParams}:{searchParams:Promise<{error?:string}>}) {
  const session = await auth()
- if (session?.user) redirect((session.user.isScouter || session.user.isViewer) && !session.user.isOperator ? '/scouting' : '/today')
+ if (session?.user) redirect(staffLanding(session.user))
  const {error} = await searchParams
  return <main className={styles.page}>
   <section className={styles.hero} aria-label="Our purpose"><div className={styles.heroCopy}><h2>You’re building<br/>the future of padel.</h2><p>Where fan passion meets sports science.</p></div></section>

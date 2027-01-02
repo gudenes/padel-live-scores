@@ -1,3 +1,6 @@
+import { staffProfile } from '@/lib/staff-profile'
+import { AdminAnalytics } from '@/components/analytics/AdminAnalytics'
+import { adminAnalyticsConfig } from '@/lib/posthog/admin-config'
 import { accessUnavailableMessage } from '@/lib/access-unavailable'
 import {ScoutingNavigation} from '@/components/scouting/ScoutingNavigation'
 import { scoutingSession } from '@/lib/scouting/request-session'
@@ -12,6 +15,8 @@ export default async function Layout({children}:{children:React.ReactNode}) {
  if (session?.accessUnavailable) return <p role="alert">{accessUnavailableMessage}</p>
  if(!user)redirect('/login')
  if(!canViewReports(user))redirect('/not-authorized')
- if(user.isOperator)return <PlayerDrawerProvider><AppShell userEmail={user.email}><ScoutingNavigation userId={user.id??''}>{children}</ScoutingNavigation></AppShell><PlayerDrawerHost/></PlayerDrawerProvider>
- return <AppShell userEmail={user.email} scoped><ScoutingNavigation userId={user.id??''}>{children}</ScoutingNavigation></AppShell>
+ const config = adminAnalyticsConfig(user)
+ const profile = await staffProfile(user)
+ if(user.isOperator)return <AdminAnalytics config={config}><PlayerDrawerProvider><AppShell profile={profile} userEmail={user.email}><ScoutingNavigation userId={user.id??''}>{children}</ScoutingNavigation></AppShell><PlayerDrawerHost/></PlayerDrawerProvider></AdminAnalytics>
+ return <AdminAnalytics config={config}><AppShell profile={profile} userEmail={user.email} scoped showHome={!!user.isScouter}><ScoutingNavigation userId={user.id??''}>{children}</ScoutingNavigation></AppShell></AdminAnalytics>
 }

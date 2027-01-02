@@ -1,7 +1,7 @@
 import { accessUnavailableResponse } from '@/lib/access-unavailable'
 import { NextResponse, type NextRequest, type NextFetchEvent, type NextMiddleware } from 'next/server'
 import { auth } from '@/lib/auth'
-import { scouterRouteAllowed } from '@/lib/scouting-permissions'
+import { scouterRouteAllowed, staffLanding } from '@/lib/scouting-permissions'
 
 const authenticatedProxy = auth((request) => {
   if (/^\/shared\/report\/(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{43})$/.test(request.nextUrl.pathname) && ['GET','HEAD'].includes(request.method)) return NextResponse.next()
@@ -16,7 +16,7 @@ const authenticatedProxy = auth((request) => {
   if ((user?.isScouter || user?.isViewer) && !user.isOperator) {
     const path = request.nextUrl.pathname.replace(/\/$/, '') || '/'
     if (['/', '/today', '/login'].includes(path) && request.method === 'GET') {
-      return NextResponse.redirect(new URL('/scouting', request.url))
+      return NextResponse.redirect(new URL(staffLanding(user), request.url))
     }
     if (!scouterRouteAllowed(path, request.method, !!user.isViewer)) {
       return path.startsWith('/api/')

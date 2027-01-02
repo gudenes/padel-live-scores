@@ -11,6 +11,7 @@ import MethodologyGuide from '../scouting/MethodologyGuide'
 
 const hints: Record<string, string> = {
   'Scouting Office': 'See the live scouting and LabVision desks.',
+  Home: 'Track scouting projects and see what’s new.',
   Today: 'Check today’s schedule and results.',
   Players: 'Explore rankings, compare players and choose your metrics.',
   'Shot Explorer': 'Find shots by player, shot type or outcome and replay the rally.',
@@ -132,11 +133,13 @@ function Workspace({ compact, expand, close }: { compact: boolean; expand: () =>
 
 export function Sidebar({
   scoped,
+  showHome,
   compact,
   toggle,
   close,
   mobile,
 }: {
+  showHome: boolean
   scoped: boolean
   compact: boolean
   toggle: () => void
@@ -145,8 +148,8 @@ export function Sidebar({
 }) {
   const path = usePathname()
   const players = path.startsWith('/scouting/players')
-  const matches = path.startsWith('/scouting') && !players && path !== explorerLink.href && !path.startsWith('/scouting/methodology')
-  const primary = scoped ? scouting : [item('/today'), ...scouting, item('/lab-vision'), item('/office')]
+  const matches = path !== '/scouting/home' && path.startsWith('/scouting') && !players && path !== explorerLink.href && !path.startsWith('/scouting/methodology')
+  const primary = [...(showHome ? [{ href: '/scouting/home', label: 'Home', icon: 'home' }] : []), ...(scoped ? scouting : [item('/today'), ...scouting, item('/lab-vision'), item('/office')])]
   return (
     <nav
       id="admin-sidebar"

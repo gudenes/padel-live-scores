@@ -8,12 +8,12 @@ import {matchDurationMinutes} from '../match-duration'
 export const PROJECT_PAGE_SIZE=defaultListFilters.pageSize
 export const progressLabels={not_started:'Not started',in_progress:'In progress',completed:'Completed',needs_review:'Needs review'} as const
 export type ProjectStatus=keyof typeof progressLabels
-export type ProjectCounts={total:number;completed:number;in_progress:number;not_started:number;needs_review:number}
+export type ProjectCounts={excludedRetirements?:number;total:number;completed:number;in_progress:number;not_started:number;needs_review:number}
 export type ProjectMatch={id:string;tournament:string;round:string|null;date:string|null;matchStatus:string;players:{id:string|null;name:string}[];status:ProjectStatus;source:string|null;card:MatchCardRow;summary:CompactScoutingSummary}
 export type ProjectResults={counts:ProjectCounts;matches:ProjectMatch[];page:number;pages:number;filteredTotal:number;pageSize:number}
 export function membershipQuery(definition:ProjectDefinition){
  const predicate=projectPredicate(definition)
- return {text:`select m.id,m.round,m.duration,m.scheduled_at,v.score->>'phase' as phase,v.score->'sets' as scout_sets,
+ return {text:`select m.id,m.status::text as match_status,m.round,m.duration,m.scheduled_at,v.score->>'phase' as phase,v.score->'sets' as scout_sets,
  case when v.match_id is not null then 'video' when a.match_id is not null then 'admin' else null end as source
  from public.matches m left join public.tournaments t on t.id=m.tournament_id
  left join public.operator_video_scouting_sessions v on v.match_id=m.id
@@ -22,10 +22,11 @@ export function membershipQuery(definition:ProjectDefinition){
  where coalesce(m.status::text,'') not in ('bye','walkover','cancelled','canceled')
  and ${predicate.sql} order by m.scheduled_at desc nulls last,m.id`,values:predicate.values}
 }
-export async function loadProjectResults(db:Pick<Pool,'query'>,definition:ProjectDefinition,page=1,status:ProjectStatus|''='',options:ProjectListFilters=defaultListFilters):Promise<ProjectResults>{
- const filters=parseListFilters(options)
+export async function projectProgress(db:Pick<Pool,'query'>,definition:ProjectDefinition){
  const q=membershipQuery(definition)
- const rows=(await db.query<{id:string;phase:string|null;source:string|null;round:string|null;duration:string|null;scheduled_at:string|null;scout_sets:{a:number;b:number}[]|null}>(q.text,q.values)).rows
+ const allRows=(await db.query<{id:string;match_status:string|null;phase:string|null;source:string|null;round:string|null;duration:string|null;scheduled_at:string|null;scout_sets:{a:number;b:number}[]|null}>(q.text,q.values)).rows
+ // Waive only the named unscouted retirement. Any later scout restores it.
+ const rows=definition.excludeRetiredMatchId?allRows.filter(r=>r.id!==definition.excludeRetiredMatchId||r.match_status!=='retired'||r.source):allRows
  const legacySets=new Map<string,{a:number;b:number}[]>()
  const states=new Map<string,ProjectStatus>(rows.map(r=>[r.id,!r.source?'not_started':r.phase==='finished'?'completed':'in_progress']))
  // Legacy sessions have no cached score. Replay only those sessions, never all video documents.
@@ -36,7 +37,13 @@ export async function loadProjectResults(db:Pick<Pool,'query'>,definition:Projec
   for(const s of sessions.rows){try{const score=savedReport(s,'admin').model.score;states.set(s.match_id,score.phase==='finished'?'completed':'in_progress');legacySets.set(s.match_id,score.sets)}catch{states.set(s.match_id,'needs_review')}}
  }
  const counts:ProjectCounts={total:rows.length,completed:0,in_progress:0,not_started:0,needs_review:0}
+ if(allRows.length!==rows.length)counts.excludedRetirements=allRows.length-rows.length
  for(const s of states.values())counts[s]++
+ return {counts,rows,states,legacySets}
+}
+export async function loadProjectResults(db:Pick<Pool,'query'>,definition:ProjectDefinition,page=1,status:ProjectStatus|''='',options:ProjectListFilters=defaultListFilters):Promise<ProjectResults>{
+ const filters=parseListFilters(options)
+ const {rows,states,legacySets,counts}=await projectProgress(db,definition)
  const filtered=rows.filter(r=>(!status||states.get(r.id)===status)&&matchesListFilters(r,filters))
  if(filters.sort==='oldest')filtered.sort((a,b)=>(a.scheduled_at?new Date(a.scheduled_at).getTime():Infinity)-(b.scheduled_at?new Date(b.scheduled_at).getTime():Infinity)||a.id.localeCompare(b.id))
  if(filters.sort==='longest'||filters.sort==='shortest')filtered.sort((a,b)=>{const x=matchDurationMinutes(a.duration),y=matchDurationMinutes(b.duration);return x===null?(y===null?0:1):y===null?-1:(filters.sort==='longest'?y-x:x-y)})

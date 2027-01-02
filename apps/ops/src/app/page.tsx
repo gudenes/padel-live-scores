@@ -1,14 +1,15 @@
 // apps/ops/src/app/page.tsx
-// Root router. Signed-in users go to /today (gated; operator check happens in (app)/layout).
+// Route signed-in accounts by their current staff access.
 // Anonymous users go to /login.
 
+import { staffLanding } from '@/lib/scouting-permissions'
 import { auth } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 
 export default async function RootPage() {
   const session = await auth()
   if (session?.user) {
-    redirect((session.user.isScouter || session.user.isViewer) && !session.user.isOperator ? '/scouting' : '/today')
+    redirect(staffLanding(session.user))
   }
   redirect('/login')
 }

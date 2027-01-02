@@ -1,5 +1,5 @@
 import { winnerAssists } from './winner-assists'
-import { guide, guideSets, guideKeys, guideValue, type GuideKey } from './guide-metrics'
+import { isGuide, displayGuide, guide, guideSets, guideKeys, guideValue, type GuideKey } from './guide-metrics'
 import type { Facts } from './guide-facts'
 import type { DirectoryExtras } from './directory-extras'
 import type { Person, Summary } from './model'
@@ -485,4 +485,27 @@ export function metricValue(
 ) {
   const value = metrics[key].get({ s, x: s.extra, people, total, recent })
   return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+// Keep examples and the Players table on identical display and rounding rules.
+export function formatPlayerMetric(k: MetricKey, summary: PlayerSummary, n: number | null) {
+  if (n === null) return '—'
+  if (isGuide(k)) return displayGuide(k, n, summary.guide)
+  switch (metrics[k].format) {
+    case 'record':
+      return summary.wins + '–' + summary.losses
+    case 'rank':
+      return '#' + n
+    case 'rate':
+    case 'form':
+      return (100 * n).toFixed(1) + '%'
+    case 'minutes':
+      return Math.round(n) + ' min'
+    case 'decimal':
+      return n.toFixed(1)
+    case 'per100':
+      return (n * 100).toFixed(per100Digits(k))
+    default:
+      return n.toLocaleString('en')
+  }
 }

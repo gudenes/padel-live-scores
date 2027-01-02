@@ -14,6 +14,7 @@ function here(){return location.pathname+location.search+location.hash}
 function main(){return document.querySelector<HTMLElement>('main.main')}
 function label(path:string){
  const url=new URL(path,location.origin)
+ if(url.pathname==='/scouting/home')return 'Home'
  if(url.pathname==='/scouting')return url.searchParams.has('tournament')||url.searchParams.has('tournamentLabel')?'tournament matches':'matches'
  if(url.pathname==='/scouting/shot-explorer')return 'Shot Explorer'
  if(url.pathname==='/scouting/projects')return 'projects'

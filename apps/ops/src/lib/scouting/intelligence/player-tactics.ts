@@ -1,4 +1,6 @@
 import { unknownServer, type ServerSetup } from '../sequence-assist'
+import { isClutchPoint } from '../methodology'
+import { getDeuceRule } from '../scoring'
 import { guideFacts } from './guide-facts'
 import { profileRallies, savedRallies } from './profile-rallies'
 import { contactLog, type ContactRally } from '../contact-log'
@@ -6,6 +8,18 @@ import type { TimelinePoint } from '../tracking'
 import type { Shot } from '../shots'
 import type { Match } from './model'
 
+// Point-level provenance stays on the server alongside the saved contact log.
+export const playContext = Symbol.for('padel.complete-play.v1')
+export type PlayContext = {
+  assistant: number | null
+  setup: boolean
+  clutch: boolean
+  golden: boolean
+  tie: boolean
+  seconds: number | null
+  recovery: boolean
+  recoveredByRival?: number
+}
 export const zones = ['t', 'middle', 'wide'] as const
 function empty() {
   return {
@@ -18,12 +32,16 @@ function empty() {
 }
 export type PlayerTactics = ReturnType<typeof empty>
 type Source = {
-  rallies?: (ContactRally & { undone?: boolean; point?: unknown })[]
+  rallies?: (ContactRally & { undone?: boolean; point?: unknown; end?: { time?: number } })[]
   setup?: ServerSetup
 }
 
 // Use the report's contact reconciliation so a tagged final tap and its point count once.
-export function matchTactics(timeline: TimelinePoint[], source?: Source, reviewedWinners: boolean | ReadonlyMap<number, number> = false) {
+export function matchTactics(
+  timeline: TimelinePoint[],
+  source?: Source,
+  reviewedWinners: boolean | ReadonlyMap<number, number> = false,
+) {
   const slots = Array.from({ length: 4 }, empty)
   const rallies = source?.rallies?.filter((r) => r.point && !r.undone) ?? []
   const { log } = contactLog(timeline, rallies)
@@ -58,9 +76,33 @@ export function matchTactics(timeline: TimelinePoint[], source?: Source, reviewe
           : null
     if (zone) stats.placement[zone]++
   }
-  const guide = guideFacts(timeline, log, rallies, unknown, reviewedWinners)
+  const context = new Map<string, PlayContext>()
+  const ends = new Map(rallies.map((r) => [r.id, r.end?.time]))
+  const guide = guideFacts(timeline, log, rallies, unknown, reviewedWinners, (hits, _band, p, assistant) => {
+    const end = ends.get(p.id),
+      start = hits[0].t!
+    const seconds =
+      end != null && Number.isFinite(end) && end >= hits[hits.length - 1].t! && end > start
+        ? end - start
+        : null
+    context.set(p.id, {
+      assistant,
+      setup: assistant !== null && p.assistBy === assistant,
+      clutch: isClutchPoint(p),
+      golden:
+        p.before?.phase === 'playing' &&
+        p.before.currentGame?.a === 40 &&
+        p.before.currentGame?.b === 40 &&
+        getDeuceRule(p.before.config) === 'golden-point',
+      tie: p.before?.phase === 'tiebreak',
+      seconds,
+      recovery: !!p.recovery,
+      recoveredByRival: p.recoveredSmashBy,
+    })
+  })
+  Object.defineProperty(slots, playContext, { value: context })
   Object.defineProperty(slots, 'guide', { value: guide })
-  return slots as typeof slots & { guide?: typeof guide }
+  return slots as typeof slots & { guide?: typeof guide; [playContext]?: Map<string, PlayContext> }
 }
 
 export function playerTactics(matches: Match[], id: string) {

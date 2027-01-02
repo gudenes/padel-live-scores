@@ -1,0 +1,264 @@
+.launch {
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 26px;
+  box-shadow:
+    0 30px 100px #03070966,
+    0 6px 24px #03070930;
+  color: #f8fcf9;
+  width: min(824px, 88vw);
+  height: min(500px, 78dvh);
+  max-width: none;
+  max-height: none;
+  overscroll-behavior: contain;
+  --text-2: #eef4f3;
+  --text-1: white;
+  --bg-hover: #ffffff20;
+  transition:
+    box-shadow 0.36s ease,
+    opacity 0.24s ease,
+    transform 0.34s cubic-bezier(0.2, 0.8, 0.25, 1),
+    display 0.24s allow-discrete,
+    overlay 0.24s allow-discrete;
+}
+.launch::backdrop {
+  background: rgb(5 13 16 / 0%);
+  backdrop-filter: blur(0);
+  transition:
+    background 0.24s,
+    backdrop-filter 0.24s,
+    display 0.24s allow-discrete,
+    overlay 0.24s allow-discrete;
+}
+.launch[open]::backdrop {
+  background: rgb(5 13 16 / 47%);
+  backdrop-filter: blur(5px);
+}
+.launch:has(.joining) {
+  box-shadow: none;
+  transition: box-shadow 0.35s 0.35s;
+}
+.launch[open]:has(.joining)::backdrop {
+  background: rgb(5 13 16 / 0%);
+  backdrop-filter: blur(0);
+  transition:
+    background 0.46s 0.46s,
+    backdrop-filter 0.5s 0.44s;
+}
+.stage.joining > :is(header, section, footer) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease-out;
+}
+.launch:not([open]) {
+  pointer-events: none;
+  opacity: 0;
+}
+@starting-style {
+  .launch[open]::backdrop {
+    background: rgb(5 13 16 / 0%);
+    backdrop-filter: blur(0);
+  }
+  .launch[open] {
+    transform: translateY(10px) scale(0.96);
+    opacity: 0;
+  }
+}
+body:has(.launch[open]) {
+  overflow: hidden;
+}
+.stage {
+  --side: clamp(24px, 3.8vw, 38px);
+  --edge: clamp(14px, 3dvh, 24px);
+  font-family: var(--font);
+  position: relative;
+  isolation: isolate;
+  min-height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  container-type: inline-size;
+}
+.stage:has(canvas:not([data-ready])) {
+  background: radial-gradient(ellipse at 75% 48%, #153833, #030709 54%);
+}
+.stage canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+}
+.stage .fallback {
+  position: absolute;
+  top: 44.7%;
+  left: 74.7%;
+  transform: translate(-50%, -50%);
+  color: var(--lime);
+  width: min(30cqw, 34dvh);
+  height: auto;
+  stroke: none;
+  z-index: -1;
+}
+.stage canvas[data-ready] + .fallback {
+  display: none;
+}
+.stage header,
+.stage footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--side);
+}
+.stage header {
+  padding-top: max(env(safe-area-inset-top), var(--edge));
+}
+.wordmark {
+  display: block;
+  width: clamp(120px, 17cqw, 142px);
+  aspect-ratio: 466/124;
+  background: url('/brand/padellabs-white.png') left center / contain no-repeat;
+}
+.stage header button span {
+  margin-left: 6px;
+}
+.stage section {
+  align-self: center;
+  margin: 14px 0 24px 6.2cqw;
+  max-width: 52cqw;
+}
+.stage section h2 {
+  font-size: min(5.8cqw, 7.7dvh);
+  font-weight: 610;
+  letter-spacing: -0.062em;
+  line-height: 1.025;
+  color: #f6f9fa;
+}
+.stage em {
+  color: var(--lime);
+  font-style: normal;
+}
+.stage section p {
+  margin: clamp(12px, 2.4dvh, 18px) 0 clamp(18px, 3dvh, 26px);
+  font-size: clamp(16px, 2.35cqw, 20px);
+  letter-spacing: -0.032em;
+  color: #d7e3df;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.stage section button {
+  min-width: 168px;
+  min-height: 42px;
+}
+.stage section button span {
+  font-size: 18px;
+  margin-left: 10px;
+}
+.stage footer {
+  padding-bottom: max(env(safe-area-inset-bottom), var(--edge));
+  min-height: calc(var(--edge) + 32px);
+  background: linear-gradient(transparent, #020707b5);
+}
+.stage footer > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #d3dddb;
+  font:
+    500 11px/1.5 ui-monospace,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+}
+.stage footer > span::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 11px #c7ff6a99;
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  .launch {
+    width: min(400px, calc(100vw - 32px));
+    height: min(610px, calc(100dvh - 60px));
+    border-radius: 22px;
+  }
+  .stage {
+    --side: 20px;
+    --edge: 16px;
+  }
+  .stage section {
+    align-self: end;
+    margin: min(32svh, 200px) var(--side) min(3svh, 24px);
+    max-width: none;
+    text-align: center;
+  }
+  .stage section h2 {
+    font-size: min(10cqw, 5.7svh);
+  }
+  .stage section p {
+    margin: 12px 0 19px;
+    font-size: clamp(16px, 4.6cqw, 18px);
+  }
+  .stage .fallback {
+    left: 50%;
+    top: 26%;
+    width: min(44cqw, 23vh);
+  }
+  .stage section button {
+    min-width: min(216px, 76cqw);
+  }
+  .stage header button {
+    margin-right: -10px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .launch {
+    height: calc(100dvh - 36px);
+    border-radius: 18px;
+  }
+  .stage {
+    --edge: 10px;
+  }
+  .stage section {
+    margin: 8px 0 8px 6cqw;
+  }
+  .stage section h2 {
+    font-size: min(5.8cqw, 8.2dvh);
+  }
+  .stage section p {
+    margin: 10px 0 14px;
+    font-size: 16px;
+  }
+  .stage .wordmark {
+    width: 118px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .launch[open] h2 {
+    animation: arrive 0.85s 0.1s both var(--ease);
+  }
+  .launch[open] p {
+    animation: arrive 0.75s 0.42s both var(--ease);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .launch,
+  .launch::backdrop {
+    transition: none;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(17px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
