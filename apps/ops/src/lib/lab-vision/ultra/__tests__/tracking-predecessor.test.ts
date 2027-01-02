@@ -1,3 +1,6 @@
+import { gzipSync } from 'node:zlib'
+import { recoverOriginal } from '../protected-revision'
+import targets from '../protected-targets.json'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
@@ -12,7 +15,7 @@ vi.mock('../report', async original => ({
   ...await original<typeof import('../report')>(), readReport: () => report,
 }))
 vi.mock('../standard14', async original => ({
-  ...await original<typeof import('../standard14')>(), archive14: async () => Buffer.from('archive'),
+  ...await original<typeof import('../standard14')>(), archive14: async () => gzipSync(JSON.stringify({version:1,packet:{digest:report.digest}})),
 }))
 vi.mock('@/lib/auth', () => ({ auth: () => ({ user: { id: owner, isOperator: true } }) }))
 vi.mock('@/lib/rate-limit', () => ({ check: () => ({ allowed: true }) }))
@@ -307,5 +310,83 @@ describe('private full-video measurements on an existing upload', () => {
     prepare({ predecessor: undefined })
     expect(await request('publish')).toBe(200)
     expect((await db.query('SELECT id FROM lab_vision_jobs')).rows).toEqual([{ id: jobId }])
+  })
+})
+
+
+// All tests above still take the first-publication branch. Only these cases
+// configure a synthetic pinned parent; real signature replay has its own suite.
+describe('revision of an existing official video scout', () => {
+  const snapshot = async () => (await db.query<{snapshot:string}>(
+    'SELECT to_jsonb(s)::text AS snapshot FROM operator_video_scouting_sessions s'
+  )).rows[0].snapshot
+  let original: string
+  beforeEach(async () => {
+    await db.query(`INSERT INTO operator_video_scouting_sessions
+      (match_id, revision, write_id, document, score, stats, players, updated_by, updated_at,
+       creator_user_id, assigned_scouter_user_id, updated_by_user_id)
+      VALUES ($1,17,$2,'{"rallies":[],"cancelled":[1]}','{"old":true}','{}',$3,'author',now(),$4,$4,$4)`,
+      [id, randomUUID(), JSON.stringify(players), owner])
+    original = await snapshot()
+    const target = {revision:17, sessionSHA256:sha(original),videoId,
+      calibrationSHA256:predecessorHash(calibration),predecessor}
+    Object.assign(targets,{[id]:target})
+    Object.assign(report.evidence, {chart:{officeReview:{},officeApproval:{}},
+      delivery:{local,mediaETag,protectedParent:structuredClone(target)}})
+    return () => {
+      Reflect.deleteProperty(targets,id)
+      Reflect.deleteProperty(report.evidence,'chart')
+      report.evidence.delivery = {local,mediaETag,parent:{digest:sha('prior')}}
+    }
+  })
+  it('previews read-only, archives every original column, keeps one active report and refuses repeat writes',async()=>{
+    expect(await request('publish')).toBe(400)
+    expect(await request('preview-revision')).toBe(200)
+    expect(await snapshot()).toBe(original)
+    expect(await request('publish-revision')).toBe(200)
+    const row=(await db.query<{archive_gzip:Uint8Array;archive_sha256:string}>(
+      'SELECT archive_gzip,archive_sha256 FROM operator_video_scouting_ultra_sources')).rows[0]
+    const bytes=Buffer.from(row.archive_gzip)
+    expect(recoverOriginal(id,bytes,row.archive_sha256)).toBe(original)
+    const restored=await db.query<{snapshot:string}>(
+      'select to_jsonb(jsonb_populate_record(null::operator_video_scouting_sessions,$1::jsonb))::text AS snapshot',[original])
+    expect(restored.rows[0].snapshot).toBe(original)
+    expect(JSON.parse(await snapshot())).toMatchObject({revision:18,write_id:report.runId,creator_user_id:owner})
+    expect((await db.query('SELECT * FROM operator_video_scouting_sessions')).rows).toHaveLength(1)
+    expect((await db.query('SELECT * FROM lab_vision_jobs')).rows).toHaveLength(2)
+    expect(await request('publish-revision')).toBe(409)
+    bytes[1]^=1
+    expect(()=>recoverOriginal(id,bytes,row.archive_sha256)).toThrow()
+  })
+  it.each([
+    `UPDATE operator_video_scouting_sessions SET stats='{"newer":true}'`,
+    'UPDATE operator_video_scouting_sessions SET revision=18',
+    'UPDATE operator_video_scouting_sessions SET assigned_scouter_user_id=NULL',
+    "UPDATE match_video_uploads SET calibration_setup='{}'",
+    "UPDATE lab_vision_jobs SET setup=jsonb_set(setup,'{offset}','21')",
+    'INSERT INTO operator_scouting_sessions SELECT id FROM matches',
+  ])('refuses a concurrent change %s',async change=>{
+    race=change
+    expect(await request('publish-revision')).toBe(409)
+    expect((await db.query('SELECT * FROM operator_video_scouting_ultra_sources')).rows).toHaveLength(0)
+    expect((await db.query('SELECT * FROM lab_vision_jobs')).rows).toHaveLength(1)
+  })
+  it('requires explicit eligibility and signed review',async()=>{
+    Reflect.deleteProperty(targets,id)
+    expect(await request('publish-revision')).toBe(400)
+    expect(await snapshot()).toBe(original)
+  })
+  it('requires signed office evidence',async()=>{
+    Reflect.deleteProperty(report.evidence,'chart')
+    expect(await request('publish-revision')).toBe(400)
+    expect(await snapshot()).toBe(original)
+  })
+  it('rolls back both scout and tracking if archiving fails',async()=>{
+    await db.exec("ALTER TABLE operator_video_scouting_ultra_sources ADD CONSTRAINT fail_archive CHECK (false)")
+    try {
+      expect(await request('publish-revision')).toBe(503)
+      expect(await snapshot()).toBe(original)
+      expect((await db.query('SELECT * FROM lab_vision_jobs')).rows).toHaveLength(1)
+    } finally {await db.exec('ALTER TABLE operator_video_scouting_ultra_sources DROP CONSTRAINT fail_archive')}
   })
 })

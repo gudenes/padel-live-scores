@@ -1,3 +1,4 @@
+import { protectedImport } from './import-revision'
 import { videoUuid } from './match-video'
 
 export const ULTRA_VERSIONS = ['1.2', '1.3', '1.4'] as const
@@ -10,7 +11,7 @@ export function scoutVersion(report: {
   revision: number
   original: unknown
 }): UltraVersion | undefined {
-  if (report.source !== 'video' || report.revision !== 1) return
+  if (report.source !== 'video') return
   const doc = report.original as {
     captureMode?: string
     label?: string
@@ -18,6 +19,8 @@ export function scoutVersion(report: {
     rallies?: { start?: { documentId?: string; videoId?: string } }[]
   } | null
   const video = doc?.setup?.processedVideoId
+  if (report.revision !== 1 && (!protectedImport(video, report.revision) ||
+    !doc?.label?.startsWith('LabVision Ultra 1.4 / '))) return
   const first = doc?.rallies?.[0]?.start
   if (doc?.captureMode !== 'video' || !video || !videoUuid.test(video) ||
     !first?.documentId || !videoUuid.test(first.documentId) || first.videoId !== video) return

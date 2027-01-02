@@ -30,7 +30,7 @@ export async function verifyRecording(report: Report, row: TrackingTarget) {
     'The uploaded file changed.'
   )
   const local = b.delivery.local
-  if (!local || !row.sole_predecessor) checkTrackingTarget(report, row)
+  if (!local || (!row.sole_predecessor && !b.delivery.protectedParent)) checkTrackingTarget(report, row)
   if (!local) return
   const base = `analysis/${report.jobId}/${local.attemptId}/`
   async function get(name: string, limit: number) {

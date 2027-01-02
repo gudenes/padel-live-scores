@@ -25,6 +25,7 @@ type Bundle = {
   files: Files
 }
 type Delivery = {
+  protectedParent?: unknown
   jobId: string
   mediaETag: string
   supplementalBall?: SupplementalBall

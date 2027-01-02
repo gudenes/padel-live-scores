@@ -1,3 +1,5 @@
+import { protectedImport } from '@/lib/scouting/import-revision'
+import { recoverOriginal } from '@/lib/lab-vision/ultra/protected-revision'
 import { auth } from '@/lib/auth'
 import { pgPool } from '@/lib/db'
 import type { ReviewEvidence } from '@/lib/scouting/data-quality'
@@ -37,7 +39,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     )
     const row = rows[0]
     if (!row) return response({ error: 'Refresh the saved report.' }, 409)
-    const source = !row.imported ? 'unlinked' : row.original && revision === 1 ? 'ultra14' : 'edited'
+    const replacement = row.imported && row.original && protectedImport(video,revision)
+    if (replacement) recoverOriginal(id,Buffer.from(row.archive_gzip),row.archive_sha256)
+    const source = !row.imported ? 'unlinked' : row.original && (revision === 1 || replacement) ? 'ultra14' : 'edited'
     return response({
       source,
       ...(source === 'ultra14' ? archivedQuality(id, row) : { sample: [] }),

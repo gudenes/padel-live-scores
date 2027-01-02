@@ -1,3 +1,4 @@
+import { requireRevision } from './protected-revision'
 import { isDeepStrictEqual as same } from 'node:util'
 import { validateJobSetup } from '@/lib/lab-vision-jobs'
 import { validateViewerManifest } from '@/lib/lab-vision-results'
@@ -14,6 +15,8 @@ export type TrackingTarget = {
   broadcast_offset: number
   object_key: string
   job_id?: string
+  calibration_setup?: unknown
+  native_owner?: boolean
   busy: boolean
   sole_predecessor: boolean | null
   setup?: VideoSetup & { analysisSeconds: number; includeBallTracking: boolean }
@@ -35,6 +38,19 @@ export function predecessorHash(value: unknown) {
 // Check both before reading the viewer and again against the locked upload and jobs.
 export function checkTrackingTarget(report: Report, row: TrackingTarget, pin?: unknown) {
   const local = report.evidence?.delivery.local
+  // Legacy anchors and upload offsets can differ. The exact approved job is
+  // retained. Its calibration is never used for the replacement's video clock.
+  if (report.evidence?.delivery.protectedParent !== undefined) {
+    const target = requireRevision(report)
+    const prior = target.predecessor
+    requireField(row.has_scout && row.native_owner && row.busy && row.job_id === prior.jobId &&
+      report.jobId !== prior.jobId && Number(row.broadcast_offset) === prior.broadcastOffset &&
+      row.calibration_setup && predecessorHash(row.calibration_setup) === target.calibrationSHA256 &&
+      row.setup && predecessorHash(row.setup) === prior.setupSHA256 &&
+      row.manifest && predecessorHash(row.manifest) === prior.manifestSHA256 && same(pin, prior),
+      'Check the protected recording, calibration and previous tracking.')
+    return { ...prior, clock: 'source-video-seconds' as const }
+  }
   if (pin === undefined) {
     requireField(
       Number(row.broadcast_offset) === 0 && (!local || (!row.job_id && !row.busy)),
