@@ -2,7 +2,7 @@
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import {useMatchOpening} from "../../MatchOpening";
-import UltraImport from "./UltraImport";
+import UltraImport, { ProtectedReportActions } from "./UltraImport";
 import SequenceComparison from "./SequenceComparison";
 import ShareReport from "./ShareReport";
 import MethodologyGuide from "@/components/scouting/MethodologyGuide";
@@ -157,6 +157,8 @@ export default function SavedScoutingReport({
   const data = useMemo(() => report ? reportView(report, context, methodology) : null, [report, context, methodology]);
   const [coverageOpen, setCoverageOpen] = useState(false);
   const ultraVersion = provisional || initialReport?.edition ? "1.4" : report && data?.finished && !manual && !liveReview ? scoutVersion(report) : undefined;
+  const showCorrection = canViewCoverage && !loading && !error && !manual && !manualBackup &&
+    !liveReview && !provisional && !initialReport?.edition && report?.source === "video";
   const showQuality = canViewCoverage && !manual && !liveReview && data?.finished === true;
   const closeCoverage = canViewCoverage && coverageOpen ? () => setCoverageOpen(false) : undefined;
   const pbp = officialPoints(context),
@@ -270,7 +272,10 @@ export default function SavedScoutingReport({
               <MethodologyGuide label="How scoring works" methodology={methodology}/>
             </div>
           )}
-          shareAction={canShare&&!loading&&!error&&!manual&&!liveReview&&hasMatch&&!report ? <UltraImport matchId={matchId}/> : canShare&&report?<ShareReport manual={manual} matchId={matchId} firstPointId={data?.scopes.all.points[0]?.id}/>:undefined}
+          shareAction={canShare&&!loading&&!error&&!manual&&!liveReview&&hasMatch&&!report ? <UltraImport matchId={matchId}/> : report && <>
+            {showCorrection && hasMatch && <ProtectedReportActions matchId={matchId} revision={report.revision} videoId={data?.processedVideoId}/>}
+            {canShare && <ShareReport manual={manual} matchId={matchId} firstPointId={data?.scopes.all.points[0]?.id}/>}
+          </>}
           resumeAction={!loading&&!error&&canResume&&report?.model.score.phase!=='finished'?data?.processedVideoId?<Link className="ui-btn" data-variant="secondary" href={`/scouting/${manual?'manual/':''}${matchId}/report?tab=live`}>Resume video scouting</Link>:<ScoutLaunchMenu matchId={matchId} continuing extension={resumeInExtension} label="Scouting options" placement="below"/>:undefined}
           loading={loading}
           scope={scope}

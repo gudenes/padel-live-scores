@@ -1,6 +1,7 @@
 'use client'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui'
+import targets from '@/lib/lab-vision/ultra/protected-targets.json'
 import layout from './report.module.css'
 
 type Preview = {
@@ -17,9 +18,31 @@ type Preview = {
   preserved?: boolean
   research?: boolean
   held?: number[]
+  originalRevision?: number
+  originalSHA256?: string
+  revision?: number
   saved: boolean
 }
-export default function UltraImport({ matchId }: { matchId: string }) {
+type Parent = (typeof targets)[keyof typeof targets]
+
+export function ProtectedReportActions({ matchId, revision, videoId }: {
+  matchId: string
+  revision: number
+  videoId?: string | null
+}) {
+  const parent = Object.hasOwn(targets, matchId) ? targets[matchId as keyof typeof targets] : undefined
+  if (!parent || parent.videoId !== videoId) return null
+  if (revision === parent.revision) return <UltraImport key={matchId} matchId={matchId} parent={parent} />
+  if (revision < parent.revision + 1) return null
+  return (
+    <form method="post" action={'/api/internal/lab-vision/ultra/' + matchId + '?action=download-original'}>
+      <Button variant="default" size="sm" type="submit">Download original</Button>
+    </form>
+  )
+}
+
+export default function UltraImport({ matchId, parent }: { matchId: string; parent?: Parent }) {
+  const title = parent ? 'Publish correction' : 'Publish LabVision Ultra'
   const dialog = useRef<HTMLDialogElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -39,7 +62,7 @@ export default function UltraImport({ matchId }: { matchId: string }) {
     setBusy(true)
     setError('')
     try {
-      const action = preview ? 'publish' : 'preview'
+      const action = (preview ? 'publish' : 'preview') + (parent ? '-revision' : '')
       const response = await fetch('/api/internal/lab-vision/ultra/' + matchId + '?action=' + action, {
         method: 'POST',
         headers: {
@@ -56,6 +79,11 @@ export default function UltraImport({ matchId }: { matchId: string }) {
       }
       if (data.matchId !== matchId || data.saved !== !!preview || (preview && data.digest !== preview.digest))
         throw Error()
+      if (parent && (
+        data.version !== '1.4' || data.linkedMeasurements !== true || data.research ||
+        data.originalRevision !== parent.revision || data.originalSHA256 !== parent.sessionSHA256 ||
+        data.revision !== parent.revision + 1 || !/^[a-f0-9]{64}$/.test(data.digest)
+      )) throw Error()
       if (data.saved) {
         if (preview?.version === '1.4' && !data.preserved) throw Error()
         if (data.research) window.location.assign('/scouting/' + matchId + '/report?tab=research')
@@ -77,7 +105,7 @@ export default function UltraImport({ matchId }: { matchId: string }) {
   return (
     <>
       <Button size="sm" aria-haspopup="dialog" type="button" onClick={() => dialog.current?.showModal()}>
-        Publish LabVision Ultra
+        {title}
       </Button>
       <dialog
         ref={dialog}
@@ -92,11 +120,12 @@ export default function UltraImport({ matchId }: { matchId: string }) {
         }}
       >
         <div className={layout.shareDialogHeading}>
-          <h2 id="ultra-title">Publish LabVision Ultra</h2>
+          <h2 id="ultra-title">{title}</h2>
         </div>
         <p>
-          Choose a frozen 1.2, 1.3 or 1.4 first report with verified tracking. Research packages stay separate
-          from official statistics.
+          {parent
+            ? 'Choose the signed Ultra 1.4 correction for this recording. Previewing leaves the saved report unchanged.'
+            : 'Choose a frozen 1.2, 1.3 or 1.4 first report with verified tracking. Research packages stay separate from official statistics.'}
         </p>
         <input
           ref={file}
@@ -143,7 +172,9 @@ export default function UltraImport({ matchId }: { matchId: string }) {
               </dd>
             </dl>
             <p>
-              {preview.research
+              {parent
+                ? `Publishing updates player totals and saves revision ${preview.revision}. You can download the original revision ${parent.revision} from this report.`
+                : preview.research
                 ? 'Publishes a separate Ultra report to authorized viewers. Held points are excluded from player totals.'
                 : preview.version === '1.4'
                   ? 'Publishing saves the first scout, updates player totals and preserves the full 1.4 measurements.' +
@@ -161,7 +192,7 @@ export default function UltraImport({ matchId }: { matchId: string }) {
             Cancel
           </Button>
           <Button type="button" variant="primary" disabled={!preview || busy} onClick={() => void submit()}>
-            {preview?.research ? 'Publish research report' : 'Publish first report'}
+            {parent ? 'Confirm correction' : preview?.research ? 'Publish research report' : 'Publish first report'}
           </Button>
         </div>
       </dialog>

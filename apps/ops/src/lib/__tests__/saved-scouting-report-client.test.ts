@@ -346,3 +346,51 @@ it('links to movement, keeps the selected player and separates full-match tracki
     expect(screen.getByText('Full match · One')).toBeTruthy()
   } finally { history.replaceState(null,'',initial) }
 })
+
+it('restricts corrections to the pinned recording and offers the archived original after publication',async()=>{
+ const {ProtectedReportActions}=await import('../../app/(scouting)/scouting/[id]/report/UltraImport')
+ const targets=(await import('../lab-vision/ultra/protected-targets.json')).default
+ const [matchId,{videoId,revision}]=Object.entries(targets)[0]
+ const props={matchId,videoId,revision}
+ const {rerender,container}=render(createElement(ProtectedReportActions,{...props,matchId:'other'}))
+ expect(container.childElementCount).toBe(0)
+ rerender(createElement(ProtectedReportActions,{...props,videoId:'other'}))
+ expect(container.childElementCount).toBe(0)
+ rerender(createElement(ProtectedReportActions,{...props,revision:revision-1}))
+ expect(container.childElementCount).toBe(0)
+ rerender(createElement(ProtectedReportActions,{...props,revision:revision+1}))
+ expect(screen.queryByText('Publish correction')).toBeNull()
+ const form=screen.getByRole('button',{name:'Download original'}).closest('form')
+ expect(form?.method).toEqual('post')
+ expect(form?.getAttribute('action')).toBe('/api/internal/lab-vision/ultra/'+matchId+'?action=download-original')
+})
+
+it('rejects a mismatched preview and submits only the checked revision digest',async()=>{
+ const {ProtectedReportActions}=await import('../../app/(scouting)/scouting/[id]/report/UltraImport')
+ const targets=(await import('../lab-vision/ultra/protected-targets.json')).default
+ const [matchId,{videoId,revision,sessionSHA256}]=Object.entries(targets)[0]
+ const preview={digest:'a'.repeat(64),matchId,saved:false,names:players.map(p=>p.name),sets:[{a:6,b:0}],points:48,
+  contacts:120,attempts:24,file:'test.mp4',version:'1.4',linkedMeasurements:true,originalRevision:revision,
+  originalSHA256:sessionSHA256,revision:revision+1}
+ const fetch=vi.fn<typeof globalThis.fetch>()
+  .mockResolvedValueOnce(Response.json({...preview,originalSHA256:'wrong'}))
+  .mockResolvedValueOnce(Response.json(preview))
+  .mockResolvedValueOnce(Response.json({error:'Newer edit'},{status:409}))
+ vi.stubGlobal('fetch',fetch)
+ render(createElement(ProtectedReportActions,{matchId,videoId,revision}))
+ fireEvent.click(screen.getByRole('button',{name:'Publish correction'}))
+ const save=screen.getByRole('button',{name:'Confirm correction'})
+ const choose=()=>fireEvent.change(screen.getByLabelText('Ultra report package'),{target:{files:[new File(['{}'],'report.json')]}})
+ choose()
+ await screen.findByText(/Preview unavailable/)
+ expect(save).toHaveProperty('disabled',true)
+ choose()
+ await screen.findByText(preview.digest)
+ expect(save).toHaveProperty('disabled',false)
+ fireEvent.click(save)
+ await screen.findByText('Newer edit')
+ expect(save).toHaveProperty('disabled',true)
+ const base='/api/internal/lab-vision/ultra/'+matchId+'?action='
+ expect(fetch.mock.calls.map(c=>c[0])).toEqual([base+'preview-revision',base+'preview-revision',base+'publish-revision'])
+ expect(new Headers(fetch.mock.calls[2][1]?.headers).get('X-Ultra-Digest')).toBe(preview.digest)
+})
